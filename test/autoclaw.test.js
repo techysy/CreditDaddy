@@ -53,6 +53,8 @@ import {
   resolveAutoclawAuth,
   autoclawLocalBelongsTo,
   AUTOCLAW_INVITE_ACTIVITY,
+  AUTOCLAW_INVITE_PAGE_URL,
+  autoclawInviteActivityUrl,
   AUTOCLAW_CN_PHONE_RE,
   fetchAutoclawInviteStatus,
   fetchAutoclawInviteActivities,
@@ -770,6 +772,44 @@ test('AutoClaw 挂点：桌面壳 IPC 与 preload 桥接都在', () => {
   assert.ok(/openAutoclawClient: \(\) => ipcRenderer\.invoke\('open-autoclaw-client'\)/.test(preload));
 });
 
+test('内置窗 browse 模式：浏览 ≠ 登录（标题/深链/不收割三点语义钉）', () => {
+  // 邀请/活动页浏览入口依赖 desktop/main.js 的 browse 形态（2026-11-28）。三点承诺：
+  //  1) 标题不写「登录」（用「页面（仅查看）」），既有登录窗标题行为不动；
+  //  2) 非 http(s) 深链交系统协议处理器（shell.openExternal），不显示「授权已完成」；
+  //  3) 不挂任何凭据收割路径（container capture / token sniffer / cookie 收割）。
+  // 源码形状断言（同 cookiesites 的 IPC 正则镜像口径）：重构删语义时这里先红。
+  const main = fs.readFileSync(path.join(ROOT, 'desktop/main.js'), 'utf8');
+  assert.match(main, /async function openIncognitoWindow\(url, \{ persistKey, browse = false \} = \{\}\)/, 'openIncognitoWindow 该收 browse 参数');
+  assert.match(main, /openIncognitoWindow\(url, \{ persistKey, browse \}\)/, 'IPC 应把 browse 透传给开窗函数');
+  assert.match(main, /title: browse \? Tt\('页面（仅查看）'\)/, '浏览窗标题走非登录语义');
+  assert.match(main, /authWin\.on\('page-title-updated', \(e\) => e\.preventDefault\(\)\)/, '浏览窗标题要钉住，别让网页 document.title 顶掉「仅查看」');
+  // 登录窗（!browse）三条挂载路径都在 if (!browse) 后面
+  assert.match(main, /if \(!browse\) attachContainerCapture\(authWin\.webContents\)/);
+  assert.match(main, /if \(!browse\) \{\s*\n\s*attachAuthTokenSniffer/);
+  assert.match(main, /if \(browse\) \{\s*\n\s*if \(!isPersist\) ses\.clearStorageData/, '浏览窗关窗即清但绝不收割');
+  // will-navigate：browse 分支走 shell.openExternal，登录分支保持 authDonePage
+  assert.match(main, /if \(browse\) \{[\s\S]{0,300}browseOpenScheme\(navUrl\)[\s\S]{0,200}browseLinkPage\(navUrl, launched\)/, '深链要交系统协议处理器并显示「将拉起客户端」');
+  // 白名单纪律：允许清单只收 CD 已接入产品线的自有 scheme——绝不能把任意 scheme 都丢给
+  // shell.openExternal（Windows 上 search-ms: / ms-msdt: 有真实滥用先例）
+  assert.match(main, /const BROWSE_SCHEMES = new Set\(\[.{0,300}\]\)/, '浏览窗代拉协议必须走白名单');
+  assert.ok(!/shell\.openExternal\(String\(navUrl \|\| ''\)\)/.test(main.replace(/\/\/[^\n]*/g, '')), '深链路径不允许绕过白名单直调 openExternal');
+  assert.match(main, /} else \{\s*\n\s*authDonePage\(\);\s*\n\s*\}\s*\n\s*\}\);/, '登录窗深链行为保持原样（授权完成页）');
+});
+
+test('面板邀请弹窗「打开活动页」入口接线（AutoClaw 用 daemon 下发 URL，其余用官方页常量）', () => {
+  const panel = fs.readFileSync(path.join(ROOT, 'src/panel.html'), 'utf8');
+  // 浏览封装必须走 browse:true；退回 window.open 的路也保留（纯浏览器访问面板）
+  assert.match(panel, /openAuthWindow\(url, \{ browse: true \}\)/, '面板浏览入口要带 browse:true');
+  // AutoClaw 弹窗：三个分支（活动生效/不在生效期/无码）都渲染入口，URL 用 daemon 下发的 activityUrl
+  const fn = panel.slice(panel.indexOf('async function autoclawMyInvite'), panel.indexOf('// ── DuMate 扫码登录'));
+  assert.equal((fn.match(/bindInvitePage\(listEl, r\.activityUrl\)/g) || []).length, 3, '三个分支（生效/不在生效/无码）各绑一次');
+  assert.ok((fn.match(/pageRow \? '<div style="margin-top:8px">'/g) || []).length >= 2, '不在生效期/无码两个分支都要拼上入口（读不到口径时让用户自己核实）');
+  // Loomy/DuMate/QuWork 的官方页常量在分享文案里早有出处，入口复用同一地址
+  assert.match(panel, /const LOOMY_INVITE_PAGE = 'https:\/\/loomy\.xunfei\.cn\/download'/);
+  assert.match(panel, /const DUMATE_INVITE_PAGE = 'https:\/\/www\.dumate\.cn\/\?track=yqyl'/);
+  assert.match(panel, /const QUWORK_INVITE_PAGE = 'https:\/\/www\.quwork\.cn\/'/);
+});
+
 test('AutoClaw 挂点：可执行文件名与数据目录约定', () => {
   assert.equal(AUTOCLAW_EXE, 'AutoClaw.exe');
   // 数据目录 env 钩子存在（测试与自定义安装用）
@@ -850,6 +890,53 @@ test('邀请码：normalize 摊平真实 status 形状，缺字段一律 null（
   assert.equal(autoclawSecToIso(0), null);
   assert.equal(autoclawSecToIso('x'), null);
   assert.equal(autoclawSecToIso(null), null);
+});
+
+test('邀请码：真实 status 形状带 data.status 包裹层也摊得平（2026-11-28 误报回归钉）', () => {
+  // 真机抓包（2026-11-28）：四块内容在 data.status 下，不是 data 下。
+  // 早期实现直读 data.activity → 恒 null → 面板「活动不在生效期（状态 unknown）」，
+  // 而上游 activity_id 实际 status:active、2026-12-11 才截止。
+  const real = {
+    status: {
+      activity: { activity_id: 'autoclaw_fission', enabled: true, status: 'active', ends_at: 1797004800 },
+      share: { invite_code: 'CN5RTLJH', can_share: true },
+      bind: { status: 'unbound', can_bind: true },
+      stats: { remaining_bind_reward_count: 15, bind_reward_limit: 15 },
+    },
+  };
+  const n = normalizeAutoclawInvite(real);
+  assert.equal(n.myCode, 'CN5RTLJH', '包裹层里的码要读得到');
+  assert.equal(n.activityEnabled, true, '活动在生效（误报回归钉）');
+  assert.equal(n.activityStatus, 'active');
+  assert.equal(n.remainingRewards, 15);
+  // 平铺形状（早期笔记记的形状）也必须继续认——上游哪天剥掉包裹层不再翻车
+  const flat = normalizeAutoclawInvite({
+    activity: { enabled: true, status: 'active' },
+    share: { invite_code: 'CNAAAAAA' },
+  });
+  assert.equal(flat.myCode, 'CNAAAAAA');
+  assert.equal(flat.activityEnabled, true);
+  // 两层都没有 = 读不到，activityStatus 走 null（面板显示 unknown），绝不猜
+  const none = normalizeAutoclawInvite({ code: 0, data: {} });
+  assert.equal(none.activityStatus, null);
+  assert.equal(none.myCode, null);
+});
+
+test('邀请码：活动页 URL 无凭据、格式稳定（token/userId 红线）', () => {
+  assert.ok(AUTOCLAW_INVITE_PAGE_URL.startsWith('https://autoglm.zhipuai.cn'));
+  const raw = autoclawInviteActivityUrl();
+  const u = new URL(raw);
+  assert.equal(u.searchParams.get('activity_id'), AUTOCLAW_INVITE_ACTIVITY);
+  assert.equal(u.searchParams.get('channel'), 'fission');
+  assert.equal(u.searchParams.get('source_location'), 'credits_page');
+  // 红线：客户端模板里的 autoglm_token / autoglm_user_id 绝不允许出现在我们拼的 URL 里
+  assert.equal(u.searchParams.get('autoglm_token'), null);
+  assert.equal(u.searchParams.get('autoglm_user_id'), null);
+  assert.ok(!String(autoclawInviteActivityUrl()).includes('token'));
+  // intl 上游 conf-get 没配这页（2026-11-28 实测 settings_page 为空）→ 没依据就不给 URL
+  assert.equal(autoclawInviteActivityUrl('intl'), null);
+  assert.equal(normalizeAutoclawInvite({ status: { activity: { enabled: true, status: 'active' } } }, { region: 'intl' }).activityUrl, null);
+  assert.ok(normalizeAutoclawInvite({ status: { activity: { enabled: true, status: 'active' } } }, { region: 'cn' }).activityUrl.includes('autoclaw-invite'));
 });
 
 test('邀请码：online-activity-info 只回活动数组，形状不对回空数组', async () => {

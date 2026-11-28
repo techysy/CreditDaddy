@@ -2344,7 +2344,8 @@ async function handleApi(req, res, url) {
       // 凭据回写走标准 refreshContext（autoclaw 不在它的写回分支里 = 绝不写客户端文件）
       const auth = await resolveAutoclawAuth(account, refreshContext(account, (m) => logger.info('AUTOCLAW', m, {})));
       const data = await fetchAutoclawInviteStatus(auth.accessToken, { region: auth.region, deviceId: auth.deviceId });
-      return json(res, 200, { ok: true, ...normalizeAutoclawInvite(data) });
+      // region 传进 normalize：活动落地页只有国内版有实锤来源（intl 回 null，面板不显示入口）
+      return json(res, 200, { ok: true, ...normalizeAutoclawInvite(data, { region: auth.region }) });
     } catch (e) {
       return json(res, e.auth ? 401 : 502, { error: e.message });
     }

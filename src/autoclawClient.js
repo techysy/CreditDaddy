@@ -78,6 +78,35 @@ export const AUTOCLAW_PATHS = {
 /** 邀请活动 id / business（客户端硬编码，两端一致） */
 export const AUTOCLAW_INVITE_ACTIVITY = 'autoclaw_fission';
 export const AUTOCLAW_INVITE_BUSINESS = AUTOCLAW_PRODUCT;
+
+/**
+ * 邀请活动落地页（**仅国内版有依据**，2026-11-28 实测）：客户端并不自带这页 URL——它从
+ * 上游 conf-get（/agentdr/v1/assistant/conf-get，key=client_common_config）取
+ * settings_page.credits.invite_fission.url 模板，把 {{activity_id}} 等占位符替换后
+ * 用系统浏览器打开。实测模板（cn 账号域）：
+ *   https://autoglm.zhipuai.cn/misc/autoclaw-invite?activity_id={{activity_id}}
+ *     &channel=fission&source_location=credits_page&target_app={{name}}
+ *     &target_app_version={{version}}&os={{os}}&autoglm_user_id={{userId}}
+ *     &autoglm_token={{token}}
+ * ⚠ 模板含 autoglm_token（用户凭据）——CD 只带非敏感参数（活动 id / 渠道 / 来源位），
+ *   **绝不带 token / userId**：凭据纪律（token 只在本机进程内流转，不出本机）。
+ *   实测不带这两个参数页面照常打开（HTTP 200，同一 SPA 入口渲染）。
+ * intl 账号域（autoglm-api.autoglm.ai）的 conf-get 实测 settings_page 为空 = 上游没给
+ * 国际版配这页 → 回 null，面板不显示入口（没依据就不猜 URL）。
+ */
+export const AUTOCLAW_INVITE_PAGE_URL = 'https://autoglm.zhipuai.cn/misc/autoclaw-invite';
+
+/** 邀请活动落地页（region='cn' 才有实锤来源；其它 region 回 null，调用方不渲染入口） */
+export function autoclawInviteActivityUrl(region = 'cn') {
+  if (region !== 'cn' || !AUTOCLAW_INVITE_PAGE_URL) return null;
+  const q = new URLSearchParams({
+    activity_id: AUTOCLAW_INVITE_ACTIVITY,
+    channel: 'fission',
+    source_location: 'credits_page',
+  });
+  return `${AUTOCLAW_INVITE_PAGE_URL}?${q.toString()}`;
+}
+
 /** 国内手机号（11 位、不带 +86）：与 10R AUTOCLAW_CN_PHONE_RE 同一条规则 */
 export const AUTOCLAW_CN_PHONE_RE = /^1[3-9]\d{9}$/;
 
@@ -633,12 +662,19 @@ export function autoclawSecToIso(v) {
 /**
  * status 响应 → 面板所需形状。缺字段一律 null（不猜、不补 0）：
  * 「读不到」与「真的是 0」在 UI 上必须是两件事（10Router 同款红线）。
+ *
+ * ⚠ 真实响应把四块内容再包一层 `data.status`（2026-11-28 实测：
+ * `{code:0,data:{status:{activity,share,bind,stats,server_time}}}`）——早期按客户端
+ * 反解笔记写的 `data.activity` 恒为 null，面板因此永远显示「活动不在生效期（状态
+ * unknown）」，而 activity_id 明明 status:active、12-11 才截止（误报实锤）。
+ * 两种形状都认：先按包裹层取，取不到再按平铺取——上游哪天剥掉包裹层也不会再翻车。
  */
-export function normalizeAutoclawInvite(data) {
-  const act = data?.activity || null;
-  const share = data?.share || null;
-  const bind = data?.bind || null;
-  const stats = data?.stats || null;
+export function normalizeAutoclawInvite(data, { region = 'cn' } = {}) {
+  const src = (data?.status && typeof data.status === 'object') ? data.status : data;
+  const act = src?.activity || null;
+  const share = src?.share || null;
+  const bind = src?.bind || null;
+  const stats = src?.stats || null;
   const n = (v) => (Number.isFinite(Number(v)) ? Number(v) : null);
   return {
     myCode: typeof share?.invite_code === 'string' && share.invite_code ? share.invite_code : null,
@@ -659,6 +695,10 @@ export function normalizeAutoclawInvite(data) {
     activityStatus: typeof act?.status === 'string' ? act.status : null,
     activityStartsAt: autoclawSecToIso(act?.starts_at),
     activityEndsAt: autoclawSecToIso(act?.ends_at),
+    // 面板「打开活动页」入口的地址（国内版有实锤、国际版回 null）。URL 不含任何凭据，
+    // 见 AUTOCLAW_INVITE_PAGE_URL 的 token 红线。活动块缺失时也给：用户能自己打开官方页
+    // 核实「到底是活动真结束、还是我们这边读不到口径」——正是这次误报的教训。
+    activityUrl: autoclawInviteActivityUrl(region),
   };
 }
 

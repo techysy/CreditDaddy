@@ -757,8 +757,13 @@ function zcodePlanCompletion({ captchaCfg, jwt, rawBody, headers = {} }) {
  *    一槽，各自分区互不可见），换号 = 选另一个槽开窗，不再来回清除登录态。落盘位置与
  *    账号库同在用户数据目录（本机自有凭据，同一份 0600 纪律），面板「会话池」可随时抹掉
  *    单个槽。Qoder 专属线不用它。
+ *
+ * browse = true（2026-11-28）：「仅查看页面」形态（邀请/活动页等）——不开收割器、
+ * 窗标题不带「登录」、深链导航交给系统协议处理器而不是伪装成授权完成。persistKey 照旧
+ * 可带（面板浏览入口固定不带），关窗即清的纪律不变。登录链路（browse 缺省 false）
+ * 行为一字不动。
  */
-async function openIncognitoWindow(url, { persistKey } = {}) {
+async function openIncognitoWindow(url, { persistKey, browse = false } = {}) {
   const partition = persistKey ? 'persist:' + persistKey : 'incognito-' + crypto.randomUUID();
   const ses = session.fromPartition(partition);   // 无 persist: 前缀 → 内存态，进程退出即消失
   const isPersist = Boolean(persistKey);
@@ -777,11 +782,13 @@ async function openIncognitoWindow(url, { persistKey } = {}) {
     if (proxy) await ses.setProxy({ proxyRules: proxy, proxyBypassRules: '<local>' }).catch(() => {});
   }
   const authWin = new BrowserWindow({
-    width: 480,
-    height: 720,
+    // 登录窗按 OAuth 页形态取窄高；浏览窗看的是活动/落地页（含图片、表格），给常规网页尺寸
+    width: browse ? 1000 : 480,
+    height: browse ? 760 : 720,
     // 标题区分两种窗（用户可辨，不再靠猜）：持久窗复用已存登录态（可能直接进控制台）、
     // 无痕窗全新会话（必然是登录页）；槽 N≥2 追加「会话 N」——多槽并开时分辨谁的窗。
-    title: Tt(isPersist ? (cookieSlot > 1 ? '登录（会话 {n} · 复用）' : '登录（会话复用）') : '登录（无痕窗口）', { n: cookieSlot }),
+    // 浏览窗（browse）不是登录窗：标题写「页面」，别让人以为在里面登录能被收割。
+    title: browse ? Tt('页面（仅查看）') : Tt(isPersist ? (cookieSlot > 1 ? '登录（会话 {n} · 复用）' : '登录（会话复用）') : '登录（无痕窗口）', { n: cookieSlot }),
     icon: iconPath(),
     autoHideMenuBar: true,
     // 故意不设 parent：Windows 的 owner 级联（electron#26031/#12142）会在子窗销毁时连带
@@ -813,17 +820,32 @@ async function openIncognitoWindow(url, { persistKey } = {}) {
     });
   };
   authWin.setMenuBarVisibility(false);
-  attachContainerCapture(authWin.webContents);
+  // 浏览窗不挂凭据捕获器（密码保存询问/typed 启发式）——「仅查看页面」的语义包含
+  // 「在这里输的密码不会被存进 CreditDaddy」，登录窗才捕获。
+  if (!browse) attachContainerCapture(authWin.webContents);
+  // 浏览窗标题要钉住：Electron 默认让页面 document.title 覆盖构造期的 title，活动页一旦
+  // 设了自己的标题，「页面（仅查看）」就没了——用户又会以为是登录窗。登录窗行为不动。
+  if (browse) {
+    let hostPart = '';
+    try { hostPart = new URL(url).hostname; } catch { /* ignore */ }
+    const browseTitle = Tt('页面（仅查看）') + (hostPart ? ' · ' + hostPart : '');
+    authWin.on('page-title-updated', (e) => e.preventDefault());
+    authWin.setTitle(browseTitle);
+  }
   // river 等 WorkOS 站点：截获 authenticate 响应体里的 token（页面内存读不到）
-  attachAuthTokenSniffer(authWin.webContents, ses);
   // CrowLLM：15 分钟 JWT 只在 SPA 的 XHR Authorization 头里（无 Cookie、无 storage、
   // 无刷新端点）——拦 /api/user/* 请求头摘取，storage 同形键交 daemon。
-  attachCrowllmJwtSniffer(authWin.webContents, ses);
+  // 浏览窗同样跳过这两个嗅探器：「仅查看」= 该窗任何路径都不收割凭据。
+  if (!browse) {
+    attachAuthTokenSniffer(authWin.webContents, ses);
+    attachCrowllmJwtSniffer(authWin.webContents, ses);
+  }
   attachShellContextMenu(authWin);
   // 设备码流登录完成的最后一跳是 deep link（qwenwork-cn:// / qwenwork://，只有官方客户端
   // 的协议处理器才认）——授权窗导航过去只会渲染「无法打开页面」错误页，让人误以为登录
   // 失败（实际 nonce 早已在服务端绑定完成，面板侧 2s 轮询正在收尾）。拦下非 http(s)
-  // 导航，原地换成「授权已完成」提示页。
+  // 导航，原地换成「授权已完成」提示页。浏览窗例外：它不是授权流程，deep link 必须
+  // 交给系统协议处理器；失败时明确告诉用户「该链接将拉起客户端」，不能伪装授权成功。
   const authDonePage = () => {
     authWin.webContents.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(
       '<body style="font-family:system-ui,Segoe UI,sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;background:#f6f7f9">'
@@ -831,27 +853,76 @@ async function openIncognitoWindow(url, { persistKey } = {}) {
       + '<div style="font-size:15px;color:#333;margin-top:8px">' + Tt('授权已完成，回到 CreditDaddy 即可') + '</div>'
       + '<div style="font-size:12px;color:#999;margin-top:6px">' + Tt('本窗口可以关闭了') + '</div></div></body>'));
   };
+  const browseLinkPage = (navUrl, launched) => {
+    const safeUrl = String(navUrl || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    authWin.webContents.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(
+      '<body style="font-family:system-ui,Segoe UI,sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;background:#f6f7f9">'
+      + '<div style="text-align:center;max-width:380px;padding:24px"><div style="font-size:34px;color:#2563eb">↗</div>'
+      + '<div style="font-size:15px;color:#333;margin-top:8px">' + (launched ? Tt('该链接将拉起客户端') : Tt('该链接指向本地客户端程序，未在允许清单内，没有代为打开')) + '</div>'
+      + '<div style="font-size:12px;color:#777;margin-top:8px;word-break:break-all">' + safeUrl + '</div>'
+      + '<div style="font-size:12px;color:#999;margin-top:10px">' + Tt('本窗口可以关闭了') + '</div></div></body>'));
+  };
+  // 浏览窗允许代拉起的协议 = CD 已接入产品线的自有 deep link scheme。白名单外的非 http(s)
+  // 一律只提示不代开：网页不该借我们的容器窗启动任意系统协议处理器（Windows 上
+  // search-ms: / ms-msdt: 这类 scheme 有真实滥用先例），登录窗不受影响（那边一律走授权完成页）。
+  const BROWSE_SCHEMES = new Set(['autoclaw', 'qwenwork', 'qwenwork-cn', 'zcode', 'mimo', 'catpaw', 'mirasim', 'opencode']);
+  const browseOpenScheme = (target) => {
+    let scheme = '';
+    try { scheme = String(new URL(String(target || '')).protocol || '').replace(/:$/, '').toLowerCase(); } catch { return false; }
+    if (!scheme || !BROWSE_SCHEMES.has(scheme)) return false;
+    try { shell.openExternal(String(target)); return true; } catch { return false; }
+  };
   authWin.webContents.on('will-navigate', (e, navUrl) => {
     if (/^https?:/i.test(String(navUrl || ''))) return;
     e.preventDefault();
-    authDonePage();
+    if (browse) {
+      // 自定义协议（autoclaw:// / qwenwork:// 等）交系统协议处理器拉起客户端；
+      // data:/blob: 不是协议入口，别丢给 shell（Windows 会当成无效路径报错）
+      const launched = /^(data|blob):/i.test(String(navUrl || '')) ? false : browseOpenScheme(navUrl);
+      browseLinkPage(navUrl, launched);
+    } else {
+      authDonePage();
+    }
   });
   // 同一次登录里网站自己弹的窗口（如第三方账号选择、二次验证）复用同一隐私 session
+  // 浏览窗的非 http(s) 弹窗（autoclaw:// 这类 deep link 按钮常走 window.open）交系统
+  // 协议处理器——deny 掉等于按钮点了没反应，也不能显示「授权已完成」。
   authWin.webContents.setWindowOpenHandler(({ url: subUrl }) => {
     if (String(subUrl).toLowerCase().startsWith('https://')) {
       return { action: 'allow', overrideBrowserWindowOptions: { webPreferences: { session: ses, preload: CONTAINER_PRELOAD, contextIsolation: true, nodeIntegration: false, sandbox: true } } };
     }
+    if (browse && !/^(https?|data|blob):/i.test(String(subUrl || ''))) {
+      browseOpenScheme(subUrl);
+    }
     return { action: 'deny' };
   });
   authWin.webContents.on('did-create-window', (child) => {
-    attachContainerCapture(child.webContents);
+    if (!browse) attachContainerCapture(child.webContents);
     attachShellContextMenu(child);
     guardMainAfterClose(child);   // 站点自弹窗（如授权完成页）同样可能触发级联
+    // 浏览窗自弹窗（下载/跳转客户端按钮常走 target=_blank）同样按浏览语义处理：
+    // 非 http(s) 交给系统协议处理器，不显示「授权已完成」。
+    if (browse) {
+      child.webContents.on('will-navigate', (e, navUrl) => {
+        if (/^https?:/i.test(String(navUrl || ''))) return;
+        e.preventDefault();
+        if (!/^(data|blob):/i.test(String(navUrl || ''))) browseOpenScheme(navUrl);
+      });
+      child.webContents.setWindowOpenHandler(({ url: gUrl }) => (String(gUrl).toLowerCase().startsWith('https://')
+        ? { action: 'allow', overrideBrowserWindowOptions: { webPreferences: { session: ses, preload: CONTAINER_PRELOAD, contextIsolation: true, nodeIntegration: false, sandbox: true } } }
+        : { action: 'deny' }));
+    }
   });
   guardMainAfterClose(authWin);
   // 登录窗口按目标站点登记收割器(#23 通用 cookie 捕获;Qoder 维持专属通道)
   // （cookieSite 已在开窗前计算：捕获窗的出口代理也按它显式设置）
+  // 浏览窗（browse）不收割——「仅查看页面」承诺了在里面登录不会被收割进账号库；
+  // 但关窗即清存储照旧（无痕分区），误登录的会话也不落盘。
   authWin.on('closed', () => {
+    if (browse) {
+      if (!isPersist) ses.clearStorageData().catch(() => {});
+      return;
+    }
     // 清空前抢救会话 Cookie（httpOnly，页面脚本拿不到，只有 session API 能读）。
     // 必须先等收割完成再清存储——两者并发的话 clearStorageData 会抢先抹掉 Cookie，
     // 收割永远是空的（国际版「缺网页会话」长期修不好的根因）。
@@ -1772,7 +1843,11 @@ function registerAuthWindowIpc() {
     // 槽号语义由构造侧（面板只从 COOKIE_SITES.id 拼 key）保证；这里只拦越权字符。
     const persistKey = opts && typeof opts.persistKey === 'string' && /^cookie-site-[a-z0-9-]+-s[2-6]$|^cookie-site-[a-z0-9-]+$/.test(opts.persistKey)
       ? opts.persistKey : null;
-    try { await openIncognitoWindow(url, { persistKey }); return { ok: true }; }
+    // browse=true：「仅查看页面」（邀请/活动页）。与登录窗的三点区别——标题不写「登录」、
+    // 非 https 深链交系统协议处理器而不是伪装授权完成、不挂任何收割器/凭据捕获。
+    // 只认布尔真值（面板传字面量 true），别的形状一律按登录窗处理。
+    const browse = Boolean(opts && opts.browse === true);
+    try { await openIncognitoWindow(url, { persistKey, browse }); return { ok: true }; }
     catch (err) { return { ok: false, error: String((err && err.message) || err) }; }
   });
   // 「清除已存会话」：抹掉某站点的持久登录分区存储（面板站点行入口；nodeIntegration 关闭，

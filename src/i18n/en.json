@@ -2750,7 +2750,6 @@
   "推荐使用邀请码 {code}（复制到下方即可）。绑定后邀请方得 1000 积分（上限 15 人、30 天内有效），每个账号只能被邀请一次，绑定后不可撤销。": "Suggested invite code: {code} (just paste it below). After binding, the inviter earns 1000 points (up to 15 invitees, valid 30 days); each account can be invited only once and binding cannot be undone.",
   "绑定后邀请方得 1000 积分（上限 15 人、30 天内有效），每个账号只能被邀请一次，绑定后不可撤销。": "After binding, the inviter earns 1000 points (up to 15 invitees, valid 30 days); each account can be invited only once and binding cannot be undone.",
   "好友用你的邀请码注册并登录后，你得 1000 积分（名额有限、积分 30 天内有效）；每个账号只能被邀请一次。": "When a friend signs up and signs in with your invite code, you earn 1000 points (limited slots, points valid 30 days); each account can be invited only once.",
-  "用我的 AutoClaw 邀请码 {code} 注册，一起领积分：https://autoglm.zhipuai.cn": "Sign up with my AutoClaw invite code {code} and we both earn points: https://autoglm.zhipuai.cn",
   "剩余名额 {n} / {limit}": "{n} of {limit} slots left",
   "{name} 的专属邀请码": "{name}'s invite code",
   " · 本账号绑定状态：{s}": " · this account binding status: {s}",
@@ -2763,5 +2762,15 @@
   "活动已结束或未开启": "The campaign has ended or is not open",
   "正查询 {name} 的邀请码…": "Looking up the invite code for {name}…",
   "<button class=\"icon-btn\" data-act=\"invite\" title=\"填写好友邀请码（每号仅一次；绑定后邀请方得 1000 积分，上限 15 人、30 天内有效）\">": "<button class=\"icon-btn\" data-act=\"invite\" title=\"Enter a friend's invite code (once per account; the inviter then earns 1000 points, up to 15 invitees / 30 days)\">",
-  "<button class=\"icon-btn\" data-act=\"my-invite\" title=\"我的邀请码（查看本账号的专属邀请码与剩余名额，复制分享）\">": "<button class=\"icon-btn\" data-act=\"my-invite\" title=\"My invite code (see this account's own code and remaining slots, copy to share)\">"
+  "<button class=\"icon-btn\" data-act=\"my-invite\" title=\"我的邀请码（查看本账号的专属邀请码与剩余名额，复制分享）\">": "<button class=\"icon-btn\" data-act=\"my-invite\" title=\"My invite code (see this account's own code and remaining slots, copy to share)\">",
+  "官方站": "Official site",
+  "用我的 AutoClaw 邀请码 {code} 注册，一起领积分：{link}": "Sign up with my AutoClaw invite code {code} and we both earn points: {link}",
+  "已在内置窗打开（仅查看，在里面登录不会保存）": "Opened in the built-in window (view only; signing in there is not saved)",
+  "打开活动页失败：": "Failed to open the campaign page: ",
+  "打开活动页": "Open campaign page",
+  "页面（仅查看）": "Page (view only)",
+  "该链接将拉起客户端": "This link opens the desktop client",
+  "该链接指向本地客户端程序，未在允许清单内，没有代为打开": "This link points to a local client handler that is not on the allowlist, so it was not opened",
+  "邀请/活动页": "Invite / campaign page",
+  "（仅查看，在里面登录不会保存）": "(view only — signing in here is not saved)"
 }
