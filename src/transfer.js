@@ -137,6 +137,8 @@ export function buildExportPayload(accounts, { provider, product } = {}) {
       // refreshToken 恒 null，导出时把 accessToken 复制进 refreshToken 栏，10R 端 token 过期
       // 才能自续；两栏同值不增加泄漏面（本来就是同一个字符串）。
       ...(a.provider === 'quwork' && a.token ? { refreshToken: a.token } : {}),
+      // AutoClaw 轮换 rt 只由 CD 持有；transfer 导出同样只能传 access，避免第三份副本互杀。
+      ...(String(a.provider).startsWith('autoclaw') ? { refreshToken: null } : {}),
       providerSpecificData: {
         authMethod: a.token.startsWith('pt-') ? 'pat' : 'device',
         userId: a.uid || null,

@@ -90,7 +90,9 @@ test('announcements.json：数据结构与首期公告字段完备', async () =>
   const allText = raw.items.map((x) => `${x.title} ${x.body}`).join('\n');
   assert.match(allText, /GitHub Releases/, '应包含 GitHub Releases 官方渠道声明');
   assert.match(allText, /豆包.*个人|飞书企业/, '应包含豆包仅限个人账号/飞书企业号不支持说明');
-  assert.doesNotMatch(allText, /Croli.*下架|移除/, '恢复 Croli 后不能继续展示下架公告');
+  // Croli 2026-11-28 再次下架——公告文案本轮不动线上（挂「已下架」条由用户另行拍板），
+  // 这里不再反向钉「不得出现下架」。
+
 });
 
 test('announcements 服务：候选源顺序正确（GitHub raw → fastly → cdn → Gitee）', () => {

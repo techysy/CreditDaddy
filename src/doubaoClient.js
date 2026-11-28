@@ -16,6 +16,7 @@ import crypto from 'node:crypto';
 import { fetchJsonRace } from './zcodeClient.js';
 import { FETCH_TIMEOUT_MS } from './constants.js';
 import { extractDoubaoUid, parseCookieHeader, readDoubaoDeviceInfo } from './doubaoLocal.js';
+import { t } from './i18n.js';
 
 const DETAIL_URL = 'https://www.doubao.com/alice/ug/campaign/v3/detail/';
 const CHECKIN_URL = 'https://www.doubao.com/alice/ug/campaign/landing/checkin';
@@ -136,6 +137,72 @@ function findCheckinTask(body) {
 const RISK_BLOCKED_CODE = 710010702;
 
 /**
+ * 风控提示话术（2026-11-28 用户反馈：「豆包 cdp 好像有时候也不能签到，自己手动点也不能签到」）。
+ *
+ * 旧文案「请打开豆包客户端完成今日签到」「请在豆包窗口中点击「立即签到」」把用户推向
+ * 手动这条路，而 710010702 是豆包官方对**该账号**的临时拦截 —— CD 的 CDP 代点和用户
+ * 自己在豆包窗口里手点**会被一起拦掉**。用户照着提示点了没反应，只能判定「CD 的签到坏了」，
+ * 于是不停重试，而频繁重试正是加重风控的行为。所以新话术必须一次讲清三件事：
+ *   ① 谁在拦（豆包官方风控，不是 CD 出错、不是账号失效）；
+ *   ② 为什么让你手动点这条路也不可靠（同一道墙），别再猛点；
+ *   ③ 现在真正能做的（隔几小时/明天再试；要 CD 代点就先完全退出豆包；多日不行去找官方）。
+ * 服务端把这三段拼成完整 message（徽章 tooltip、卡片行、日志都靠它留痕），
+ * 另出 riskBlocked / riskAttemptsToday / riskBrief 三个结构化字段，
+ * 面板 toast 用 riskBrief（短，别催促），不再自己编数字。
+ *
+ * 全部走函数、不做模块级常量：daemon 的 setLocale() 在这些模块 import 之后才执行，
+ * 顶层求值会把语言冻在 zh-CN，切了英/日/韩的用户仍会读到中文。
+ */
+const RISK_HEAD = () => t('豆包官方对这个账号做了临时风控（code 710010702）：不是 CreditDaddy 出错，也不是账号失效');
+const RISK_ADVICE = () => t('建议过几个小时或明天再签一次；反复点不会更快通过，反而可能让风控更严');
+const RISK_MANUAL_NOTE = () => t('这段时间你自己在豆包里手动点「立即签到」也多半点不动，这是同一道墙，不用反复试');
+const RISK_BRIEF = (n) => t('豆包官方临时风控，今天已试 {n} 次；过几个小时或明天再试，别反复点', { n });
+const RISK_BRIEF_UNKNOWN = () => t('豆包官方临时风控，过几个小时或明天再试，别反复点（完整说明见豆包卡片）');
+const RISK_ESCALATE = (n) => t('今天已经试了 {n} 次都没签上，就先别再点了；连续几天都这样，请拿这个账号找豆包官方渠道反馈', { n });
+const RISK_RESTART_HINT = () => t('想让 CreditDaddy 代点：先完全退出豆包客户端（系统托盘也退干净）再点「立即签到」，CreditDaddy 会自己带调试端口拉起、签完自动还原');
+
+/**
+ * 今日风控次数计数（state.json，按账号分别记）：面板 toast 与话术都靠它说「今天已试 N 次」，
+ * 免得每次都把同一句催促重复甩给用户。按账号而非全局——用户关心的是这个号签没签上，
+ * 多个豆包号同时被拦时全局计数会把 A 号的次数算到 B 号头上（更误导）。
+ */
+async function bumpRiskAttempts(accountId) {
+  const today = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);   // 豆包按 UTC+8 0 点翻日
+  const { withState } = await import('./store.js');
+  const key = String(accountId || 'default');
+  try {
+    return await withState((state) => {
+      const prev = state && state.doubaoRiskBlocked;
+      const sameDay = prev && prev.day === today && typeof prev.accounts === 'object' && prev.accounts;
+      const accounts = sameDay ? prev.accounts : {};
+      const count = (Number(accounts[key]) || 0) + 1;
+      accounts[key] = count;
+      state.doubaoRiskBlocked = { day: today, accounts, at: new Date().toISOString() };
+      return count;
+    });
+  } catch {
+    return 0;   // 计数失败不影响主流程：话术退回到不带次数的版本
+  }
+}
+
+/**
+ * 组装风控失败的完整提示（含今日尝试次数与可行动建议）。
+ * @param detail 「这一步卡在哪」的具体一句（CDP 兜底的分支文案），没有就只讲风控本身
+ *
+ * 分句一律经 t('；') 取当前语言的连接符：词典值里没有全角标点（en 用 "; "），
+ * 直接拼 '；' 会让英文界面冒出中文分号。
+ */
+async function buildRiskMessage(detail, accountId) {
+  const attempts = await bumpRiskAttempts(accountId);
+  const parts = [RISK_HEAD(), RISK_MANUAL_NOTE()];
+  if (detail) parts.push(detail);
+  parts.push(RISK_ADVICE());
+  if (attempts >= 3) parts.push(RISK_ESCALATE(attempts));
+  const brief = attempts > 0 ? RISK_BRIEF(attempts) : RISK_BRIEF_UNKNOWN();
+  return { message: parts.join(t('；')), brief, attempts };
+}
+
+/**
  * 签到状态 + 体验额度读数（detail 接口一次拿全）。uid 用于派生稳定设备指纹。
  * @returns {{ auth: boolean, code: number|string|null, checkin: { checkedIn: boolean, continuousDays: number, lastDate: string, rewardAmount: number }|null, totalAmount: number|null }}
  */
@@ -208,26 +275,33 @@ export async function checkinDoubao(account, options = {}) {
     throw e;
   }
   if (code === RISK_BLOCKED_CODE) {
-    if (options?.localFallback !== false && process.platform === 'win32') {
+    // 先让本机客户端代点一次；「这一步卡在哪」的具体一句取自它的失败分支文案。
+    // 不再用 process.platform / detectDoubao 预筛：checkinDoubaoViaLocalClient 自己会回
+    // platform_not_supported / client_not_installed，预筛与它重复，还会让非 Windows 与
+    // 未装客户端的场景丢掉那句可行动说明（话术分支也因此能在任何平台上被测到）。
+    let detail = '';
+    if (options?.localFallback !== false) {
       try {
-        const { checkinDoubaoViaLocalClient, detectDoubao } = await import('./doubaoLocal.js');
-        const det = detectDoubao();
-        if (det.clientInstalled) {
-          const localRes = await checkinDoubaoViaLocalClient(options);
-          if (localRes?.status === 'checked-in' || localRes?.status === 'already') {
-            return { ...base, ...localRes };
-          }
-          if (localRes?.reason === 'running_without_cdp') {
-            return {
-              ...base,
-              status: 'failed',
-              message: '豆包风控拦截（code 710010702）：客户端正在运行，请在豆包窗口中点击「立即签到」；或退出客户端后由 CreditDaddy 自动调起完成签到',
-            };
-          }
+        const { checkinDoubaoViaLocalClient, doubaoCdpFailHint } = await import('./doubaoLocal.js');
+        const localRes = await checkinDoubaoViaLocalClient(options);
+        if (localRes?.status === 'checked-in' || localRes?.status === 'already') {
+          return { ...base, ...localRes };
+        }
+        detail = doubaoCdpFailHint(localRes?.reason || 'result_unconfirmed');
+        if (localRes?.reason === 'running_without_cdp') {
+          detail += t('，') + RISK_RESTART_HINT();
         }
       } catch {}
     }
-    return { ...base, status: 'failed', message: '豆包风控拦截（code 710010702），请打开豆包客户端完成今日签到' };
+    const risk = await buildRiskMessage(detail, account.id);
+    return {
+      ...base,
+      status: 'failed',
+      riskBlocked: true,
+      riskAttemptsToday: risk.attempts,
+      riskBrief: risk.brief,
+      message: risk.message,
+    };
   }
   if (code !== 0) return { ...base, status: 'failed', message: `${body.msg || body.message || '签到失败'}（code ${code}）` };
   const d = body.data || {};

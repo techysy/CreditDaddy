@@ -27,6 +27,7 @@ import { procRunningCached } from './winProc.js';
 import { t } from './i18n.js';
 
 export const AUTOCLAW_EXE = 'AutoClaw.exe';
+const AUTOCLAW2_EXE = 'AutoClaw2.exe';
 /** 双线同源同客户端：一个客户端只登一个号，凭据里 JWT 的 source_id 决定归哪条线 */
 export const AUTOCLAW_VARIANTS = [
   { provider: 'autoclaw', label: 'AutoClaw' },
@@ -44,6 +45,36 @@ export function autoclawDataDir() {
 }
 
 export const authFile = () => path.join(autoclawDataDir(), 'auth.json');
+
+/**
+ * AutoClaw 2.x userData（只读）；非 Windows 没有已验证的目录口径。
+ *
+ * ⚠️ `AUTOCLAW_DATA_DIR` 存在即视为「显式指定了数据目录」（测试隔离 / 自定义安装），此时
+ * 不再兜底到真实 `%APPDATA%\AutoClaw-official`——否则只设旧目录覆盖的用例会**绕过隔离读到
+ * 真机凭据**（1.8.5-test.2 首轮 npm test 实锤：用例把本机 DPAPI 解密出的真 token 打进断言
+ * 输出）。要测 v2 就显式设 `AUTOCLAW_V2_DATA_DIR`。
+ */
+export function autoclawDataDirV2() {
+  if (process.env.AUTOCLAW_V2_DATA_DIR) return process.env.AUTOCLAW_V2_DATA_DIR;
+  if (process.env.AUTOCLAW_DATA_DIR) return null;
+  if (process.platform !== 'win32') return null;
+  return path.join(process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'), 'AutoClaw-official');
+}
+
+function autoclawV2Active() {
+  const dir = autoclawDataDirV2();
+  if (!dir) return null;
+  const active = readJson(path.join(dir, 'device', 'active-product-account.json'));
+  const key = typeof active?.accountKey === 'string' && /^[a-f0-9]{32,80}$/i.test(active.accountKey) ? active.accountKey : null;
+  if (!key) return null;
+  const accountDir = path.join(dir, 'accounts', key);
+  const profileFile = path.join(accountDir, 'account-profile.json');
+  const record = readJson(profileFile);
+  const profile = record?.profile;
+  const encryptedFile = path.join(accountDir, 'account-credentials.enc');
+  if (record?.product !== 'autoclaw' || !profile || !fs.existsSync(encryptedFile)) return null;
+  return { dir, key, accountDir, profileFile, profile, encryptedFile };
+}
 
 function readJson(file) {
   try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; }
@@ -65,6 +96,10 @@ export function candidateClientPaths() {
   if (process.platform !== 'win32') return [];
   const local = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
   return [
+    // AutoClaw 2.x 优先，避免机器上同时装有 1.x/2.x 时打开旧客户端。
+    path.join(local, 'Programs', 'AutoClaw2', AUTOCLAW2_EXE),
+    path.join(process.env.ProgramFiles || 'C:\\Program Files', 'AutoClaw2', AUTOCLAW2_EXE),
+    path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'AutoClaw2', AUTOCLAW2_EXE),
     path.join(local, 'Programs', 'AutoClaw', AUTOCLAW_EXE),
     path.join(process.env.ProgramFiles || 'C:\\Program Files', 'AutoClaw', AUTOCLAW_EXE),
     path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'AutoClaw', AUTOCLAW_EXE),
@@ -77,7 +112,7 @@ export function candidateClientPath() {
 
 /** 轮询口径：读 winProc 快照，不 spawn */
 export function autoclawRunningCached() {
-  return procRunningCached([AUTOCLAW_EXE]);
+  return procRunningCached([AUTOCLAW_EXE, AUTOCLAW2_EXE]);
 }
 
 /**
@@ -86,9 +121,25 @@ export function autoclawRunningCached() {
  */
 export function detectAutoclaw() {
   if (detectOverride) return detectOverride();
+  const v2 = autoclawV2Active();
   const file = authFile();
   const j = readJson(file);
   const clientPath = candidateClientPath();
+  if (v2) return {
+    dataDir: v2.dir,
+    exists: true,
+    signedIn: true,
+    encrypted: true,
+    clientInstalled: Boolean(clientPath),
+    clientPath,
+    running: autoclawRunningCached(),
+    uid: v2.profile.numericUserId != null ? String(v2.profile.numericUserId) : null,
+    userName: typeof v2.profile.displayName === 'string' ? v2.profile.displayName : null,
+    phoneMasked: typeof v2.profile.phone === 'string' ? v2.profile.phone : null,
+    updatedAt: Number.isFinite(Number(v2.profile.updatedAt))
+      ? Number(v2.profile.updatedAt) * (Number(v2.profile.updatedAt) < 1e12 ? 1000 : 1)
+      : (Number.isFinite(Date.parse(v2.profile.updatedAt)) ? Date.parse(v2.profile.updatedAt) : null),
+  };
   return {
     dataDir: autoclawDataDir(),
     exists: Boolean(j),
@@ -158,6 +209,32 @@ export async function decryptAutoclawAuth(raw = readJson(authFile()), { codec = 
  */
 let codecCache = null;
 export async function loadAutoclawLocalCredential() {
+  const v2 = autoclawV2Active();
+  if (v2) {
+    try {
+      let codec = codecOverride;
+      if (!codec) {
+        const { safeStorageCodec } = await import('./qoderApp.js');
+        codec = await safeStorageCodec(v2.dir, ['AutoClaw']);
+      }
+      const parsed = JSON.parse(codec.decrypt(fs.readFileSync(v2.encryptedFile)).toString('utf8'));
+      if (typeof parsed.accessToken !== 'string' || !parsed.accessToken) return null;
+      const profile = v2.profile;
+      const userInfo = {
+        id: profile.numericUserId != null ? String(profile.numericUserId) : null,
+        user_id: profile.accountId || null,
+        user_name: profile.displayName || null,
+        user_phone: profile.phone || null,
+        account_type: profile.accountType || null,
+      };
+      return {
+        accessToken: parsed.accessToken,
+        refreshToken: typeof parsed.refreshToken === 'string' ? parsed.refreshToken : null,
+        deviceId: readJson(path.join(v2.dir, 'device', 'device-id.json'))?.deviceId || null,
+        userInfo,
+      };
+    } catch { return null; }
+  }
   const raw = readJson(authFile());
   if (!raw) return null;
   if (!codecCache) {
@@ -214,6 +291,8 @@ export async function liveToAccount({ provider = null } = {}) {
 
 /** 客户端会读的 uid（同步口径，/api/status 热路径用）：auth.json 的 userInfo.id，无需解密 */
 export function currentAutoclawUid() {
+  const v2 = autoclawV2Active();
+  if (v2?.profile.numericUserId != null) return String(v2.profile.numericUserId);
   const j = readJson(authFile());
   return j?.userInfo?.id != null ? String(j.userInfo.id) : null;
 }

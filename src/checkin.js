@@ -7,7 +7,7 @@ import { loadAccounts, loadSettings, loadState, withAccounts, withState } from '
 import { productImpl } from './providers.js';
 import { productOf, PROVIDER_LABEL } from './constants.js';
 import { loadConfig as loadTenrouterConfig, startUsageSyncScheduler } from './tenrouter.js';
-import { startCroliResyncWatch, startAutoclawResyncWatch } from './tenrouterAccounts.js';
+import { startAutoclawResyncWatch } from './tenrouterAccounts.js';
 import { refreshContext } from './accounts.js';
 import { zcodeAutoClaim } from './zcodeAutoClaim.js';
 import { traePrimaryIds } from './traeClient.js';
@@ -38,7 +38,7 @@ const ZCODE_FIRST_DELAY_MS = 2 * 60 * 1000;
 const DAY_REFRESH_HOUR_UTC8 = { qoder: 10, 'qoder-cn': 10 };
 // 领取日志的积分单位：默认 Credits（Qoder/WorkBuddy 系），账号会话线各自带单位
 // （按 provider 取值，双线要各登记一次）
-const CHECKIN_UNIT = { lingxi: '灵点', doubao: '额度', meoo: '秒悟积分', dumate: '积分', quwork: '积分', croli: '积分', autoclaw: '积分', 'autoclaw-cn': '积分' };
+const CHECKIN_UNIT = { lingxi: '灵点', doubao: '额度', meoo: '秒悟积分', dumate: '积分', quwork: '积分', autoclaw: '积分', 'autoclaw-cn': '积分' };
 
 let timerHandle = null;
 let zcodeTimerHandle = null;
@@ -393,6 +393,10 @@ async function runTickInner(opts) {
         message: outcome.error || outcome.message || null,
         amount: outcome.claimedAmount || 0,
         ...(outcome.streakDays !== undefined ? { streakDays: outcome.streakDays + (outcome.status === 'checked-in' ? 1 : 0) } : {}),
+        // 豆包风控（710010702）要落盘：toast 四秒就没了，用户回头再看卡片时必须还能知道
+        // 「是官方临时风控、手动点也点不动、别反复试」，否则会误判成 CD 坏了继续猛点
+        // （2026-11-28 用户反馈）。面板据这两个字段改徽章措辞并把长文案摊在卡片上。
+        ...(outcome.riskBlocked ? { riskBlocked: true, riskBrief: outcome.riskBrief || null } : {}),
         at: new Date().toISOString(),
       };
 
@@ -492,7 +496,6 @@ async function scheduleTick() {
 export async function startScheduler() {
   if (timerHandle) return;
   startUsageSyncScheduler();
-  startCroliResyncWatch(loadTenrouterConfig);
   startWebSessionWatch();
   // AutoClaw 小号 access 自动重推（口径 (a)：rt 留 CD、10R 只拿 access，access 约 24h 过期
   // 不重推就断供）。只读账号库、绝不打上游，所以不会替桌面客户端那条链做刷新。

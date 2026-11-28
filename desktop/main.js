@@ -48,6 +48,12 @@ const serverRoot = app.isPackaged
   ? path.join(process.resourcesPath, 'creditdaddy')
   : path.join(__dirname, '..');
 
+// 服务端模块加载器（模块级）：boot() 与各 IPC 处理器共用同一份，指向 serverRoot 下同一批
+// 文件。此前 boot() 里那份是局部 const，registerAuthWindowIpc 看不到它——1.8.5-test.2 实测
+// open-autoclaw-client 一点就弹「load is not defined」（该处理器要动态加载 autoclawLocal.js
+// 复用服务端的 2.x 安装探测）。
+const loadServerModule = (rel) => import(pathToFileURL(path.join(serverRoot, rel)).href);
+
 // 开发模式使用独立的 userData，避免与已安装版本争抢单实例锁
 if (!app.isPackaged) app.setPath('userData', path.join(app.getPath('appData'), 'CreditDaddy-dev'));
 
@@ -68,7 +74,7 @@ async function boot() {
   app.setAppUserModelId('cn.techysy.creditdaddy');
   Menu.setApplicationMenu(null);
   registerAuthWindowIpc();
-  const load = (rel) => import(pathToFileURL(path.join(serverRoot, rel)).href);
+  const load = loadServerModule;
   // 先装 i18n 与 locale(daemon 起来前的错误框/首屏托盘也用得上):与 daemon 同模块实例
   try {
     I18N = await load('src/i18n.js');
@@ -1637,6 +1643,7 @@ function attachShellContextMenu(target) {
 }
 
 function registerAuthWindowIpc() {
+  const load = loadServerModule;
   ipcMain.handle('app-restart', () => { restartApp(); return { ok: true }; });
   // 简要更新日志：优先在线拉 GitHub Releases（列表 API 的 body 即发布时从 CHANGELOG 提取的
   // 本版段落，主题行 + 板块标题俱在）——线上改文案免重装立刻可见；抓取失败（离线 / API
@@ -2003,16 +2010,6 @@ function registerAuthWindowIpc() {
       return { ok: false, error: Tt('未找到 DuMate 客户端可执行文件') };
     } catch (err) { return { ok: false, error: String((err && err.message) || err) }; }
   });
-  ipcMain.handle('open-croli-client', async () => {
-    try {
-      const local = process.env.LOCALAPPDATA || path.join(require('node:os').homedir(), 'AppData', 'Local');
-      const exe = [process.env.CROLI_CLIENT_PATH, path.join(local, 'Programs', 'Croli', 'Croli.exe'),
-        'C:\\Program Files\\Croli\\Croli.exe', 'C:\\Program Files (x86)\\Croli\\Croli.exe'].find((p) => p && fs.existsSync(p));
-      if (!exe) return { ok: false, error: Tt('未找到 Croli 客户端可执行文件') };
-      const err = await shell.openPath(exe);
-      return err ? { ok: false, error: err } : { ok: true };
-    } catch (err) { return { ok: false, error: String(err?.message || err) }; }
-  });
   // QuWork（人人租 QurWork）客户端拉起：安装目录 %LOCALAPPDATA%\Programs\QuWork（2026-11-26 真机实测）
   ipcMain.handle('open-quwork-client', async () => {
     try {
@@ -2034,26 +2031,14 @@ function registerAuthWindowIpc() {
       return { ok: false, error: Tt('未找到 QuWork 客户端可执行文件') };
     } catch (err) { return { ok: false, error: String((err && err.message) || err) }; }
   });
-  // AutoClaw（智谱澳龙 / AutoGLM）客户端拉起：默认装到 %LOCALAPPDATA%\Programs\AutoClaw 或
-  // C:\Program Files\AutoClaw（本机实测 1.20.0 落在后者），两条候选都试。
+  // 和守护进程共用安装探测：有 2.x 时优先打开 2.x。
   ipcMain.handle('open-autoclaw-client', async () => {
     try {
-      const os = require('node:os');
-      const fs = require('node:fs');
-      const local = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
-      const cands = [
-        path.join(local, 'Programs', 'AutoClaw', 'AutoClaw.exe'),
-        'C:\\Program Files\\AutoClaw\\AutoClaw.exe',
-        'C:\\Program Files (x86)\\AutoClaw\\AutoClaw.exe',
-      ];
-      for (const cand of cands) {
-        if (process.platform === 'win32' && fs.existsSync(cand)) {
-          const err = await shell.openPath(cand);
-          if (!err) return { ok: true };
-          return { ok: false, error: err };
-        }
-      }
-      return { ok: false, error: Tt('未找到 AutoClaw 客户端可执行文件') };
+      const { candidateClientPath } = await load('src/autoclawLocal.js');
+      const exe = candidateClientPath();
+      if (!exe) return { ok: false, error: Tt('未找到 AutoClaw 客户端可执行文件') };
+      const err = await shell.openPath(exe);
+      return err ? { ok: false, error: err } : { ok: true };
     } catch (err) { return { ok: false, error: String((err && err.message) || err) }; }
   });
   // WorkBuddy 切号后自动拉起：国内（WorkBuddy）/ 国际（WorkBuddyAI）是两个独立客户端，只拉目标档位
