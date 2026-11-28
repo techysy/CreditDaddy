@@ -79,8 +79,11 @@ import {
   liveToAccount,
   currentAutoclawUid,
   autoclawDataDir,
+  autoclawDataDirV2,
   authFile,
   AUTOCLAW_EXE,
+  candidateClientPaths,
+  autoclawRunningCached,
   _setDetectForTests,
   _setCodecForTests,
   _resetAutoclawLocalCache,
@@ -88,6 +91,7 @@ import {
 import { PROVIDERS, PROVIDER_LABEL, productOf } from '../src/constants.js';
 import { productImpl } from '../src/providers.js';
 import { dayKey } from '../src/checkin.js';
+import { _setSnapshotForTests, _resetProcForTests } from '../src/winProc.js';
 
 // ── 测试工具 ──
 
@@ -153,8 +157,8 @@ test('AutoClaw 签名头 = md5(appId&ts&appKey)，且时间戳来自传入时刻
 
 test('AutoClaw 账号面头：显式 UA + 双线各自的 X-Channel/X-Version', () => {
   const cn = autoclawBizHeaders('cn', 'tok');
-  assert.equal(cn['User-Agent'], 'AutoClaw/2.1.0');
-  assert.equal(cn['X-Channel'], 'AutoClaw26');
+  assert.equal(cn['User-Agent'], 'AutoClaw/2.6.0');
+  assert.equal(cn['X-Channel'], 'official');
   assert.equal(cn.Authorization, 'Bearer tok');
   const intl = autoclawBizHeaders('intl');
   assert.equal(intl['User-Agent'], 'AutoClaw/1.18.1');
@@ -464,9 +468,49 @@ test('AutoClaw 本机探测：未登录/解密失败一律回落「无凭据」�
     assert.equal(currentAutoclawUid(), null);
     assert.equal(autoclawDataDir(), dir);
     assert.equal(authFile(), path.join(dir, 'auth.json'));
+    // 2.x 目录覆盖语义（1.8.5-test.2 首轮 npm test 实锤的隔离洞）：只设 AUTOCLAW_DATA_DIR
+    // 即视为「显式指定数据目录」，绝不能再兜底到真实 %APPDATA%\AutoClaw-official——
+    // 否则这条用例会用 DPAPI 解出**本机真实账号**并打进断言输出
+    assert.equal(autoclawDataDirV2(), null, 'AUTOCLAW_DATA_DIR 存在时不得回落真实 v2 目录');
+    assert.equal(currentAutoclawUid(), null, '空目录覆盖下不得读到本机真实账号 uid');
   } finally {
     _resetAutoclawLocalCache();
     if (prev === undefined) delete process.env.AUTOCLAW_DATA_DIR; else process.env.AUTOCLAW_DATA_DIR = prev;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('AutoClaw 2.x 本机凭据：按 active account 解密 credentials.enc 并规范化导入（只读）', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'autoclaw-v2-'));
+  const prevDir = process.env.AUTOCLAW_V2_DATA_DIR;
+  const prevLegacy = process.env.AUTOCLAW_DATA_DIR;
+  const prevCodec = process.platform;
+  const key = 'b'.repeat(64);
+  const accountDir = path.join(dir, 'accounts', key);
+  fs.mkdirSync(path.join(dir, 'device'), { recursive: true });
+  fs.mkdirSync(accountDir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'device', 'active-product-account.json'), JSON.stringify({ accountKey: key }));
+  fs.writeFileSync(path.join(dir, 'device', 'device-id.json'), JSON.stringify({ deviceId: 'f'.repeat(64) }));
+  fs.writeFileSync(path.join(accountDir, 'account-profile.json'), JSON.stringify({ product: 'autoclaw', profile: { numericUserId: 935428, accountId: 'u935428', displayName: '用户3656', phone: '131****3656', accountType: 'personal', updatedAt: 1795762881 } }));
+  process.env.AUTOCLAW_V2_DATA_DIR = dir;
+  process.env.AUTOCLAW_DATA_DIR = path.join(dir, 'legacy-nope');
+  try {
+    const bytes = Buffer.from(JSON.stringify({ accessToken: mkJwt(CN_CLAIMS), refreshToken: mkJwt({ ...CN_CLAIMS, source_id: 'agentrefresh_token' }) }));
+    fs.writeFileSync(path.join(accountDir, 'account-credentials.enc'), bytes);
+    _setCodecForTests({ decrypt: (data) => data });
+    _resetAutoclawLocalCache();
+    assert.equal(currentAutoclawUid(), '935428');
+    const account = await liveToAccount();
+    assert.equal(account.provider, 'autoclaw-cn');
+    assert.equal(account.uid, '935428');
+    assert.equal(account.name, '用户3656');
+    assert.equal(account.meta.autoclawDeviceId, 'f'.repeat(64));
+    assert.equal(fs.readFileSync(path.join(accountDir, 'account-credentials.enc')).equals(bytes), true, '不得写回客户端凭据');
+  } finally {
+    _setCodecForTests(null);
+    _resetAutoclawLocalCache();
+    if (prevDir === undefined) delete process.env.AUTOCLAW_V2_DATA_DIR; else process.env.AUTOCLAW_V2_DATA_DIR = prevDir;
+    if (prevLegacy === undefined) delete process.env.AUTOCLAW_DATA_DIR; else process.env.AUTOCLAW_DATA_DIR = prevLegacy;
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
@@ -732,7 +776,7 @@ test('AutoClaw 挂点：面板 VIEWS / PROV / CHECKIN_PRODUCTS / cnt 计数器�
   assert.ok(/const COMPONENTS = \[[\s\S]*?\{ id: 'autoclaw'/.test(panel), 'COMPONENTS 缺 autoclaw（设置里关不掉）');
   assert.ok(/autoclaw: \{ prod: 'autoclaw', prodLabel: 'AutoClaw'/.test(panel), 'PROV 缺 autoclaw');
   assert.ok(/'autoclaw-cn': \{ prod: 'autoclaw', prodLabel: 'AutoClaw'/.test(panel), 'PROV 缺 autoclaw-cn（双线徽章少一半）');
-  assert.ok(/'autoclaw'\]/.test(panel) || panel.includes("'croli', 'autoclaw']"), 'CHECKIN_PRODUCTS 缺 autoclaw');
+  assert.ok(/'autoclaw'\]/.test(panel), 'CHECKIN_PRODUCTS 缺 autoclaw');
   assert.ok(/EMPTY_TIP = \{[\s\S]*?autoclaw:/.test(panel), 'EMPTY_TIP 缺 autoclaw → 空态渲染 undefined');
   assert.ok(/LOCAL_HINT = \{[\s\S]*?autoclaw:/.test(panel), 'LOCAL_HINT 缺 autoclaw');
   // 渠道同步表：口径 (a) 后**要列** autoclaw 双线（10R 有同名原生渠道），但 pushable:false
@@ -761,17 +805,52 @@ test('AutoClaw 挂点：daemon 短信直登 + 邀请码路由都在', async () =
   assert.ok(daemon.includes('autoclaw\\/invite'), '缺「填写邀请码」路由');
 });
 
+test('AutoClaw 挂点：桌面壳 IPC 的 load 必须在其作用域内有绑定（「load is not defined」回归）', () => {
+  // 1.8.5-test.2 装机实锤：点「打开客户端」弹红条 `load is not defined`。
+  // 上一条用例只 grep「main.js 里出现了 candidateClientPath()」，坏代码照样命中 = 空转断言。
+  // 真正的判据是**标识符在该调用点能否解析到绑定**：boot() 里的 `const load` 是它的局部
+  // 变量，registerAuthWindowIpc 看不到——跨函数复制调用时必带绑定，否则运行期 ReferenceError。
+  const main = fs.readFileSync(path.join(ROOT, 'desktop/main.js'), 'utf8');
+  const fnIdx = main.indexOf('function registerAuthWindowIpc()');
+  const hIdx = main.indexOf("ipcMain.handle('open-autoclaw-client'");
+  assert.ok(fnIdx > 0 && hIdx > fnIdx, 'open-autoclaw-client 处理器必须还在 registerAuthWindowIpc 内');
+  const nextHandler = main.indexOf('ipcMain.handle(', hIdx + 10);
+  const body = main.slice(hIdx, nextHandler > 0 ? nextHandler : main.length);
+  const uses = [...body.matchAll(/\bload\(/g)];
+  assert.ok(uses.length, '处理器已不用 load（改用别的加载方式时，请同步更新本用例的判据）');
+  for (const u of uses) {
+    const boundInFn = /(?:const|let|var)\s+load\s*=|function\s+load\s*\(/.test(main.slice(fnIdx, hIdx + u.index));
+    // 模块级绑定顶格写（boot() 里那份缩进两格，不算模块级）
+    const boundAtModule = /^(?:const|let|var)\s+load\s*=|^function\s+load\s*\(/m.test(main.slice(0, fnIdx));
+    assert.ok(boundInFn || boundAtModule,
+      `open-autoclaw-client 里第 ${uses.indexOf(u) + 1} 处 load() 无绑定 → 运行期 ReferenceError，客户端打不开`);
+  }
+  // 修法的口径也钉住：模块级单一加载器，boot() 与 IPC 共用同一份（别再各写一份路径名单）
+  assert.ok(/^const loadServerModule = /m.test(main), '应有模块级 loadServerModule 作为服务端模块的唯一加载入口');
+});
+
 test('AutoClaw 挂点：桌面壳 IPC 与 preload 桥接都在', () => {
   const root = ROOT;
   const main = fs.readFileSync(path.join(root, 'desktop/main.js'), 'utf8');
   const preload = fs.readFileSync(path.join(root, 'desktop/preload.js'), 'utf8');
   assert.ok(/ipcMain\.handle\('open-autoclaw-client'/.test(main));
-  assert.ok(/AutoClaw\.exe/.test(main), 'IPC 里该带安装路径候选');
+  assert.ok(/candidateClientPath\(\)/.test(main), 'IPC 应复用客户端路径探测');
   assert.ok(/openAutoclawClient: \(\) => ipcRenderer\.invoke\('open-autoclaw-client'\)/.test(preload));
 });
 
 test('AutoClaw 挂点：可执行文件名与数据目录约定', () => {
   assert.equal(AUTOCLAW_EXE, 'AutoClaw.exe');
+  const prevPlatform = process.platform;
+  Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
+  const prevV2 = process.env.AUTOCLAW_V2_DATA_DIR;
+  process.env.AUTOCLAW_V2_DATA_DIR = 'C:\\tmp\\AutoClaw-official';
+  try { assert.equal(candidateClientPaths()[0], path.join(process.env.LOCALAPPDATA, 'Programs', 'AutoClaw2', 'AutoClaw2.exe')); }
+  finally {
+    if (prevV2 === undefined) delete process.env.AUTOCLAW_V2_DATA_DIR; else process.env.AUTOCLAW_V2_DATA_DIR = prevV2;
+    Object.defineProperty(process, 'platform', { value: prevPlatform, configurable: true });
+  }
+  _setSnapshotForTests(['autoclaw2.exe']);
+  try { assert.equal(autoclawRunningCached(), true, '运行检测应识别 AutoClaw2.exe'); } finally { _resetProcForTests(); }
   // 数据目录 env 钩子存在（测试与自定义安装用）
   const prev = process.env.AUTOCLAW_DATA_DIR;
   process.env.AUTOCLAW_DATA_DIR = 'C:\\tmp\\autoclaw-test';
@@ -790,7 +869,7 @@ test('邀请码：status 打 cn 账号域，参数带 activity_id + business，�
   assert.ok(call.url.includes('activity_id=' + AUTOCLAW_INVITE_ACTIVITY));
   assert.ok(call.url.includes('business=autoclaw'));
   assert.equal(call.method, 'GET');
-  assert.equal(call.headers['User-Agent'], 'AutoClaw/2.1.0');
+  assert.equal(call.headers['User-Agent'], 'AutoClaw/2.6.0');
   assert.equal(call.headers.Authorization, 'Bearer tok');
 });
 

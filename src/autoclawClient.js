@@ -89,7 +89,8 @@ export const AUTOCLAW_FALLBACK_EXPIRES_IN_S = 5 * 3600;
 
 export const AUTOCLAW_REGIONS = {
   intl: { providerId: 'autoclaw', accountHost: AUTOCLAW_GLOBAL_HOST, channel: 'AutoClaw4', version: '1.18.1' },
-  cn: { providerId: 'autoclaw-cn', accountHost: AUTOCLAW_CN_HOST, channel: 'AutoClaw26', version: '2.1.0' },
+  cn: { providerId: 'autoclaw-cn', accountHost: AUTOCLAW_CN_HOST, channel: 'official', version: '2.6.0' },
+  // 2.x 国内版身份已反解为 official / 2.6.0；国际版仍保留独立协议身份。
 };
 
 /** 业务码 → 人话（10R oauth.businessCodes 口径） */

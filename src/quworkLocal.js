@@ -10,14 +10,14 @@
  *                            user{ id, aff_code 邀请码, inviter_id, wechat_bound,
  *                                  phone, display_name, points_entitlement{…} },
  *                            createdAt, updatedAt }
- *           **明文 SQLite，无 safeStorage 加密**（与 Croli 明文 auth.json 同档）。
+ *           **明文 SQLite，无 safeStorage 加密**。
  *
  * 读取纪律：
  *   - node:sqlite readOnly 打开——客户端在跑也允许并发读（WAL 模式）；EBUSY/占用时
  *     先 copy 到临时目录再读兜底（同 doubaoLocal 的 Network/Cookies 热拷贝思路）。
  *   - 只读不写：CD 不切 QuWork 客户端登录（客户端是单会话表，整行覆盖风险高，
  *     且用户口径只要求收割），永不写该库。
- *   - token 只在本机进程内流转，不落日志、不出本机（croliLocal 同款纪律）。
+ *   - token 只在本机进程内流转，不落日志、不出本机。
  *
  * 测试钩子：_setQuworkPathsForTests 注入数据目录——不加的话装了客户端的机器
  * 跑回归测试会读真机凭据库（qwenwork 事故同款教训，detect 类都必须可注入）。

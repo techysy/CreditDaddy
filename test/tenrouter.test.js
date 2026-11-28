@@ -369,11 +369,11 @@ test('账号同步映射表：qoder / WorkBuddy 系列映射，zcode 等留待�
   assert.equal(ta.mapProviderId('catpaw'), null);
 });
 
-test('账号同步映射表：croli / quwork 各产品线一条（6b279d5d 合并曾静默丢掉 quwork 行）', () => {
+test('账号同步映射表：quwork 在场；croli 已下架摘除（2026-11-28，上游经常掉线）', () => {
   // QuWork 走面板密码的 transfer 通道建连接（10R 原生 quwork 渠道，authModes:['oauth']），
-  // 映射行缺失时 syncAccountsTo10r 会静默跳过整条产品线——与 croli 当年被白名单挡掉同类，
-  // 所以这两条必须显式钉住（映射表是 provider→10R 连接类型的唯一事实来源）。
-  assert.equal(ta.mapProviderId('croli'), 'croli');
+  // 映射行缺失时 syncAccountsTo10r 会静默跳过整条产品线——与当年 croli 被白名单挡掉同类，
+  // 所以必须显式钉住（映射表是 provider→10R 连接类型的唯一事实来源）。
+  assert.equal(ta.mapProviderId('croli'), null, 'croli 产品线已下架，映射摘除');
   assert.equal(ta.mapProviderId('quwork'), 'quwork');
   assert.equal(ta.mapProviderId('quwork-cn'), null, 'QuWork 单线，无 -cn 变体');
 });
@@ -553,7 +553,7 @@ test('配置版本迁移：旧来源快照自动并入新增来源，显式保�
     // 旧版保存的来源快照：用户手动关掉了 opencode / mimo
     fs.writeFileSync(f, JSON.stringify({ ...orig, sync: { enabled: false, sources: ['zcode', 'mirasim'] } }));
     let c = tr.loadConfig();
-    assert.deepEqual([...c.sync.sources].sort(), ['10r', 'croli', 'mirasim', 'qwenwork', 'zcode']);   // 新增来源默认并入（v4 croli / v5 qwenwork），手动关掉的不复活
+    assert.deepEqual([...c.sync.sources].sort(), ['10r', 'autoclaw', 'mirasim', 'qwenwork', 'zcode'], '新增来源默认并入（v5 qwenwork / v6 autoclaw；v4 曾并入的 croli 已随产品线下架移出 SOURCES），手动关掉的不复活')
     await tr.updateConfig({ sources: ['mirasim'] });
     c = tr.loadConfig();
     assert.deepEqual(c.sync.sources, ['mirasim']);   // 显式保存过勾选结果后不再自动并入
@@ -626,11 +626,12 @@ test('来源版本迁移：v2 配置自动并入 10r，不复活已禁用的旧�
     sync: { enabled: true, sources: ['zcode', 'mimo'], sourcesVersion: 2 }, syncState: {}, lastSync: null,
   }));
   const c = tr.loadConfig();
-  assert.ok(c.sync.sources.includes('10r') && c.sync.sources.includes('croli'), '新来源应默认并入');
+  assert.ok(c.sync.sources.includes('10r'), '新来源应默认并入');
   assert.ok(c.sync.sources.includes('qwenwork'), 'v5 新增的千问办公来源也应自动并入（老配置不点名它就会被静默挡掉，妙手教训）');
   assert.ok(c.sync.sources.includes('zcode') && c.sync.sources.includes('mimo'), '已有勾选保留');
   assert.ok(!c.sync.sources.includes('catpaw'), '用户没勾的旧来源不复活');
-  assert.equal(c.sync.sourcesVersion, 5);
+  assert.ok(c.sync.sources.includes('autoclaw'), 'AutoClaw 2.x 用量日志来源也应自动并入');
+  assert.equal(c.sync.sourcesVersion, 6);
 });
 
 test('quotaPush 配置：开关与频率保存、默认开启、最小频率 15 分钟', async () => {
@@ -661,9 +662,9 @@ test('accountSync 渠道版本迁移：老配置白名单快照自动并入新�
   }));
   const c = tr.loadConfig();
   assert.ok(c.accountSync.providers.includes('qwenwork') && c.accountSync.providers.includes('qwenwork-cn'), '新渠道应默认并入');
-  assert.ok(c.accountSync.providers.includes('croli'), 'croli 同批并入（30min access 重推吃同一白名单）');
+  assert.ok(!c.accountSync.providers.includes('croli'), 'croli 已下架（2026-11-28）不再并入；老配置快照里已写的残留项无害（映射缺失天然跳过）');
   assert.ok(c.accountSync.providers.includes('qoder') && c.accountSync.providers.includes('meoo'), '已有勾选原样保留（含已下线渠道，不越权清理）');
-  assert.equal(c.accountSync.providersVersion, 3, '写回当前版本，此后手动取消勾选不再被复活');
+  assert.equal(c.accountSync.providersVersion, 4, '写回当前版本，此后手动取消勾选不再被复活');
   // AutoClaw 双线（2026-11-26 口径 (a)）同样并入：当初这两行是**整体摘除**（渠道卡都不列），
   // 用户不可能手动取消过勾选，所以补进来不会复活用户明确关掉的渠道
   assert.ok(c.accountSync.providers.includes('autoclaw') && c.accountSync.providers.includes('autoclaw-cn'), 'AutoClaw 双线应默认并入');
@@ -681,7 +682,7 @@ test('accountSync 渠道版本迁移：老配置白名单快照自动并入新�
   // 已是当前版本的配置不再动（用户手动取消勾选的渠道不复活）
   fs.writeFileSync(file, JSON.stringify({
     endpoint: 'http://nas:20127', key: 'sk-x',
-    accountSync: { enabled: true, providers: ['qoder'], providersVersion: 3 },
+    accountSync: { enabled: true, providers: ['qoder'], providersVersion: 4 },
   }));
   const c3 = tr.loadConfig();
   assert.deepEqual(c3.accountSync.providers, ['qoder']);
@@ -692,7 +693,7 @@ test('accountSync 渠道版本迁移：老配置白名单快照自动并入新�
   }));
   const c4 = tr.loadConfig();
   assert.deepEqual(c4.accountSync.providers.sort(), ['autoclaw', 'autoclaw-cn', 'qoder', 'qwenwork', 'quwork'].sort());
-  assert.equal(c4.accountSync.providersVersion, 3);
+  assert.equal(c4.accountSync.providersVersion, 4);
 });
 
 test('accountSync 渠道开关：providers 白名单过滤账号、enabled=false 直接短路', async () => {
@@ -762,132 +763,6 @@ test('buildConnPayload：Trae 账号携带登录注册的设备指纹（10R 签�
   // 非纯数字设备号（老数据形状）不携带
   const weird = buildConnPayload({ id: 'tr-3', provider: 'trae', token: 'jwt', uid: 'u-1', meta: { traeDevice: { deviceId: 'not-digits' } } }, 'trae-cn');
   assert.equal(weird.providerSpecificData.creditDaddyTraeDevice, undefined);
-});
-
-test('账号同步：croli 走 OAuth 通道剥 refreshToken（rotating rt 只推 access，meoo test.12 口径）', async () => {
-  const seen = [];
-  const m = mockFetch((url, init) => {
-    seen.push({ url: String(url), init });
-    if (String(url).endsWith('/api/auth/login')) {
-      return { status: 200, body: { success: true }, headers: { 'set-cookie': 'auth_token=abc123; Path=/; HttpOnly' } };
-    }
-    if (String(url).endsWith('/api/auth/logout')) return { status: 200, body: { success: true } };
-    return { status: 200, body: { imported: 0, updated: 1, skipped: 0, failed: 0 } };
-  });
-  try {
-    const r = await ta.syncAccountsTo10r({
-      endpoint: 'http://127.0.0.1:20127', key: 'sk-x', adminPassword: 'pw-1',
-      accounts: [
-        { id: '1', provider: 'croli', token: 'croli-access-jwt', refreshToken: 'croli-rotating-rt', uid: 'user_croliA', name: 'Croli A' },
-        { id: '2', provider: 'qoder', token: 'qoder-access', refreshToken: 'qoder-reusable-rt', name: 'Q1' },
-      ],
-    });
-    assert.equal(r.channel, 'oauth');
-    const imports = seen.filter((s) => s.url.endsWith('/api/oauth/transfer/import'));
-    assert.equal(imports.length, 2);
-    for (const s of imports) {
-      const body = JSON.parse(s.init.body);
-      const payload = openTransfer(body.blob, body.passphrase);
-      const acc = payload.accounts[0];
-      if (body.provider === 'croli') {
-        assert.equal(acc.refreshToken, null, 'croli 的 rotating rt 必须剥空——10R 只持 access');
-        assert.equal(acc.accessToken, 'croli-access-jwt');
-        assert.equal(acc.uid, 'user_croliA');
-      } else {
-        assert.equal(acc.refreshToken, 'qoder-reusable-rt', 'rt 可重复使用的 provider 照常全量同步');
-      }
-    }
-  } finally { m.restore(); }
-});
-
-test('账号同步：croli 重推守门——未配置/渠道关/白名单排除均静默退出', async () => {
-  assert.equal(await ta.resyncCroliAccessToken(null), null, '未配置');
-  assert.equal(await ta.resyncCroliAccessToken({}), null, '无 endpoint');
-  assert.equal(await ta.resyncCroliAccessToken({ endpoint: 'http://x', key: 'sk-x', accountSync: { enabled: false } }), null, '渠道关闭');
-  assert.equal(
-    await ta.resyncCroliAccessToken({ endpoint: 'http://x', key: 'sk-x', accountSync: { providers: ['qoder'] } }),
-    null, '白名单不含 croli',
-  );
-});
-
-test('账号同步：croli 重推——token 变化才推、成败都记基准、同 token 不重推', async () => {
-  const seen = [];
-  const m = mockFetch((url) => {
-    if (String(url).endsWith('/api/auth/login')) {
-      return { status: 200, body: { success: true }, headers: { 'set-cookie': 'auth_token=t; Path=/' } };
-    }
-    if (String(url).endsWith('/api/auth/logout')) return { status: 200, body: {} };
-    return { status: 200, body: { imported: 0, updated: 1, skipped: 0, failed: 0 } };
-  });
-  try {
-    const cfg = { endpoint: 'http://127.0.0.1:20127', key: 'sk-x', adminPassword: 'pw-1' };
-    const acct = { provider: 'croli', token: 'access-v1', refreshToken: 'rt-never-synced', uid: 'user_croliA', name: 'Croli A' };
-    const first = await ta.resyncCroliAccessToken(cfg, { account: acct });
-    assert.equal(first.pushed, true, '首次推送');
-    // 推的是剥离了 rt 的拷贝：原账号对象不能被改动
-    assert.equal(acct.refreshToken, 'rt-never-synced');
-    const same = await ta.resyncCroliAccessToken(cfg, { account: acct });
-    assert.equal(same.pushed, false);
-    assert.equal(same.reason, 'token-unchanged', '同 token 不重推（基准已记录）');
-    // token 换新（官方 sidecar 轮换）→ 再次推送
-    const renewed = { ...acct, token: 'access-v2' };
-    const second = await ta.resyncCroliAccessToken(cfg, { account: renewed });
-    assert.equal(second.pushed, true);
-    const imports = m.calls.filter((s) => String(s.url).endsWith('/api/oauth/transfer/import'));
-    assert.equal(imports.length, 2, 'v1 + v2 各推一次');
-  } finally { m.restore(); }
-});
-
-test('croli 来源：convertCroliTurn 行定型（provider 固定、tokens 拆分、时区戳标准化）', () => {
-  const e = us.convertCroliTurn({
-    conversation_id: 42, turn_key: 'conv42-turn7', occurred_at: '2026-11-20T15:56:57.439+00:00',
-    model: 'glm-5.3-flash', input_tokens: 100, output_tokens: 20,
-    cache_creation_tokens: 5, cache_read_tokens: 900, total_tokens: 1025, duration_ms: 1234,
-  });
-  assert.equal(e.provider, 'croli');
-  assert.equal(e.model, 'glm-5.3-flash');
-  assert.equal(e.timestamp, '2026-11-20T15:56:57.439Z', '带时区 ISO → UTC 标准化');
-  assert.equal(e.status, 'ok');
-  assert.equal(e.cost, 0, '积分/trial 池计费，不按量');
-  assert.deepEqual(e.tokens, { prompt_tokens: 100, completion_tokens: 20, cache_creation_tokens: 5, cache_read_tokens: 900 });
-  assert.equal(e.endpoint, 'croli://conversation/42');
-  assert.equal(e.meta.source, 'croli');
-  assert.equal(e.meta.turnKey, 'conv42-turn7');
-  assert.equal(us.convertCroliTurn({ ...{}, occurred_at: null, input_tokens: 1 }), null, '缺时间戳不能兜底 Date.now');
-});
-
-test('croli 来源：collectCroli 快照读 + turn_key 库内去重', async () => {
-  if (!(await us.sqliteAvailable())) { console.log('skip: node:sqlite unavailable (CI Node 20)'); return; }
-  const { DatabaseSync } = await import('node:sqlite');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'croli-test-'));
-  try {
-    const dbPath = path.join(dir, 'croli.db');
-    const db = new DatabaseSync(dbPath);
-    db.exec(`CREATE TABLE token_usage_turn (id integer PRIMARY KEY AUTOINCREMENT, conversation_id integer NOT NULL, turn_key varchar NOT NULL, occurred_at timestamp_with_timezone_text NOT NULL, model varchar NULL, input_tokens bigint NOT NULL DEFAULT 0, output_tokens bigint NOT NULL DEFAULT 0, cache_creation_tokens bigint NOT NULL DEFAULT 0, cache_read_tokens bigint NOT NULL DEFAULT 0, total_tokens bigint NOT NULL DEFAULT 0, duration_ms bigint NOT NULL DEFAULT 0)`);
-    db.prepare('INSERT INTO token_usage_turn (conversation_id, turn_key, occurred_at, model, input_tokens, output_tokens, cache_read_tokens, total_tokens, duration_ms) VALUES (?,?,?,?,?,?,?,?,?)').run(1, 't1', '2026-11-20T15:56:57.439+00:00', 'glm-5.3-flash', 100, 20, 900, 1020, 10);
-    db.prepare('INSERT INTO token_usage_turn (conversation_id, turn_key, occurred_at, model, input_tokens, output_tokens, total_tokens) VALUES (?,?,?,?,?,?,?)').run(1, 't1', '2026-11-20T15:56:57.439+00:00', 'glm-5.3-flash', 100, 20, 120);  // 同 turn_key 重复行
-    db.prepare('INSERT INTO token_usage_turn (conversation_id, turn_key, occurred_at, model, input_tokens, output_tokens, total_tokens) VALUES (?,?,?,?,?,?,?)').run(1, 't2', '2026-11-20T15:57:10.000+00:00', 'glm-5.3-flash', 50, 5, 55);
-    db.close();
-    const r = await us.collectSource('croli', { paths: { croli: [dbPath] } });
-    assert.equal(r.entries.length, 2, '同 turn_key 只出一行');
-    assert.equal(r.entries[0].meta.turnKey, 't1');
-    assert.deepEqual(r.notes, []);
-    assert.equal(r.files, 1);
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
-});
-
-test('croli 来源：sourcePaths 发现 croli.db（CROLI_DB 显式覆盖）', () => {
-  const explicit = path.join(os.tmpdir(), 'croli-explicit-' + process.pid + '.db');
-  fs.writeFileSync(explicit, 'x');
-  const p = us.sourcePaths(os.homedir(), { APPDATA: path.join(os.tmpdir(), 'no-such-appdata-x'), CROLI_DB: explicit }, 'win32');
-  assert.deepEqual(p.croli, [explicit]);
-  fs.rmSync(explicit, { force: true });
-  const fakeAppData = fs.mkdtempSync(path.join(os.tmpdir(), 'croli-appdata-'));
-  fs.mkdirSync(path.join(fakeAppData, 'Croli'), { recursive: true });
-  fs.writeFileSync(path.join(fakeAppData, 'Croli', 'croli.db'), 'x');
-  const p2 = us.sourcePaths(os.homedir(), { APPDATA: fakeAppData }, 'win32');
-  assert.ok(p2.croli.some((f) => f.endsWith(path.join('Croli', 'croli.db'))), '默认路径含 %APPDATA%/Croli/croli.db');
-  fs.rmSync(fakeAppData, { recursive: true, force: true });
 });
 
 // ── 千问办公双线账本（qwenwork） ──
@@ -1039,5 +914,78 @@ test('zcode 来源：死表检测——最后记录超 7 天时 notes 提示（Z
     db2.close();
     const r2 = await us.collectSource('zcode', { paths: { zcode: [dbPath2] } });
     assert.deepEqual(r2.notes, [], '活表无提示');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+
+// ── AutoClaw 2.x 用量日志来源（1.8.5-test.2）──
+// 此前 collectAutoclaw 零测试覆盖：解析口径、结算窗、summary 不重复计数全靠人工读码。
+
+test('AutoClaw 用量日志：只取 record 事件、跳过 summary 与坏行、1 小时内暂不同步', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'acl-usage-'));
+  try {
+    const file = path.join(dir, 'model-token-usage.log');
+    const now = Date.now();
+    const old = new Date(now - 2 * 3600e3).toISOString();
+    const fresh = new Date(now - 5 * 60e3).toISOString();
+    const rec = (ts, ctx) => JSON.stringify({ timestamp: ts, event: 'zwork.model.token_usage.record', context: ctx });
+    fs.writeFileSync(file, [
+      rec(old, { provider: 'zhipu-cn', model: 'glm-5.3', input: 100, output: 20, cacheRead: 7, cacheWrite: 3, reasoning: 5, outcome: 'succeeded', logicalRequestId: 'lr-1', durationMs: 1234 }),
+      rec(old, { provider: 'zhipu-cn', model: 'glm-5.3', input: 10, output: 2, outcome: 'failed', logicalRequestId: 'lr-2' }),
+      // summary 是聚合项，绝不能再计一遍
+      JSON.stringify({ timestamp: old, event: 'zwork.model.token_usage.summary', context: { provider: 'zhipu-cn', model: 'glm-5.3', input: 99999, output: 9999 } }),
+      // 结算窗内：暂不发
+      rec(fresh, { provider: 'zhipu-cn', model: 'glm-5.3', input: 50, output: 5, outcome: 'succeeded' }),
+      // 坏行：非 JSON / 缺用量字段 / 缺时间戳
+      'this is not json',
+      JSON.stringify({ timestamp: old, event: 'zwork.model.token_usage.record', context: { provider: 'x', model: 'glm' } }),
+      JSON.stringify({ event: 'zwork.model.token_usage.record', context: { provider: 'x', model: 'glm', input: 1, output: 1 } }),
+      '',
+    ].join('\n'));
+    const r = us.collectAutoclaw([file, path.join(dir, 'nope.log')], now);
+    assert.equal(r.entries.length, 2, '只取窗外的 record 事件');
+    const e = r.entries[0];
+    assert.equal(e.provider, 'autoclaw-zhipu-cn');
+    assert.equal(e.model, 'glm-5.3');
+    assert.deepEqual(e.tokens, { prompt_tokens: 100, completion_tokens: 20, cache_read_input_tokens: 7, cache_creation_input_tokens: 3, reasoning_tokens: 5 });
+    assert.equal(e.status, 'ok');
+    assert.equal(e.meta.logicalRequestId, 'lr-1');
+    assert.equal(e.meta.durationMs, 1234);
+    assert.equal(e.meta.source, 'autoclaw');
+    assert.equal(r.entries[1].status, 'error', '失败轮次记 error');
+    assert.equal(r.entries[1].tokens.prompt_tokens, 10);
+    assert.match(r.notes.join(' | '), /暂不同步 1 行/);
+    assert.match(r.notes.join(' | '), /跳过 3 行格式不符/);
+    assert.match(r.notes.join(' | '), /跳过 1 个 AutoClaw 用量日志/);
+    // 对日志文件零写入
+    assert.equal(fs.statSync(file).size, fs.readFileSync(file).length);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('AutoClaw 用量日志：collectSource 不依赖 node:sqlite；来源探测恒标 supported', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'acl-usage2-'));
+  try {
+    const file = path.join(dir, 'model-token-usage.log');
+    fs.writeFileSync(file, JSON.stringify({ timestamp: new Date(Date.now() - 7200e3).toISOString(), event: 'zwork.model.token_usage.record',
+      context: { provider: 'zhipu-cn', model: 'glm-5.3', input: 1, output: 1, outcome: 'succeeded' } }) + '\n');
+    const r = await us.collectSource('autoclaw', { paths: { autoclaw: [file] } });
+    assert.equal(r.files, 1);
+    assert.equal(r.entries.length, 1);
+    const d = await us.detectSources();
+    const row = d.find((x) => x.id === 'autoclaw');
+    assert.ok(row, '用量同步弹窗的来源清单必须列出 AutoClaw');
+    assert.equal(row.supported, true, '纯文本日志来源不得被标成不支持（否则勾选框禁用，来源永远勾不上）');
+    assert.equal(row.label, 'AutoClaw 2');
+    // 路径口径：显式 AUTOCLAW_USAGE_LOG 排在前，win32 默认路径（%APPDATA%\AutoClaw-official\logs）
+    // 在后；不存在的路径被 exist() 滤掉（同 qwenwork / croli 口径）
+    const roaming = path.join(home, 'AppData', 'Roaming');
+    const def = path.join(roaming, 'AutoClaw-official', 'logs', 'model-token-usage.log');
+    fs.mkdirSync(path.dirname(def), { recursive: true });
+    fs.writeFileSync(def, '');
+    const env = { AUTOCLAW_USAGE_LOG: file, APPDATA: roaming };
+    assert.deepEqual(us.sourcePaths(home, env, 'win32').autoclaw, [file, def]);
+    assert.deepEqual(us.sourcePaths(home, env, 'darwin').autoclaw, [file], '非 win32 没有已验证的默认目录口径');
+    fs.rmSync(def, { force: true });
+    assert.deepEqual(us.sourcePaths(home, env, 'win32').autoclaw, [file], '默认路径不存在时不列出');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

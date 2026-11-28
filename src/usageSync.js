@@ -9,6 +9,7 @@
  *   mimo      ~/.local/share/mimocode/mimocode.db 的 message（assistant 轮次）
  *   qwenwork  千问办公双线各一份逐轮账本 ~/.qwenwork{,cn}/.harness/flash-cli/qwenwork/qwenwork.db
  *             的 session（会话级累计，与 opencode 同构，故同吃 SETTLE_MS 结算窗）
+ *   autoclaw  AutoClaw 2.x 本机用量日志 %APPDATA%/AutoClaw-official/logs/model-token-usage.log
  *   catpaw    妙手云端用量（catx 网关 /v1/usage/token/daily，按天 token 总量；
  *             无输入/输出拆分，整包记 prompt_tokens；当天桶隔天再入账）
  * 行结构与插件一致（provider 前缀 zcode- / opencode- / mirasim- / mimo- / qwenwork- / qwenwork-cn-，
@@ -31,8 +32,8 @@ import path from 'node:path';
 import { loadAccounts } from './store.js';
 import { fetchCatpawTokenDaily } from './catpawClient.js';
 
-export const SOURCES = ['zcode', 'opencode', 'mirasim', 'mimo', 'catpaw', '10r', 'croli', 'qwenwork'];
-export const SOURCE_LABEL = { zcode: 'ZCode', opencode: 'OpenCode', mirasim: 'mirasim', mimo: '小米 MiMo', catpaw: '妙手', '10r': '10Router 本机', croli: 'Croli IDE', qwenwork: '千问办公' };
+export const SOURCES = ['zcode', 'opencode', 'mirasim', 'mimo', 'catpaw', '10r', 'qwenwork', 'autoclaw'];
+export const SOURCE_LABEL = { zcode: 'ZCode', opencode: 'OpenCode', mirasim: 'mirasim', mimo: '小米 MiMo', catpaw: '妙手', '10r': '10Router 本机', qwenwork: '千问办公', autoclaw: 'AutoClaw 2' };
 const OVERLAP_MS = 2 * 86400e3;
 /** 结算窗：时间戳在此窗口内的行可能还在被来源更新（token 累计、时间字段回填），暂不发送 */
 const SETTLE_MS = 60 * 60 * 1000;
@@ -83,22 +84,20 @@ export function sourcePaths(home = os.homedir(), env = process.env, platform = p
   const exist = (list) => list.filter((p) => { try { return fs.statSync(p).isFile(); } catch { return false; } });
   // 千问办公双线各一份逐轮账本（flash-cli 引擎的 qwenwork.db，表 session 会话级累计）：
   // 国内版 ~/.qwenworkcn、国际版 ~/.qwenwork，目录名就是双线归属的唯一依据（见 qwenworkLine）。
-  // QWENWORK_DB 可显式指向另一个库（同 CROLI_DB / TENROUTER_DB 口径）
+  // QWENWORK_DB 可显式指向另一个库（同 TENROUTER_DB 口径）
   const qwenwork = [];
   if (env.QWENWORK_DB) qwenwork.push(env.QWENWORK_DB);
   for (const dir of ['.qwenwork', '.qwenworkcn']) qwenwork.push(path.join(home, dir, '.harness', 'flash-cli', 'qwenwork', 'qwenwork.db'));
-  // Croli IDE 的逐轮账本（token_usage_turn）：provider 只指向 ds.croli.net（不经 10R），
-  // 加 croli 来源没有重复记账风险。CROLI_DB 可显式指向另一个库
-  const croliDb = [];
-  if (env.CROLI_DB) croliDb.push(env.CROLI_DB);
-  if (platform === 'win32') croliDb.push(path.join(roaming, 'Croli', 'croli.db'));
-  else croliDb.push(path.join(home, '.local', 'share', 'Croli', 'croli.db'));
+  // AutoClaw 2.x 结构化模型用量日志；单独按 autoclaw 来源计入。AUTOCLAW_USAGE_LOG 可覆盖路径。
+  const autoclaw = [];
+  if (env.AUTOCLAW_USAGE_LOG) autoclaw.push(env.AUTOCLAW_USAGE_LOG);
+  if (platform === 'win32') autoclaw.push(path.join(roaming, 'AutoClaw-official', 'logs', 'model-token-usage.log'));
   let mirasim = [];
   const insights = path.join(home, '.mirasim', 'insights');
   try {
     mirasim = fs.readdirSync(insights).filter((f) => /^usage-\d{4}-\d{2}\.ndjson$/.test(f)).sort().map((f) => path.join(insights, f));
   } catch {}
-  return { zcode: exist(zcode), opencode: exist(opencode), mirasim, mimo: exist(mimo), '10r': exist(routerDb), croli: exist(croliDb), qwenwork: exist(qwenwork) };
+  return { zcode: exist(zcode), opencode: exist(opencode), mirasim, mimo: exist(mimo), '10r': exist(routerDb), qwenwork: exist(qwenwork), autoclaw: exist(autoclaw) };
 }
 
 /** 本机检测到哪些来源 */
@@ -110,7 +109,8 @@ export async function detectSources() {
     id, label: SOURCE_LABEL[id],
     found: id === 'catpaw' ? catpawAccounts > 0 : p[id].length > 0,
     files: id === 'catpaw' ? catpawAccounts : p[id].length,
-    supported: id === 'mirasim' || id === 'catpaw' || sqlite,
+    // 不依赖 node:sqlite 的来源（ndjson / 结构化日志 / 云端接口）与运行时无关，恒可用
+    supported: id === 'mirasim' || id === 'catpaw' || id === 'autoclaw' || sqlite,
   }));
 }
 
@@ -142,38 +142,6 @@ export function convertZcodeRow(row) {
     meta: {
       source: 'zcode', zcodeProviderId: row.provider_id || null, agent: row.agent || null,
       sessionId: row.session_id || null, durationMs: row.duration_ms ?? null, planUsage: true,
-    },
-  };
-}
-
-/**
- * Croli IDE 逐轮账本行（croli.db token_usage_turn，Codex 引擎逐轮落库）。
- * provider 固定 'croli'：Croli 的模型网关只有 ds.croli.net 一个上游（计费走积分/trial
- * 订阅池，不经 10R，无重复记账），渠道拆分没有意义，模型走 model 字段。
- * occurred_at 是毫秒级 ISO（带时区）——10R 的导入签名含 timestamp，行级天然唯一，
- * 与 zcode 的 ms 级 started_at 同口径。
- */
-export function convertCroliTurn(row) {
-  const ms = Date.parse(row.occurred_at);
-  if (!Number.isFinite(ms) || ms <= 0) return null;   // 缺时间戳不能用 Date.now() 兜底：每次同步都是一条“新行”
-  const tokens = {
-    prompt_tokens: row.input_tokens || 0,
-    completion_tokens: row.output_tokens || 0,
-    ...(row.cache_creation_tokens ? { cache_creation_tokens: row.cache_creation_tokens } : {}),
-    ...(row.cache_read_tokens ? { cache_read_tokens: row.cache_read_tokens } : {}),
-  };
-  return {
-    timestamp: new Date(ms).toISOString(),
-    provider: 'croli',
-    model: row.model || 'unknown',
-    connectionId: null, apiKey: null,
-    endpoint: 'croli://conversation/' + (row.conversation_id ?? 'unknown'),
-    cost: 0,   // 积分/trial 订阅池计费，不是按量
-    status: 'ok',
-    tokens,
-    meta: {
-      source: 'croli', conversationId: row.conversation_id ?? null, turnKey: row.turn_key || null,
-      durationMs: row.duration_ms ?? null,
     },
   };
 }
@@ -593,28 +561,6 @@ function collectQwenwork(files, now = Date.now()) {
   };
 }
 
-/** Croli 逐轮账本：turn_key 唯一 + occurred_at 落库即定型（Codex 引擎逐轮写死，无回填），
- *  不设 SETTLE 窗，与 zcode 同口径；重叠窗的迟到行由 10R 端签名去重兜底。 */
-function collectCroli(files) {
-  const out = [];
-  const seen = new Set();
-  let skippedNoTs = 0;
-  for (const f of files) {
-    withSnapshot(f, (db) => {
-      for (const r of db.prepare('SELECT conversation_id, turn_key, occurred_at, model, input_tokens, output_tokens, cache_creation_tokens, cache_read_tokens, total_tokens, duration_ms FROM token_usage_turn ORDER BY occurred_at ASC').all()) {
-        // turn_key 是行级稳定签名（conversation 内唯一编号），库内兜底去重
-        const k = `${r.conversation_id}|${r.turn_key}`;
-        if (seen.has(k)) continue;
-        seen.add(k);
-        const e = convertCroliTurn(r);
-        if (!e) { skippedNoTs++; continue; }
-        out.push(e);
-      }
-    });
-  }
-  return { entries: out, notes: skippedNoTs ? [`跳过 ${skippedNoTs} 行缺时间戳的记录（无稳定签名，避免每次同步都当成新行）`] : [] };
-}
-
 function collectMimo(files, now = Date.now()) {
   const out = [];
   const seen = new Set();
@@ -642,6 +588,41 @@ function collectMimo(files, now = Date.now()) {
     });
   }
   return { entries: out, notes: (unsettled ? [`暂不同步 ${unsettled} 行未定型的消息（1 小时内完成或完成时间缺失，结束后再同步，避免同一消息记两行）`] : []).concat(skippedNoTs ? [`跳过 ${skippedNoTs} 行缺时间戳的消息`] : []) };
+}
+
+/** AutoClaw 2.x 用量日志：仅取定型的 record 事件；summary 事件是聚合项，不能重复计数。 */
+export function collectAutoclaw(files, now = Date.now()) {
+  const out = [];
+  let malformed = 0, unreadable = 0, unsettled = 0;
+  for (const file of files) {
+    let text;
+    try { text = fs.readFileSync(file, 'utf8'); } catch { unreadable++; continue; }
+    for (const line of text.split(/\r?\n/)) {
+      if (!line.trim()) continue;
+      let event;
+      try { event = JSON.parse(line); } catch { malformed++; continue; }
+      if (event?.event !== 'zwork.model.token_usage.record') continue;
+      const c = event.context || {};
+      const ms = Date.parse(event.timestamp);
+      if (!Number.isFinite(ms) || ms <= 0 || !c.model || !Number.isFinite(Number(c.input)) || !Number.isFinite(Number(c.output))) { malformed++; continue; }
+      if (now - ms < SETTLE_MS) { unsettled++; continue; }
+      const tokens = { prompt_tokens: Number(c.input) || 0, completion_tokens: Number(c.output) || 0 };
+      if (Number(c.cacheRead)) tokens.cache_read_input_tokens = Number(c.cacheRead);
+      if (Number(c.cacheWrite)) tokens.cache_creation_input_tokens = Number(c.cacheWrite);
+      if (Number(c.reasoning)) tokens.reasoning_tokens = Number(c.reasoning);
+      out.push({
+        timestamp: new Date(ms).toISOString(),
+        provider: 'autoclaw-' + String(c.provider || 'unknown'),
+        model: String(c.model), connectionId: null, apiKey: null,
+        endpoint: 'autoclaw://desktop', cost: 0,
+        status: c.outcome === 'succeeded' ? 'ok' : 'error', tokens,
+        meta: { source: 'autoclaw', logicalRequestId: c.logicalRequestId || null, physicalRequestId: c.physicalRequestId || null, sessionId: c.sessionId || null, runId: c.runId || null, durationMs: Number(c.durationMs) || null },
+      });
+    }
+  }
+  return { entries: out, notes: (unreadable ? [`跳过 ${unreadable} 个 AutoClaw 用量日志（无法读取）`] : [])
+    .concat(malformed ? [`跳过 ${malformed} 行格式不符或缺少用量字段的 AutoClaw 日志`] : [])
+    .concat(unsettled ? [`暂不同步 ${unsettled} 行 1 小时内的 AutoClaw 用量记录（等待定型）`] : []) };
 }
 
 /** mirasim 一行的 token 总量（0-token 就是「占位行」的判据） */
@@ -715,14 +696,14 @@ export async function collectSource(id, { endpoint, paths = sourcePaths(), catpa
   }
   const files = paths[id] || [];
   if (!files.length) return { entries: [], notes: [], files: 0 };
-  if (id !== 'mirasim' && !(await sqliteAvailable())) throw new Error('需要 Node 22.5+（node:sqlite）才能读取 ' + SOURCE_LABEL[id] + ' 的数据库');
+  if (id !== 'mirasim' && id !== 'autoclaw' && !(await sqliteAvailable())) throw new Error('需要 Node 22.5+（node:sqlite）才能读取 ' + SOURCE_LABEL[id] + ' 的数据库');
   const r = id === 'zcode' ? collectZcode(files)
     : id === 'opencode' ? collectOpencode(files)
       : id === 'mimo' ? collectMimo(files)
         : id === '10r' ? collectRouter(files, endpoint)
-          : id === 'croli' ? collectCroli(files)
-            : id === 'qwenwork' ? collectQwenwork(files)
-              : collectMirasim(files, endpoint);
+          : id === 'qwenwork' ? collectQwenwork(files)
+              : id === 'autoclaw' ? collectAutoclaw(files)
+                : collectMirasim(files, endpoint);
   return { ...r, files: files.length };
 }
 

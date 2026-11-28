@@ -24,6 +24,7 @@ import http from 'node:http';
 import net from 'node:net';
 import { execFileSync } from 'node:child_process';
 import { procRunningCached } from './winProc.js';
+import { t } from './i18n.js';
 
 const EXE_NAMES = ['Doubao.exe', 'doubao.exe'];
 
@@ -600,15 +601,44 @@ function connectCdpWs(urlStr, timeoutMs = 30000) {
 }
 
 /**
+ * CDP 兜底通道的失败种类 → 用户可行动的提示文案。
+ *
+ * 每条都要说清「这一步卡在哪 + 你现在能做什么」。此前这些串只描述现象
+ * （「未找到豆包聊天页面」），用户读完不知道该干什么，只能回头再点一次
+ * 「立即签到」，而豆包官方风控（710010702）在拦截期内对 CD 的代点和用户
+ * 手动点击是一起拦的 —— 反复重试只会加重风控（2026-11-28 用户反馈）。
+ * doubaoClient 的风控分支按 reason 取这句拼进完整提示，面板徽章 tooltip 回显同一份。
+ * 文案里不写「CD」这类内部简称（用户不认识），一律说 CreditDaddy 或「自动代点」。
+ */
+export function doubaoCdpFailHint(reason) {
+  const map = {
+    platform_not_supported: t('自动代点签到只在 Windows 上支持：请在装有豆包桌面端的 Windows 电脑上签到'),
+    client_not_installed: t('本机没找到豆包桌面客户端，自动代点用不了：请先安装豆包桌面端，或改在装有豆包的电脑上签到'),
+    running_without_cdp: t('豆包客户端正在运行，但不是 CreditDaddy 带调试端口拉起的，自动代点插不进去'),
+    cdp_start_timeout: t('CreditDaddy 已带调试端口拉起豆包，但等了 15 秒调试通道仍没就绪：请先完全退出豆包（含系统托盘）再点一次「立即签到」'),
+    chat_page_not_found: t('豆包窗口里没有打开聊天页，CreditDaddy 找不到可代点的界面：请先在豆包里进入对话页，再点「立即签到」'),
+    cdp_connect_failed: t('已找到豆包窗口，但调试通道握手失败：多半是豆包版本更新后收紧了调试端口，重启豆包再试一次'),
+    button_not_found: t('豆包窗口里没有「立即签到」按钮：可能今日已经签过，或活动入口没展开——请在豆包里自己看一眼签到入口'),
+    result_unconfirmed: t('CreditDaddy 已在豆包窗口点了「立即签到」，但页面没回签成功：豆包官方这段时间也在拦手动点击，别再反复点'),
+    page_risk_blocked: t('CreditDaddy 已在豆包窗口点了「立即签到」，页面直接回了风控/系统错误：豆包官方正在拦这个号，你自己点也是同一结果'),
+  };
+  return map[reason] || '';
+}
+
+/**
  * 通过本机豆包桌面客户端（CDP 调试协议）执行 UI 自动化签到。
  * 用于突破 710010702 风控拦截：通过客户端内置的真实反作弊与原生签名环境完成签到。
  */
 export async function checkinDoubaoViaLocalClient(options = {}) {
   if (cdpOverride) return cdpOverride(options);
 
-  if (process.platform !== 'win32') return { status: 'unsupported', reason: 'platform_not_supported' };
+  if (process.platform !== 'win32') {
+    return { status: 'unsupported', reason: 'platform_not_supported', message: doubaoCdpFailHint('platform_not_supported') };
+  }
   const clientPath = candidateClientPath();
-  if (!clientPath || !fs.existsSync(clientPath)) return { status: 'unsupported', reason: 'client_not_installed' };
+  if (!clientPath || !fs.existsSync(clientPath)) {
+    return { status: 'unsupported', reason: 'client_not_installed', message: doubaoCdpFailHint('client_not_installed') };
+  }
 
   const port = options.port || 19222;
   const userData = doubaoDataDir();
@@ -650,7 +680,7 @@ export async function checkinDoubaoViaLocalClient(options = {}) {
       } catch {}
     }
     if (!cdpReady) {
-      return { status: 'failed', message: '豆包 CDP 调试模式启动超时' };
+      return { status: 'failed', reason: 'cdp_start_timeout', message: doubaoCdpFailHint('cdp_start_timeout') };
     }
   }
 
@@ -670,14 +700,14 @@ export async function checkinDoubaoViaLocalClient(options = {}) {
   }
 
   if (!chatTarget?.webSocketDebuggerUrl) {
-    return { status: 'failed', message: '未找到豆包聊天页面' };
+    return { status: 'failed', reason: 'chat_page_not_found', message: doubaoCdpFailHint('chat_page_not_found') };
   }
 
   let cdp;
   try {
     cdp = await connectCdpWs(chatTarget.webSocketDebuggerUrl, timeoutMs);
   } catch (err) {
-    return { status: 'failed', message: `CDP 连接失败: ${err.message}` };
+    return { status: 'failed', reason: 'cdp_connect_failed', message: doubaoCdpFailHint('cdp_connect_failed') };
   }
 
   try {
@@ -713,7 +743,7 @@ export async function checkinDoubaoViaLocalClient(options = {}) {
       return { status: 'already', message: '今天已签到' };
     }
     if (!val?.found || !val.rect) {
-      return { status: 'failed', message: '未在豆包窗口中找到「立即签到」按钮' };
+      return { status: 'failed', reason: 'button_not_found', message: doubaoCdpFailHint('button_not_found') };
     }
 
     const cx = val.rect.x + val.rect.w / 2;
@@ -741,7 +771,11 @@ export async function checkinDoubaoViaLocalClient(options = {}) {
     if (vVal?.success) {
       return { status: 'checked-in', claimedAmount: 200, message: '通过豆包客户端完成签到，+200 额度' };
     }
-    return { status: 'failed', message: '豆包客户端未确认签到结果' };
+    // 页面自己回了「风控 / 系统错误」：这是豆包官方在拦，跟 CD 无关，跟用户手点撞的是同一道墙
+    if (vVal?.error) {
+      return { status: 'failed', reason: 'page_risk_blocked', message: doubaoCdpFailHint('page_risk_blocked') };
+    }
+    return { status: 'failed', reason: 'result_unconfirmed', message: doubaoCdpFailHint('result_unconfirmed') };
   } finally {
     try { cdp.close(); } catch {}
     if (startedByUs) {
