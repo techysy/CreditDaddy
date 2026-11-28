@@ -2320,6 +2320,7 @@ async function handleApi(req, res, url) {
       logger.info('AUTOCLAW', '{name} 邀请码已绑定', { name: account.name || account.uid });
       return json(res, 200, { ok: true });
     } catch (e) {
+      // bindAutoclawInviteCode 已把自绑英文原文 / 400001 兜底码翻成人话；这里只透传
       logger.warn('AUTOCLAW', '{name} 邀请码绑定失败:{err}', { name: account.name || account.uid, err: e.message });
       return json(res, e.auth ? 401 : 400, { error: e.message });
     }
@@ -2839,7 +2840,12 @@ async function handleApi(req, res, url) {
 
   // Panel 设置：GET 读取（只回状态不回显密码），PUT 设置 / 修改 / 关闭访问密码
   if (p === '/api/settings' && method === 'GET') {
-    return json(res, 200, { panelKeyEnabled: panelKeyRequired(), locale: getLocale() });
+    const settings = await loadSettings().catch(() => ({}));
+    return json(res, 200, {
+      panelKeyEnabled: panelKeyRequired(),
+      locale: getLocale(),
+      autoclawInviteDefault: typeof settings.autoclawInviteDefault === 'string' ? settings.autoclawInviteDefault : '',
+    });
   }
   if (p === '/api/settings' && method === 'PUT') {
     const body = await readBody(req).catch(() => ({}));
@@ -2859,6 +2865,13 @@ async function handleApi(req, res, url) {
       resyncedCheckin = true;
     }
     if (resyncedCheckin) await resyncAutoCheckinScheduler();
+    // AutoClaw 绑码弹窗的默认预填码（2026-11-29 用户要求「默认的邀请码可以预留一个我们自己的」）：
+    // 空串 = 清空（退回无预填）。只做宽松形态校验（2-32 位码字符），不锁死位数——上游换码制时不至于存不进去。
+    if (body?.autoclawInviteDefault !== undefined) {
+      const v = String(body.autoclawInviteDefault ?? '').trim();
+      if (v && !/^[A-Za-z0-9-]{2,32}$/.test(v)) return json(res, 400, { error: '邀请码预填格式不对（2–32 位字母/数字/连字符）' });
+      await saveSettings({ autoclawInviteDefault: v });
+    }
     // 只有携带密码字段才走密码分支：纯语言/其它设置的请求此前会掉进
     // 「请提供新密码」400，面板 api() 抛错导致语言切换点了不刷新（i18n 切换失效根因）
     if (body?.panelKey !== undefined || body?.disable === true) return await handleSettingsPut(res, body);

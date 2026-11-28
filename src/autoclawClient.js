@@ -645,13 +645,34 @@ export async function fetchAutoclawInviteActivities(accessToken, { region = 'cn'
 /**
  * 绑定邀请码（POST fission-v2/bind）。⚠ 有副作用：每号仅一次资格，成功后不可撤销。
  * 上游业务失败照旧走 envelope.code（HTTP 200 不代表成功），autoclawPost 已抛错。
+ *
+ * 两个实测过的无效绑定场景（2026-11-29 用户装机实例实锤）上游回得很不一致：
+ *   - 绑自己账号的码：有时回英文原文 "You cannot bind your own invite code"（透出给用户），
+ *     有时回 code 400001（被 AUTOCLAW_BUSINESS_CODES 映射成干巴巴的「请求参数缺失或格式不对」）。
+ *   - wire 形状已对过客户端 app.asar（withWebInfo 同构：source_id/device_id + 参数透传），
+ *     400001 不是参数形状问题，是「这单绑定本身无效」（自绑 / 互绑等）时上游的兜底码。
+ * 在协议层把这两类翻成人话：面板与将来的调用方都直接得到可读错误，不用各自再映射。
  */
 export async function bindAutoclawInviteCode(accessToken, code, { region = 'cn', deviceId, fetchImpl = null } = {}) {
   const c = String(code ?? '').trim();
   if (!c) throw new AutoclawApiError(t('邀请码不能为空'));
-  return autoclawPost(autoclawRegionConfig(region).accountHost, AUTOCLAW_PATHS.inviteBind,
-    { activity_id: AUTOCLAW_INVITE_ACTIVITY, business: AUTOCLAW_INVITE_BUSINESS, invite_code: c },
-    { region, accessToken, deviceId, fetchImpl });
+  try {
+    return await autoclawPost(autoclawRegionConfig(region).accountHost, AUTOCLAW_PATHS.inviteBind,
+      { activity_id: AUTOCLAW_INVITE_ACTIVITY, business: AUTOCLAW_INVITE_BUSINESS, invite_code: c },
+      { region, accessToken, deviceId, fetchImpl });
+  } catch (e) {
+    if (e instanceof AutoclawApiError && !e.auth) {
+      if (/cannot bind your own invite code/i.test(String(e.message || ''))) {
+        throw new AutoclawApiError(t('不能绑定自己账号的邀请码：这是本账号自己的码，请填写别人分享给你的邀请码'),
+          { code: e.code, status: e.status, data: e.data });
+      }
+      if (Number(e.code) === 400001) {
+        throw new AutoclawApiError(t('邀请码绑定被上游拒绝：请核对邀请码输入无误，且不是本账号自己的码（两个账号已互绑时再绑也会被拒绝）'),
+          { code: e.code, status: e.status, data: e.data });
+      }
+    }
+    throw e;
+  }
 }
 
 /** 秒级时间戳 → ISO（非数值回 null，绝不回 NaN / Invalid Date） */
