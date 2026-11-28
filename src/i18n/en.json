@@ -2762,5 +2762,11 @@
   "不能绑定自己账号的邀请码：这是本账号自己的码，请填写别人分享给你的邀请码": "You can't bind your own invite code: that code belongs to this account. Enter a code shared by someone else.",
   "邀请码绑定被上游拒绝：请核对邀请码输入无误，且不是本账号自己的码（两个账号已互绑时再绑也会被拒绝）": "Binding rejected by the server: double-check the invite code, and make sure it is not this account's own code (mutual binding between two accounts is also rejected).",
   "可稍后重试；若反复失败，请检查账号凭据状态（凭据失效的账号要先重新导入）。": "You can retry later; if it keeps failing, check the account credential status (accounts with expired credentials must be re-imported first).",
-  "邀请码预填格式不对（2–32 位字母/数字/连字符）": "Invalid preset invite code format (2–32 letters, digits or hyphens)"
+  "邀请码预填格式不对（2–32 位字母/数字/连字符）": "Invalid preset invite code format (2–32 letters, digits or hyphens)",
+  "今日到期": "Expiring today",
+  "明天到期": "Expiring tomorrow",
+  "{n} 天后到期": "Expiring in {n} days",
+  "今日未签": "Not checked in",
+  "签到可得 {n} 积分": "Check in to earn {n} credits",
+  "每日签到奖励": "Daily check-in bonus"
 }

@@ -73,6 +73,12 @@ export const AUTOCLAW_PATHS = {
   inviteStatus: '/agent-assetmgr/api/v1/fission-v2/status',
   inviteActivity: '/agent-assetmgr/api/v1/fission-v2/online-activity-info',
   inviteBind: '/agent-assetmgr/api/v1/fission-v2/bind',
+  // 逐包到期 / 台账（2026-11-29 真机实测，与桌面客户端 credits 页同源）：
+  //   v2 wallets 把每个发放池压成一个分类数——逐包到期只在这里，不接它卡面就永远是
+  //   「奖励积分 20,486/20,486」一把抓（9,396 当晚 23:59:59 归零而卡面全绿的事故）。
+  //   台账只取 income 一页当签到铁证（expense 的官方过滤值是 expense，见 client 常量）。
+  pointsExpiringInstances: `/agent-assetmgr/api/v1/points/expiring-instances?biz_app_id=${AUTOCLAW_PRODUCT}`,
+  ledgers: '/agent-assetmgr/api/v1/ledgers_std',
 };
 
 /** 邀请活动 id / business（客户端硬编码，两端一致） */
@@ -499,6 +505,47 @@ export async function fetchAutoclawTasks(accessToken, { region = 'intl', fetchIm
 }
 
 /**
+ * 逐包到期台账（桌面客户端 credits.expiring_batches 同源，2026-11-29 真机实测）：
+ *   { server_time, summary:{ expiring_points, instance_count, nearest_expires_at,
+ *     expire_to, total_points }, instances:[{ wallet_id, wallet_type, wallet_scope,
+ *     wallet_name, balance, effective_at, expires_at, status }], next_page_token }
+ * 每个发放池（每周限时激励 / 每日签到 / 新用户 7 天发放）各是一条实例，这正是
+ * v2 wallets 压扁掉的信息。window_seconds 是往前看多久（客户端发 366d = schema
+ * 上限）；next_page_token 翻页，一号手中只有几个池，跟三页 / 500 条足够宽裕。
+ */
+export async function fetchAutoclawExpiringInstances(accessToken, { region = 'intl', fetchImpl = null, windowSeconds = 366 * 86400, pageSize = 100 } = {}) {
+  const host = autoclawRegionConfig(region).accountHost;
+  const path = `${AUTOCLAW_PATHS.pointsExpiringInstances}&window_seconds=${windowSeconds}&page_size=${pageSize}`;
+  const first = await autoclawGet(host, path, accessToken, { region, fetchImpl });
+  const data = first && typeof first === 'object' ? first : {};
+  const instances = Array.isArray(data.instances) ? [...data.instances] : [];
+  let cursor = typeof data.next_page_token === 'string' && data.next_page_token ? data.next_page_token : null;
+  for (let page = 0; cursor && instances.length < 500 && page < 3; page += 1) {
+    const next = await autoclawGet(host, `${path}&page_token=${encodeURIComponent(cursor)}`, accessToken, { region, fetchImpl });
+    const nd = next && typeof next === 'object' ? next : {};
+    for (const inst of Array.isArray(nd.instances) ? nd.instances : []) instances.push(inst);
+    cursor = typeof nd.next_page_token === 'string' && nd.next_page_token ? nd.next_page_token : null;
+  }
+  return { ...data, instances };
+}
+
+/**
+ * 积分台账（客户端 credits 页同源）：只取 income 一页 20 条当签到铁证。
+ * 消费远多于入账，不过滤的话最新页全是扣费——官方过滤值 income/expense 来自
+ * 客户端 FILTER_FLOW_DIRECTION（asar 反解实锤；credit/credit 是错的）。
+ * 条目形状：{ id, mutation_type:'credit'|'debit', amount, description,
+ *   metadata:{ grant_id / activity_id / checkin_date / … }, occurred_at, wallet_expires_at }
+ */
+export async function fetchAutoclawPointLedgers(accessToken, { region = 'intl', fetchImpl = null, pageSize = 20 } = {}) {
+  return autoclawGet(
+    autoclawRegionConfig(region).accountHost,
+    `${AUTOCLAW_PATHS.ledgers}?asset_type=point&wallet_type=all&flow_direction=income&page_size=${pageSize}`,
+    accessToken,
+    { region, fetchImpl },
+  );
+}
+
+/**
  * 每日签到（服务端幂等）。返回 { claimed, already, points, streak, message }。
  * ⚠ 真打一次就消耗当天资格：自动化只在调度轮里跑，手工验证先用 fetchAutoclawTasks 读状态。
  */
@@ -569,39 +616,114 @@ const num = (v) => {
 };
 
 /**
- * AutoClaw 额度 = 纯积分账面（无总量、无重置窗）。
- * 口径照 10R services/usage/autoclaw.js：headline 一条余额行，非零分类钱包逐条列出，
- * task list 可读时追加「每日签到」状态行。读不到抛错，由上层显示错误而不是 0。
+ * 上游业务日 = 中国时区 0 点（签到翻日、到期时刻全锚 +08:00，官方 expires_at 都落在
+ * 23:59:59+08:00）。桶键按这个日界归并，别用机器本地时区——装在别的时区会把同一晚
+ * 到期的积分拆进两个桶。
  */
-export function normalizeAutoclawQuota(wallets, signin = null) {
+const autoclawCnDayKey = (secOrMs) => {
+  const n = Number(secOrMs);
+  if (!Number.isFinite(n) || n <= 0) return null;
+  const ms = n > 1e12 ? n : n * 1000;
+  return new Date(ms + 8 * 3600e3).toISOString().slice(0, 10);
+};
+
+const autoclawCnDayKeyNow = (nowMs = Date.now()) => autoclawCnDayKey(nowMs);
+
+/** 到期桶名：今天 / 明天 / {n} 天后（同一 +08:00 日界）；具体日期由面板的到期后缀补 */
+function autoclawBucketName(dayKey, todayKey) {
+  const diff = Math.round((Date.parse(`${dayKey}T00:00:00Z`) - Date.parse(`${todayKey}T00:00:00Z`)) / 86400e3);
+  if (!Number.isFinite(diff) || diff <= 0) return t('今日到期');
+  if (diff === 1) return t('明天到期');
+  return t('{n} 天后到期', { n: diff });
+}
+
+/**
+ * 台账签到补证：credit 条目里今天签到的铁证——grant_id（daily:daily_signin:<uid>:<日期>）
+ * 或 activity_id=autoclaw_checkin_daily + checkin_date（2026-11-29 真机台账实锤，两形状）。
+ * task 状态可能滞后于入账（台账 01:06 已入账而状态行仍 incomplete），所以台账只补真、
+ * 不证伪：没找到今天的条目绝不推翻 task 的 done。日界照上游 +08:00。
+ */
+export function autoclawLedgerCheckinToday(ledger, nowMs = Date.now()) {
+  const entries = Array.isArray(ledger?.entries) ? ledger.entries : [];
+  const today = autoclawCnDayKeyNow(nowMs);
+  return entries.some((e) => {
+    if (String(e?.mutation_type || '').toLowerCase() !== 'credit') return false;
+    const m = e?.metadata && typeof e.metadata === 'object' ? e.metadata : {};
+    const grantId = String(m.grant_id || '');
+    const isSignin = grantId.startsWith('daily:daily_signin:')
+      || m.activity_id === 'autoclaw_checkin_daily'
+      || String(e?.description || '') === '每日签到'
+      || String(e?.description || '') === '每日签到奖励';
+    if (!isSignin) return false;
+    const grantDay = grantId.endsWith(`:${today}`);
+    const checkinDay = m.checkin_date === today;
+    const occurredDay = autoclawCnDayKey(Date.parse(String(e?.occurred_at || '')) || 0) === today;
+    return grantDay || checkinDay || occurredDay;
+  });
+}
+
+/**
+ * AutoClaw 额度 = 纯积分账面（无总量、无重置窗）。
+ * 口径照 10R services/usage/autoclaw.js：headline 一条余额行，明细腿两层——
+ *   ① 到期桶（expiring-instances 可读且有 active 实例时）：按 +08:00 日界把逐包实例
+ *      归并成「今日 / 明天 / N 天后到期」行。**桶行 recurring 必须 false**——它是真到期
+ *      的一次性余额；面板「最早一笔」徽标正是按 !recurring && expiresAt 挑的，标成
+ *      永续就把徽标永久噤声（isCreditBalance 语义在 CD 侧即 recurring:true，桶行严禁）。
+ *      桶行替换分类钱包行而不是叠加——两类行覆盖同一批积分（本机实锤 instances 之和 =
+ *      wallets.total_balance），都上卡就是双倍。
+ *   ② 分类钱包行（桶拿不到时兜底）：v2 wallets 的分类余额，无逐包到期。
+ * 「每日签到」**不再是额度行**——曾经 used/total 表达已签否，未签渲染成 0/200 红条、
+ * 已签 200/200 像满额，与事实矛盾；现在走 checkin 状态字段，由面板出徽章。
+ * 读不到主账面抛错，由上层显示错误而不是 0；到期桶 / 台账读不到只降级。
+ */
+export function normalizeAutoclawQuota(wallets, signin = null, expiring = null, checkinProofToday = false) {
   const total = Math.max(0, num(wallets?.total_balance) ?? 0);
-  const parts = [];
-  for (const w of Array.isArray(wallets?.wallets) ? wallets.wallets : []) {
-    const balance = num(w?.balance);
-    if (!(balance > 0)) continue;
-    // 已知类型走自家标签表（可翻译）；上游 display_name 只作未知类型的兜底——
-    // 直接拿它当名字会让英文界面夹着中文「奖励积分」
-    const known = WALLET_LABELS[w?.public_wallet_type];
-    parts.push({
-      name: known ? t(known) : t(String(w?.display_name || '积分')),
-      total: balance,
+  const todayKey = autoclawCnDayKeyNow();
+
+  const buckets = new Map(); // dayKey -> { balance, earliestSec }
+  for (const inst of Array.isArray(expiring?.instances) ? expiring.instances : []) {
+    if (String(inst?.status || '').toLowerCase() !== 'active') continue;
+    const balance = num(inst?.balance);
+    const dayKey = autoclawCnDayKey(inst?.expires_at);
+    if (!(balance > 0) || !dayKey) continue;
+    if (Date.parse(`${dayKey}T23:59:59+08:00`) < Date.now()) continue; // 已过期实例不进桶
+    const cur = buckets.get(dayKey) || { balance: 0, earliestSec: Number(inst.expires_at) };
+    cur.balance += balance;
+    if (Number(inst.expires_at) < cur.earliestSec) cur.earliestSec = Number(inst.expires_at);
+    buckets.set(dayKey, cur);
+  }
+  const bucketParts = [...buckets.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([dayKey, b]) => ({
+      name: autoclawBucketName(dayKey, todayKey),
+      total: b.balance,
       used: 0,
-      remaining: balance,
-      expiresAt: w?.expire_at || w?.expires_at || null,
+      remaining: b.balance,
+      expiresAt: autoclawSecToIso(b.earliestSec),
       recurring: false,
       unit: '积分',
-    });
-  }
-  if (signin) {
-    parts.push({
-      name: t('每日签到'),
-      total: signin.reward || 200,
-      used: 0,
-      remaining: signin.done ? (signin.reward || 200) : 0,
-      expiresAt: null,
-      recurring: true,
-      unit: '积分',
-    });
+    }));
+
+  const parts = [];
+  if (bucketParts.length) {
+    parts.push(...bucketParts);
+  } else {
+    for (const w of Array.isArray(wallets?.wallets) ? wallets.wallets : []) {
+      const balance = num(w?.balance);
+      if (!(balance > 0)) continue;
+      // 已知类型走自家标签表（可翻译）；上游 display_name 只作未知类型的兜底——
+      // 直接拿它当名字会让英文界面夹着中文「奖励积分」
+      const known = WALLET_LABELS[w?.public_wallet_type];
+      parts.push({
+        name: known ? t(known) : t(String(w?.display_name || '积分')),
+        total: balance,
+        used: 0,
+        remaining: balance,
+        expiresAt: w?.expire_at || w?.expires_at || null,
+        recurring: false,
+        unit: '积分',
+      });
+    }
   }
   return {
     unit: '积分',
@@ -611,6 +733,13 @@ export function normalizeAutoclawQuota(wallets, signin = null) {
     exceeded: total <= 0,
     plan: null,
     planExpiresAt: null,
+    // 签到状态（不再是额度行）：task 状态为准，台账今天的 credit 补真不证伪
+    checkin: signin ? {
+      done: signin.done === true || checkinProofToday === true,
+      reward: signin.reward || 200,
+      streak: Number(signin.raw?.continuous_days) || null,
+      provenByLedger: checkinProofToday === true && signin.done !== true,
+    } : null,
     parts: parts.length ? parts : [{ name: t('积分余额'), total, used: 0, remaining: total, expiresAt: null, recurring: true, unit: '积分' }],
     empty: total <= 0,
   };
@@ -872,7 +1001,18 @@ export async function fetchAutoclawQuotaForAccount(account, ctx = {}) {
   const net = { region: auth.region, deviceId: auth.deviceId, fetchImpl: ctx.fetchImpl };
   const wallets = await fetchAutoclawWallets(auth.accessToken, net);
   const signin = await fetchAutoclawSigninStatus(auth.accessToken, net);
-  return normalizeAutoclawQuota(wallets, signin);
+  // 增强面（逐包到期 + 签到台账）：只读增强，读不到降级跑旧形状——主账面 wallets
+  // 读不到才抛错（「读不到 ≠ 没有」红线）
+  const [expiring, ledger] = await Promise.all([
+    fetchAutoclawExpiringInstances(auth.accessToken, net).catch(() => null),
+    fetchAutoclawPointLedgers(auth.accessToken, net).catch(() => null),
+  ]);
+  return normalizeAutoclawQuota(
+    wallets,
+    signin,
+    expiring,
+    ledger ? autoclawLedgerCheckinToday(ledger) : false,
+  );
 }
 
 /**

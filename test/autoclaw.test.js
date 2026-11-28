@@ -48,6 +48,9 @@ import {
   fetchAutoclawWallets,
   fetchAutoclawTasks,
   fetchAutoclawSigninStatus,
+  fetchAutoclawExpiringInstances,
+  fetchAutoclawPointLedgers,
+  autoclawLedgerCheckinToday,
   normalizeAutoclawQuota,
   checkinAutoclaw,
   resolveAutoclawAuth,
@@ -345,7 +348,136 @@ test('AutoClaw 额度：钱包总额作主行，非零分类作明细', async ()
   assert.ok(names.includes('每日积分'));
   assert.ok(names.includes('活动积分'), '未知类型的 display_name 兜底生效');
   assert.ok(!names.includes('加油包积分'), '零余额钱包不列');
-  assert.ok(names.includes('每日签到'));
+  // 签到不再是额度行（0/200 红条与事实矛盾、200/200 像满额）——走 checkin 状态字段
+  assert.ok(!names.includes('每日签到'), '签到状态不得伪装成额度行');
+  assert.equal(q.checkin.done, true);
+  assert.equal(q.checkin.reward, 200);
+  // 未传到期台账时回落分类钱包行（旧形状兼容）
+  assert.ok(names.includes('奖励积分'));
+});
+
+// ── 3b. 逐包到期桶（2026-11-29 事故：9,396 当晚 23:59:59 归零而卡面全绿） ──
+
+/** 真机实测形状（2026-11-29 CN 线）：每周限时激励 / 每日签到 / 新用户 7 天发放各一条实例 */
+const EXPIRING_TODAY = Math.floor(Date.now() / 1000) + 3600;                       // 1 小时后（今天内）
+const EXPIRING_WEEK = Math.floor(Date.now() / 1000) + 5 * 86400;                   // 5 天后
+const EXPIRING_PAST = Math.floor(Date.now() / 1000) - 26 * 3600;                   // 26 小时前（昨天日界，已过期）
+const EXP_INSTANCES = {
+  code: 0,
+  data: {
+    summary: { expiring_points: 18267, instance_count: 5, nearest_expires_at: EXPIRING_TODAY, total_points: 18267 },
+    instances: [
+      { wallet_id: 'w1', wallet_type: 'earned', wallet_scope: 'campaign', balance: 7767, expires_at: EXPIRING_TODAY, status: 'active' },
+      { wallet_id: 'w2', wallet_type: 'earned', wallet_scope: 'campaign', balance: 10000, expires_at: EXPIRING_WEEK, status: 'active' },
+      { wallet_id: 'w3', wallet_type: 'earned', wallet_scope: 'annual', balance: 300, expires_at: EXPIRING_WEEK + 600, status: 'active' },
+      { wallet_id: 'w4', wallet_type: 'earned', wallet_scope: 'annual', balance: 200, expires_at: EXPIRING_PAST, status: 'active' },   // 已过期不进桶
+      { wallet_id: 'w5', wallet_type: 'earned', wallet_scope: 'campaign', balance: 500, expires_at: EXPIRING_WEEK + 900, status: 'consumed' }, // 非 active 不进桶
+      { wallet_id: 'w6', wallet_type: 'earned', wallet_scope: 'campaign', balance: 0, expires_at: EXPIRING_WEEK, status: 'active' },   // 零余额不进桶
+    ],
+    next_page_token: '',
+  },
+};
+
+test('AutoClaw 到期桶：逐包实例按 +08:00 日界归并成桶行，桶行 recurring 必须 false', () => {
+  const q = normalizeAutoclawQuota(WALLETS.data, null, EXP_INSTANCES.data, false);
+  assert.equal(q.parts.length, 2, '同日实例归并成一桶：今天 1 桶 + 5 天后 1 桶');
+  const [today, later] = q.parts;
+  assert.equal(today.name, '今日到期');
+  assert.equal(today.remaining, 7767);
+  assert.equal(today.recurring, false, '桶行是真到期的一次性余额——标成永续会把「最早一笔」徽标永久噤声');
+  assert.ok(today.expiresAt, '桶行必须带 expiresAt（面板徽标按它挑）');
+  assert.ok(later.remaining === 10300, '同日两实例（300+10000）合并');
+  assert.equal(later.recurring, false);
+  // 桶行替换分类行而不是叠加（两类行覆盖同一批积分，都上卡就是双倍）
+  const names = q.parts.map((p) => p.name);
+  assert.ok(!names.includes('奖励积分'), '桶行生效时分类钱包行让位');
+  // 汇总行不受影响
+  assert.equal(q.total, 20150);
+  assert.equal(q.remaining, 20150);
+});
+
+test('AutoClaw 到期桶：台账读不到 / 无实例时回落分类钱包行（旧形状）', () => {
+  const q1 = normalizeAutoclawQuota(WALLETS.data, null, null, false);
+  assert.ok(q1.parts.some((p) => p.name === '奖励积分'));
+  const q2 = normalizeAutoclawQuota(WALLETS.data, null, { instances: [] }, false);
+  assert.ok(q2.parts.some((p) => p.name === '奖励积分'));
+});
+
+// ── 3c. 签到台账补证（task 状态滞后于入账的实锤口径：只补真、不证伪） ──
+
+const CN_TODAY = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
+const CN_YESTERDAY = new Date(Date.now() + 8 * 3600e3 - 86400e3).toISOString().slice(0, 10);
+
+test('AutoClaw 签到台账补证：grant_id / checkin_date 锚今天即铁证，别的不算', () => {
+  const ledger = (entries) => ({ entries });
+  const todaySignin = [
+    { mutation_type: 'credit', amount: 200, description: '每日签到', metadata: { grant_id: `daily:daily_signin:939845:${CN_TODAY}` }, occurred_at: `${CN_TODAY}T01:07:09.198+08:00` },
+    { mutation_type: 'credit', amount: 300, description: '每日签到奖励', metadata: { activity_id: 'autoclaw_checkin_daily', checkin_date: CN_TODAY }, occurred_at: `${CN_TODAY}T01:06:03.715+08:00` },
+  ];
+  assert.equal(autoclawLedgerCheckinToday(ledger(todaySignin)), true);
+  // 昨天的签到不算今天
+  assert.equal(autoclawLedgerCheckinToday(ledger(todaySignin.map((e) => ({ ...e, metadata: { ...e.metadata, grant_id: e.metadata.grant_id?.replace(CN_TODAY, CN_YESTERDAY), checkin_date: e.metadata.checkin_date?.replace(CN_TODAY, CN_YESTERDAY) }, occurred_at: e.occurred_at.replace(CN_TODAY, CN_YESTERDAY) })))), false);
+  // 每周限时激励 / 新用户发放也是 credit，但没有签到锚点，不得误判
+  assert.equal(autoclawLedgerCheckinToday(ledger([
+    { mutation_type: 'credit', amount: 10000, description: '每周限时激励', metadata: { activity_id: 'autoclaw_user_active_reward_202609' }, occurred_at: `${CN_TODAY}T01:05:58+08:00` },
+  ])), false);
+  // 消费条目（debit）永远不算
+  assert.equal(autoclawLedgerCheckinToday(ledger([
+    { mutation_type: 'debit', amount: -20, description: '每日签到', metadata: { grant_id: `daily:daily_signin:9:${CN_TODAY}` }, occurred_at: `${CN_TODAY}T03:15:47+08:00` },
+  ])), false);
+  // 空台账 / 形状不对不炸
+  assert.equal(autoclawLedgerCheckinToday(null), false);
+  assert.equal(autoclawLedgerCheckinToday({}), false);
+});
+
+test('AutoClaw 签到行形状：task 未签 + 台账补真 = 已签；task 已签不受空台账影响', () => {
+  const done = { done: true, reward: 200, raw: { task_id: 'daily_signin', status: 'completed' } };
+  const undone = { done: false, reward: 200, raw: { task_id: 'daily_signin', status: 'incomplete' } };
+  const q1 = normalizeAutoclawQuota(WALLETS.data, undone, null, true);
+  assert.equal(q1.checkin.done, true, '台账今天的签到 credit 补真');
+  assert.equal(q1.checkin.provenByLedger, true);
+  const q2 = normalizeAutoclawQuota(WALLETS.data, done, null, false);
+  assert.equal(q2.checkin.done, true, '没找到台账条目绝不推翻 task 的 done');
+  assert.equal(q2.checkin.provenByLedger, false);
+  const q3 = normalizeAutoclawQuota(WALLETS.data, undone, null, false);
+  assert.equal(q3.checkin.done, false, '两边都没证据 = 未签（如实报，不伪装额度）');
+  assert.ok(!q3.parts.some((p) => p.name === '每日签到'), '未签也不得出现 0/N 红条额度行');
+});
+
+test('AutoClaw 逐包到期端点：路径常量与真机实测一致（2026-11-29 实锤）', () => {
+  assert.equal(AUTOCLAW_PATHS.pointsExpiringInstances, '/agent-assetmgr/api/v1/points/expiring-instances?biz_app_id=autoclaw');
+  assert.equal(AUTOCLAW_PATHS.ledgers, '/agent-assetmgr/api/v1/ledgers_std');
+});
+
+test('AutoClaw 逐包到期拉取：window/page_size 参数就位 + page_token 翻页收敛', async () => {
+  const at = mkJwt(CN_CLAIMS);
+  let page = 0;
+  const f = mockFetch([
+    ['expiring-instances', ({ url }) => {
+      page += 1;
+      if (page === 1) {
+        assert.ok(url.includes('window_seconds=') && url.includes('page_size='), 'window / page_size 必带');
+        return okRes({ code: 0, data: { instances: [{ balance: 1, expires_at: EXPIRING_WEEK, status: 'active' }], next_page_token: 'tok1' } });
+      }
+      assert.ok(url.includes('page_token=tok1'), '第二跳带 page_token');
+      return okRes({ code: 0, data: { instances: [{ balance: 2, expires_at: EXPIRING_WEEK, status: 'active' }], next_page_token: '' } });
+    }],
+  ]);
+  const d = await fetchAutoclawExpiringInstances(at, { region: 'cn', fetchImpl: f });
+  assert.equal(d.instances.length, 2, '两页实例收敛进一个数组');
+});
+
+test('AutoClaw 台账拉取：只取 income 方向（credit/credit 是错的，客户端 FILTER_FLOW_DIRECTION 实锤）', async () => {
+  const at = mkJwt(CN_CLAIMS);
+  const f = mockFetch([
+    ['ledgers_std', ({ url }) => {
+      assert.ok(url.includes('flow_direction=income'), 'income 过滤必带——不过滤最新页全是扣费');
+      assert.ok(url.includes('asset_type=point'));
+      return okRes({ code: 0, data: { entries: [{ mutation_type: 'credit', amount: 200, description: '每日签到', metadata: { grant_id: `daily:daily_signin:9:${CN_TODAY}` }, occurred_at: `${CN_TODAY}T01:07:09+08:00` }] } });
+    }],
+  ]);
+  const d = await fetchAutoclawPointLedgers(at, { region: 'cn', fetchImpl: f });
+  assert.equal(autoclawLedgerCheckinToday(d), true);
 });
 
 test('AutoClaw 额度：task-list 裸 { data: [...] } 无 code 也算成功', async () => {

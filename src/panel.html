@@ -2208,6 +2208,12 @@ function expiryCell(a) {
   return { label: fmtTime(a.expiresAt), warn: ms < 48 * 3600e3, title: T('有效期至 ') + fmtTime(a.expiresAt) };
 }
 
+// 本地日键（YYYY-MM-DD）：「今日到期」徽标用——到期日与今天同一天就直接喊今天
+function localDayKeyOf(v) {
+  const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? null : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 // 通用相对重置标签：「3 天 后重置」「45 分钟 后到期」；一小时内标红，悬停看绝对时间
 function relReset(q) {
   const at = q.resetAt || q.expiresAt;
@@ -2355,10 +2361,22 @@ function creditHtml(a) {
         // 「已用 0 / 共 X」恒 0 没有信息量（2026-11-21 / 11-22 用户反馈）。dim 位改放
         // 套餐名 + 「客户端当前」徽章：主行只剩余额，窄宽窗口不互相挤。
         // AutoClaw 同理：钱包只有 total_balance + 分类余额，上游不提供「已用」口径。
+        // 到期倒计时（2026-11-29 事故：9,396 当晚 23:59:59 归零而卡面全绿）：今天到期的
+        // 直接喊「今日到期」，别让「11-29 到期」和明天混在一起看不出是今晚；签到不再用
+        // 额度行表达（0/200 红条与事实矛盾），改成卡上状态徽章——已签 / 未签悬停看可得。
         ? T('<div class="credit-line"><span class="credit"><span class="lbl">剩余</span><b>') + fmtNum(q.remaining) + '</b>' + esc(unit) + '</span>'
           + '<span class="credit dim" title="' + items + '">'
           + (q.plan ? esc(q.plan) + ' · ' : '')
-          + (soonPart ? fmtNum(soonPart.remaining) + T(' 于 ') + fmtTime(soonPart.expiresAt).slice(5, 10) + T(' 到期 · ') : '')
+          + (soonPart
+            ? (localDayKeyOf(soonPart.expiresAt) === localDayKeyOf(new Date().toISOString())
+              ? fmtNum(soonPart.remaining) + ' ' + T('今日到期') + ' · '
+              : fmtNum(soonPart.remaining) + T(' 于 ') + fmtTime(soonPart.expiresAt).slice(5, 10) + T(' 到期 · '))
+            : '')
+          + (q.checkin ? '<span class="pill ' + (q.checkin.done ? 'cur' : 'pending') + '" title="'
+            + esc(q.checkin.done
+              ? (q.checkin.streak > 1 ? T('今日已签（连签 {n} 天）', { n: q.checkin.streak }) : T('今日已签'))
+              : T('签到可得 {n} 积分', { n: q.checkin.reward || 200 }))
+            + '">' + esc(q.checkin.done ? T('今日已签') : T('今日未签')) + '</span>' : '')
           + (isClientCurrent(a) ? '<span class="pill cur" title="' + esc(CLIENT_LABEL[a.product] ? T(CLIENT_LABEL[a.product]) : '') + T(' 客户端当前登录的账号">客户端当前</span>') : '')
           + '</span></div>'
         : T('<div class="credit-line"><span class="credit"><span class="lbl">剩余</span><b>') + fmtNum(q.remaining) + '</b>' + esc(unit) + '</span>'
