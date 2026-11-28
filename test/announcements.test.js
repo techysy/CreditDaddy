@@ -92,7 +92,38 @@ test('announcements.json：数据结构与首期公告字段完备', async () =>
   assert.match(allText, /豆包.*个人|飞书企业/, '应包含豆包仅限个人账号/飞书企业号不支持说明');
   // Croli 2026-11-28 再次下架——公告文案本轮不动线上（挂「已下架」条由用户另行拍板），
   // 这里不再反向钉「不得出现下架」。
+});
 
+test('10Router 联动公告的用量来源清单必须与代码事实一致（下架线不得再列）', async () => {
+  const raw = JSON.parse(await fs.readFile(path.join(ROOT, 'announcements.json'), 'utf8'));
+  const { SOURCES, SOURCE_LABEL } = await import('../src/usageSync.js');
+  const item = raw.items.find((x) => /10Router/.test(x.title));
+  assert.ok(item, '10Router 联动条必须在场');
+
+  // 公告里「真实用量（…）」括号内的清单，每一项都必须仍是现役用量来源。
+  // 取法：中文取「真实用量（X / Y / Z 等）」、英文取 "real usage (X, Y, Z, etc.)"
+  const grab = (s) => {
+    const m = s.match(/真实用量（([^）]+)）/) || s.match(/real usage \(([^)]+)\)/i);
+    assert.ok(m, '公告未找到用量来源清单，改措辞时记得同步本用例：' + s.slice(0, 60));
+    return m[1].split(/[/,，]/).map((x) => x.replace(/\s*(?:等|etc\.?)\s*$/i, '').trim()).filter(Boolean);
+  };
+  const zhNames = grab(item.body);
+  const enNames = grab(item.bodyEn);
+  // 名称 → 来源 id 的允许表（公告用产品名，代码用 id；两侧都要能对上）
+  const alias = { zcode: 'ZCode', opencode: 'OpenCode', mirasim: 'mirasim', mimo: '小米 MiMo', catpaw: '妙手', '10r': '10Router 本机', qwenwork: '千问办公', autoclaw: 'AutoClaw' };
+  const aliasEn = { zcode: 'ZCode', opencode: 'OpenCode', mirasim: 'mirasim', mimo: 'Xiaomi MiMo', catpaw: 'CatPaw', '10r': '10Router', qwenwork: 'QwenWork', autoclaw: 'AutoClaw' };
+  for (const [names, table, other] of [[zhNames, alias, aliasEn], [enNames, aliasEn, alias]]) {
+    for (const n of names) {
+      const id = Object.keys(table).find((k) => table[k].toLowerCase() === n.toLowerCase() || other[k].toLowerCase() === n.toLowerCase() || k.toLowerCase() === n.toLowerCase());
+      assert.ok(id, `公告列出的用量来源「${n}」在代码里没有对应来源 id（SOURCES = ${SOURCES.join(', ')}）`);
+      assert.ok(SOURCES.includes(id), `公告列出的「${n}」(=${id}) 已不在 SOURCES 里（产品线下架后公告必须同步摘除）`);
+    }
+  }
+  // 已下架的 Croli 绝不允许再出现在这条公告里（2026-11-28 二次下架）
+  assert.doesNotMatch(item.body + item.bodyEn, /croli/i, 'Croli 已二次下架，公告不得仍列为可同步用量来源');
+  // 现役来源要点到（否则公告落后于功能）
+  assert.match(item.body, /千问办公/, '公告应提及千问办公用量来源');
+  assert.match(item.body, /AutoClaw/, '公告应提及 AutoClaw 用量来源');
 });
 
 test('announcements 服务：候选源顺序正确（GitHub raw → fastly → cdn → Gitee）', () => {
