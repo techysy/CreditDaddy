@@ -1,0 +1,40 @@
+CreditDaddy — Dual-Use Functionality Disclosure
+=================================================
+
+WHAT IT IS
+CreditDaddy is a free, open-source desktop application (Windows/macOS) that
+helps an individual user manage their OWN accounts across multiple AI coding
+assistant products (Qoder, WorkBuddy, ZCode, Trae, Doubao, QwenWork, QuWork,
+AutoClaw, MiniMax, ModelScope, Meoo, CrowLLM, and others) on their local
+machine: unified login-state handling, daily check-in/points claiming, and
+usage/quota dashboards for the accounts the user themselves owns.
+
+DUAL-USE FUNCTIONALITY BEING DISCLOSED
+To manage the user's own accounts, CreditDaddy reads the session credentials
+of the AI coding assistant clients already installed on that user's local
+machine (local app data stores such as auth.json / sqlite / leveldb), and
+decrypts them locally where the client encrypts them at rest. This is the
+same class of capability as the clients' own login flows and generic
+"session readers"; it could in principle be misused against accounts that
+are not the operator's own.
+
+INTENDED LEGITIMATE USE
+- Operates strictly on the local machine of the user who runs it.
+- Only ever touches the local, currently-logged-in user's own accounts.
+  There is no capability to target remote or third-party accounts.
+- Credential material stays on the user's machine: it is used solely to
+  keep login state, check-in and quota synchronization working for the
+  user's own accounts, and to push those sessions only to servers the
+  user themselves controls (their own self-hosted instances).
+- No credential harvesting, resale, sharing or transmission to any
+  third-party service. No telemetry. No obfuscation of this code.
+- Every account action is triggered by the user in the UI or by an
+  explicitly configured scheduler for accounts already present on the
+  machine.
+
+SOURCE AND LICENSE
+- Source code is public: https://github.com/techysy/CreditDaddy
+- License: AGPL-3.0-only
+- Free of charge; distribution and modification follow AGPL-3.0.
+
+Contact: open a GitHub issue at https://github.com/techysy/CreditDaddy/issues
