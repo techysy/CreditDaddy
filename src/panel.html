@@ -5006,6 +5006,11 @@ const LOOMY_INVITE_POOL = ['AAYW9D', 'BD3GGF', 'HB4ABC', 'DTAPH5', '9S2PB6'];
 // DuMate 邀请码候选池（同 Loomy 口径：弹窗随机推荐一个，消耗均摊）。
 // 首版先放维护者自己的码 ZW5ABSJ，后续有共享码再往池里加。
 const DUMATE_INVITE_POOL = ['ZW5ABSJ', '4HT9MF6'];
+// 各产品线官方页（「打开活动页」入口用；均为既有分享文案/客户端页面里已确认的官方域名，
+// 2026-11-28 实测 200）。
+const LOOMY_INVITE_PAGE = 'https://loomy.xunfei.cn/download';
+const DUMATE_INVITE_PAGE = 'https://www.dumate.cn/?track=yqyl';
+const QUWORK_INVITE_PAGE = 'https://www.quwork.cn/';
 async function loomyInvite(id) {
   const a = state.accounts.find((x) => x.id === id);
   if (!a) return;
@@ -5079,6 +5084,8 @@ async function loomyMyInvite(id) {
         btn.dataset.kind === 'share' ? T('分享文案已复制') : T('邀请码已复制:{code}', { code }));
     });
   });
+  listEl.insertAdjacentHTML('beforeend', invitePageRow(LOOMY_INVITE_PAGE));
+  bindInvitePage(listEl, LOOMY_INVITE_PAGE);
 }
 
 /** DuMate 填写邀请码：POST /api/dumate/invitation_code/redeem（个人版，双方各 +2000，每号仅一次） */
@@ -5136,6 +5143,8 @@ async function dumateMyInvite(id) {
       btn.addEventListener('click', () => copy(btn.dataset.kind === 'share' ? shareText : code,
         btn.dataset.kind === 'share' ? T('分享文案已复制') : T('邀请码已复制:{code}', { code })));
     });
+    listEl.insertAdjacentHTML('beforeend', invitePageRow(DUMATE_INVITE_PAGE));
+    bindInvitePage(listEl, DUMATE_INVITE_PAGE);
   } catch (e) {
     listEl.innerHTML = '<div class="empty" style="padding:18px">' + esc(e.message) + '</div>';
   }
@@ -5176,6 +5185,8 @@ async function quworkMyInvite(id) {
       try { await navigator.clipboard.writeText(r.code); toast(T('邀请码已复制'), true); }
       catch (e) { toast(T('复制失败，请手动复制'), false); }
     });
+    list.insertAdjacentHTML('beforeend', invitePageRow(QUWORK_INVITE_PAGE, T('官方站')));
+    bindInvitePage(list, QUWORK_INVITE_PAGE);
   } catch (e) { list.innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; }
 }
 // AutoClaw 邀请码候选池（口径照 LOOMY_INVITE_POOL：维护者放共享码进来，弹窗随机推荐一个，
@@ -5183,6 +5194,11 @@ async function quworkMyInvite(id) {
 // 首版**故意留空**：AutoClaw 的码形态是 8 位带 CN 前缀（如 CN5RTLJH），维护者拿到共享码
 // 再往这里加；空池时弹窗不显示推荐行，只走用户自己粘贴 + 「我的邀请码」的真数据。
 const AUTOCLAW_INVITE_POOL = [];
+// AutoClaw 邀请活动落地页（与 src/autoclawClient.js AUTOCLAW_INVITE_PAGE_URL 同源：
+// 客户端 conf-get settings_page.credits.invite_fission.url 模板反解，2026-11-28 实测 200）。
+// 「打开活动页」用 daemon 按 region 下发的 activityUrl（intl 回 null → 入口不渲染，不猜地址）；
+// 分享文案在 intl 账号拿不到活动页时退回官方站首页（AUTOCLAW_FALLBACK，2026-11-28 实测 200）。
+const AUTOCLAW_INVITE_FALLBACK = 'https://autoclaw.zhipuai.cn/';
 
 /**
  * AutoClaw 填写好友邀请码：POST fission-v2/bind（端点反解自客户端 app.asar）。
@@ -5234,14 +5250,20 @@ async function autoclawMyInvite(id) {
     hintEl.textContent = e.message;
     return;
   }
-  const rows = [];
+  // 活动页入口与「生效期」判定解耦：读不到活动（status unknown）时更要让人能自己
+  // 打开官方页核实，而不是只甩一句「不在生效期」把路堵死。
+  const pageRow = invitePageRow(r.activityUrl);
   if (r.activityEnabled === false || (r.activityStatus && r.activityStatus !== 'active')) {
     hintEl.textContent = T('邀请活动当前不在生效期（状态 {status}）', { status: r.activityStatus || 'unknown' });
-    listEl.innerHTML = '<div class="empty" style="padding:18px">' + T('活动已结束或未开启') + '</div>';
+    listEl.innerHTML = '<div class="empty" style="padding:18px">' + T('活动已结束或未开启') + '</div>'
+      + (pageRow ? '<div style="margin-top:8px">' + pageRow + '</div>' : '');
+    bindInvitePage(listEl, r.activityUrl);
     return;
   }
   if (r.myCode) {
-    const shareText = T('用我的 AutoClaw 邀请码 {code} 注册，一起领积分：https://autoglm.zhipuai.cn', { code: r.myCode });
+    // 链接跟「打开活动页」同源（daemon 按 region 下发）；国际版上游没配活动页 → 退回官方站首页，
+    // 不再硬编码国内版落地页当通用链接
+    const shareText = T('用我的 AutoClaw 邀请码 {code} 注册，一起领积分：{link}', { code: r.myCode, link: r.activityUrl || AUTOCLAW_INVITE_FALLBACK });
     const quota = (r.remainingRewards != null && r.rewardLimit)
       ? T('剩余名额 {n} / {limit}', { n: r.remainingRewards, limit: r.rewardLimit })
       : '';
@@ -5251,9 +5273,11 @@ async function autoclawMyInvite(id) {
       + '<button class="btn" style="padding:4px 10px;font-size:12px" data-ac-copy="code">' + T('复制邀请码') + '</button>'
       + '<button class="btn" style="padding:4px 10px;font-size:12px" data-ac-copy="share">' + T('复制分享文案') + '</button>'
       + '</div>');
+    if (pageRow) rows.push(pageRow);
     hintEl.textContent = T('{name} 的专属邀请码', { name: maskName(a.name || id) })
       + (r.bindStatus ? T(' · 本账号绑定状态：{s}', { s: r.bindStatus === 'bound' ? T('已绑定') : r.bindStatus === 'unbound' ? T('未绑定') : r.bindStatus }) : '');
     listEl.innerHTML = rows.join('');
+    bindInvitePage(listEl, r.activityUrl);
     listEl.querySelectorAll('[data-ac-copy]').forEach((btn) => {
       btn.addEventListener('click', async () => {
         const text = btn.dataset.acCopy === 'share' ? shareText : r.myCode;
@@ -5263,7 +5287,9 @@ async function autoclawMyInvite(id) {
     });
   } else {
     hintEl.textContent = T('{name} 还没有可分享的邀请码', { name: maskName(a.name || id) });
-    listEl.innerHTML = '<div class="empty" style="padding:18px">' + T('该账号暂无邀请码（新注册账号需先在客户端完成一次登录）') + '</div>';
+    listEl.innerHTML = '<div class="empty" style="padding:18px">' + T('该账号暂无邀请码（新注册账号需先在客户端完成一次登录）') + '</div>'
+      + (pageRow ? '<div style="margin-top:8px">' + pageRow + '</div>' : '');
+    bindInvitePage(listEl, r.activityUrl);
   }
   if (r.activityEndsAt) {
     footEl.textContent += T(' 活动截止：{d}', { d: fmtTime(r.activityEndsAt).slice(0, 10) });
@@ -6448,6 +6474,42 @@ async function openAuth(url, googleSlotKey) {
   return false;
 }
 const hasIncognito = () => Boolean(window.creditdaddy && window.creditdaddy.openAuthWindow);
+
+/**
+ * 邀请/活动页在内置窗里「仅查看」（2026-11-28）。桌面壳 browse 模式的区别写在
+ * desktop/main.js：标题写「页面（仅查看）」、深链交系统协议处理器、任何收割器都不挂。
+ * 没有桌面桥（纯浏览器访问面板）时退回 window.open，语义一致。
+ */
+async function openInvitePage(url) {
+  // 与桌面壳 IPC 同一条 https 闸：地址来自常量/daemon 下发，但入口一旦被别处复用，
+  // javascript:/data: 之类不该有机会进 window.open
+  if (typeof url !== 'string' || !/^https:\/\//i.test(url)) { toast(T('只允许打开 https 链接'), false); return; }
+  if (window.creditdaddy && typeof window.creditdaddy.openAuthWindow === 'function') {
+    const r = await window.creditdaddy.openAuthWindow(url, { browse: true }).catch(() => ({ ok: false }));
+    if (r && r.ok === true) { toast(T('已在内置窗打开（仅查看，在里面登录不会保存）'), true); return; }
+    toast(T('打开活动页失败：') + ((r && r.error) || ''), false);
+    return;
+  }
+  window.open(url, '_blank');
+}
+
+/** 邀请弹窗共用的「打开活动页」行（url 为空 → 整行不渲染，不猜地址）。
+ *  行内必须写明「在里面登录不会被保存」——内置窗是浏览窗、不挂任何收割器，
+ *  别让人以为在窗里登录一次就能收割凭据（这条语义桌面壳 browse 模式是硬承诺）。 */
+function invitePageRow(url, label) {
+  if (!url) return '';
+  return '<div style="display:flex;align-items:center;gap:8px;border:1px solid var(--border-subtle);border-radius:10px;padding:8px 10px">'
+    + '<span style="flex:0 0 auto;font-size:12px;color:var(--text-2)">' + esc(label || T('邀请/活动页')) + '</span>'
+    + '<span style="flex:1;min-width:0;font-size:11px;color:var(--text-4)">' + T('（仅查看，在里面登录不会保存）') + '</span>'
+    + '<button class="btn" style="padding:4px 10px;font-size:12px" data-open-page>' + T('打开活动页') + '</button>'
+    + '</div>';
+}
+/** 绑 data-open-page（各弹窗 innerHTML 写完后调一次） */
+function bindInvitePage(listEl, url) {
+  if (!url) return;
+  const btn = listEl.querySelector('[data-open-page]');
+  if (btn) btn.addEventListener('click', () => openInvitePage(url));
+}
 
 async function deviceLogin() {
   const provider = $('dev-provider').value;
