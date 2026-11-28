@@ -48,6 +48,10 @@ import {
   fetchAutoclawWallets,
   fetchAutoclawTasks,
   fetchAutoclawSigninStatus,
+  fetchAutoclawExpiringInstances,
+  fetchAutoclawLedgers,
+  bucketByExpiry,
+  autoclawLedgerSignedInToday,
   normalizeAutoclawQuota,
   checkinAutoclaw,
   resolveAutoclawAuth,
@@ -363,6 +367,104 @@ test('AutoClaw 额度：读不到要抛错，绝不报 0', async () => {
   // 401 = 登录失效，带 auth 标记给上层
   const dead = mockFetch([[AUTOCLAW_PATHS.wallets, () => okRes('', 401)]]);
   await assert.rejects(() => fetchAutoclawWallets(at, { region: 'cn', fetchImpl: dead }), (e) => e.signIn === 'expired' && e.auth === true);
+});
+
+// ── 4b. 逐实例到期：官方页逐笔到期语义（2026-11-29「今晚死 1 万不可见」事故） ──
+
+// 形状照 2026-11-29 CN 域实测：epoch 秒 expires_at、同日多实例、next_page_token
+const EXP_INSTANCES = {
+  code: 0,
+  data: {
+    server_time: 1795891394,
+    summary: { expiring_points: 19896, instance_count: 4, nearest_expires_at: 1795967999 },
+    instances: [
+      { wallet_id: 'wlt_a', wallet_scope: 'campaign', balance: 9396, expires_at: 1795967999, status: 'active' },
+      { wallet_id: 'wlt_b', wallet_scope: 'campaign', balance: 10000, expires_at: 1796490260, status: 'active' },
+      { wallet_id: 'wlt_c', wallet_scope: 'campaign', balance: 300, expires_at: 1796490363, status: 'active' },
+      { wallet_id: 'wlt_d', wallet_scope: 'annual', balance: 200, expires_at: 1796490429, status: 'active' },
+    ],
+  },
+};
+
+test('AutoClaw 到期桶：同日并格、过期剔除、按日升序', () => {
+  const rows = bucketByExpiry(EXP_INSTANCES.data.instances);
+  assert.deepEqual(rows.map((r) => r.day), ['2026-11-29', '2026-12-05']);
+  assert.equal(rows[0].balance, 9396);
+  assert.equal(rows[1].balance, 10500);
+  assert.equal(rows[1].packs, 3);
+  assert.equal(rows[1].expireAt, new Date(1796490260 * 1000).toISOString(), '桶时刻取当日最早一笔');
+});
+
+test('AutoClaw 到期桶：窗口外的钱补「远期积分」残差行，明细恒等于大数', () => {
+  const q = normalizeAutoclawQuota(WALLETS.data, null, EXP_INSTANCES.data);
+  // 分类行被桶替代（同一笔钱只切一次）
+  const names = q.parts.map((p) => p.name);
+  assert.ok(!names.includes('奖励积分'), '桶在场时分类行退场');
+  // 桶和 19896 < 大数 20150 → 254 走无到期残差行
+  const residual = q.parts.find((p) => p.name === '远期积分');
+  assert.ok(residual, '窗口外的钱要有残差行');
+  assert.equal(residual.remaining, 20150 - 19896);
+  // 最早到期行带真实 ISO（面板 soonest 倒计时/分段条的数据源）
+  const soon = q.parts.filter((p) => p.expiresAt).sort((a, b) => a.expiresAt.localeCompare(b.expiresAt))[0];
+  assert.equal(new Date(soon.expiresAt).getTime(), 1795967999 * 1000);
+});
+
+test('AutoClaw 到期桶：桶和覆盖大数时不出残差行', () => {
+  const w = { ...WALLETS.data, total_balance: 19896 };
+  const q = normalizeAutoclawQuota(w, null, EXP_INSTANCES.data);
+  assert.ok(!q.parts.some((p) => p.name === '远期积分'));
+});
+
+test('AutoClaw 到期桶：读不到回落分类行（旧形态兜底）', () => {
+  const q = normalizeAutoclawQuota(WALLETS.data, null, null);
+  const names = q.parts.map((p) => p.name);
+  assert.ok(names.includes('奖励积分') && names.includes('其他积分'), '分类行兜底在场');
+  assert.ok(!names.some((n) => n === '到期积分'), '无桶数据不出桶行');
+});
+
+test('AutoClaw 到期桶：instances 端点失败不拖垮额度卡', async () => {
+  const at = mkJwt(CN_CLAIMS);
+  const f = mockFetch([
+    [AUTOCLAW_PATHS.wallets, () => okRes(WALLETS)],
+    [AUTOCLAW_PATHS.pointsExpiringInstances, () => okRes({ code: 500000, msg: '资产服务异常' })],
+    [AUTOCLAW_PATHS.taskList, () => okRes({ data: [] })],
+  ]);
+  const q = await (async () => {
+    const w = await fetchAutoclawWallets(at, { region: 'cn', fetchImpl: f });
+    let expiring = null;
+    try { expiring = await fetchAutoclawExpiringInstances(at, { region: 'cn', fetchImpl: f }); } catch { /* optional */ }
+    return normalizeAutoclawQuota(w, null, expiring);
+  })();
+  assert.equal(q.total, 20150);
+  assert.ok(q.parts.some((p) => p.name === '奖励积分'), '降级回分类行');
+});
+
+test('AutoClaw 签到状态：task 行滞后时以台账当日 credit 行兜底翻正', async () => {
+  const at = mkJwt(CN_CLAIMS);
+  const today = new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10);
+  const f = mockFetch([
+    [AUTOCLAW_PATHS.taskList, () => okRes({ data: [{ task_id: 'daily_signin', status: 'incomplete', reward_points: 200 }] })],
+    [AUTOCLAW_PATHS.ledgers, () => okRes({ code: 0, data: { entries: [
+      { mutation_type: 'debit', amount: -10, description: 'AutoClaw Auto模型消耗积分', metadata: { reason: 'model_usage' }, occurred_at: `${today}T02:43:06+08:00` },
+      { mutation_type: 'credit', amount: 300, description: '每日签到奖励', occurred_at: `${today}T01:06:03+08:00` },
+      { mutation_type: 'credit', amount: 200, description: '每日签到', occurred_at: `${today}T01:07:09+08:00` },
+    ] } })],
+  ]);
+  const s = await fetchAutoclawSigninStatus(at, { region: 'cn', fetchImpl: f });
+  assert.equal(s.done, true, '台账当日「每日签到」credit 行证明当天已闭环');
+});
+
+test('AutoClaw 签到状态：连签加成行不算签到本体；昨日台账不翻今日', async () => {
+  // 只有「每日签到奖励」（+300 连签加成）→ 不算
+  assert.equal(autoclawLedgerSignedInToday([
+    { mutation_type: 'credit', amount: 300, description: '每日签到奖励', occurred_at: '2026-11-29T01:06:03+08:00' },
+  ], new Date('2026-11-29T10:00:00+08:00').getTime()), false);
+  // 「每日签到」在昨日 → 不算今日
+  assert.equal(autoclawLedgerSignedInToday([
+    { mutation_type: 'credit', amount: 200, description: '每日签到', occurred_at: '2026-11-28T01:06:03+08:00' },
+  ], new Date('2026-11-29T10:00:00+08:00').getTime()), false);
+  // 无台账数据 → 维持 false（台账只见历史，无行≠未签）
+  assert.equal(autoclawLedgerSignedInToday([], new Date('2026-11-29T10:00:00+08:00').getTime()), false);
 });
 
 // ── 5. 本机收割（临时目录 + 注入 codec，隔离真机） ──

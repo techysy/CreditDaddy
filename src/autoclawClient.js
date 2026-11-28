@@ -58,6 +58,12 @@ export const AUTOCLAW_PATHS = {
   refreshAlt: '/userapi/v1/agent-refresh',
   userProfile: '/userapi/v1/user-profile',
   wallets: `/agent-assetmgr/api/v2/wallets?biz_app_id=${AUTOCLAW_PRODUCT}`,
+  // 逐实例到期台账（2026-11-29 实测 CN 托管域，与 /wallets 同域同签名）：wallets v2
+  // 把每类积分抹成一个数、不带逐包到期——到期明细只在这里。window_seconds 封顶
+  // 往后看多久（官方客户端发 366d=其 schema 上限），page_token 翻页。
+  pointsExpiring: `/agent-assetmgr/api/v1/points/expiring?biz_app_id=${AUTOCLAW_PRODUCT}`,
+  pointsExpiringInstances: `/agent-assetmgr/api/v1/points/expiring-instances?biz_app_id=${AUTOCLAW_PRODUCT}`,
+  ledgers: '/agent-assetmgr/api/v1/ledgers_std',
   taskList: '/autoclaw-proxy/proxy/autoclaw-task-list',
   taskComplete: '/autoclaw-proxy/proxy/autoclaw-task-complete',
   // 国内版（+86）短信两步直登：10R src/lib/oauth/providers/autoclaw-cn.js 同源。
@@ -493,6 +499,45 @@ export async function fetchAutoclawWallets(accessToken, { region = 'intl', fetch
   return autoclawGet(autoclawRegionConfig(region).accountHost, AUTOCLAW_PATHS.wallets, accessToken, { region, fetchImpl });
 }
 
+/** 头部一句话「X 积分将于 N 天内到期」（{ expiring_points, expire_time_value, expire_time_type }） */
+export async function fetchAutoclawPointsExpiring(accessToken, { region = 'intl', fetchImpl = null } = {}) {
+  return autoclawGet(autoclawRegionConfig(region).accountHost, AUTOCLAW_PATHS.pointsExpiring, accessToken, { region, fetchImpl });
+}
+
+/**
+ * 逐实例到期台账（桌面客户端 credits.expiring_batches 同款读法，2026-11-29 CN 域实测）：
+ * { server_time, summary:{…}, instances:[{ wallet_id, wallet_scope, balance,
+ * effective_at, expires_at, status }], next_page_token }。wallets v2 把每类积分
+ * 抹成一个数、不带逐包到期——「今晚死 1 万」这种信息只在这里。
+ * 跟满 page_token（客户端封顶 5 页，这里 3 页足够——一个号的池子是个位数）。
+ */
+export async function fetchAutoclawExpiringInstances(accessToken, { region = 'intl', windowSeconds = 366 * 86400, pageSize = 100, fetchImpl = null } = {}) {
+  const host = autoclawRegionConfig(region).accountHost;
+  const path = `${AUTOCLAW_PATHS.pointsExpiringInstances}&window_seconds=${windowSeconds}&page_size=${pageSize}`;
+  const first = await autoclawGet(host, path, accessToken, { region, fetchImpl });
+  const data = first && typeof first === 'object' ? first : {};
+  const instances = Array.isArray(data.instances) ? [...data.instances] : [];
+  let cursor = typeof data.next_page_token === 'string' && data.next_page_token ? data.next_page_token : null;
+  for (let page = 0; cursor && instances.length < 500 && page < 3; page += 1) {
+    const next = await autoclawGet(host, `${path}&page_token=${encodeURIComponent(cursor)}`, accessToken, { region, fetchImpl });
+    const nd = next && typeof next === 'object' ? next : {};
+    for (const inst of Array.isArray(nd.instances) ? nd.instances : []) instances.push(inst);
+    cursor = typeof nd.next_page_token === 'string' && nd.next_page_token ? nd.next_page_token : null;
+  }
+  return { ...data, instances };
+}
+
+/** 积分台账（credit/debit 逐笔）；签到状态兜底用（task-list 滞后于自家台账） */
+export async function fetchAutoclawLedgers(accessToken, { region = 'intl', pageSize = 20, fetchImpl = null } = {}) {
+  const data = await autoclawGet(
+    autoclawRegionConfig(region).accountHost,
+    `${AUTOCLAW_PATHS.ledgers}&asset_type=point&wallet_type=all&page_size=${pageSize}`,
+    accessToken,
+    { region, fetchImpl },
+  );
+  return data && typeof data === 'object' ? data : {};
+}
+
 export async function fetchAutoclawTasks(accessToken, { region = 'intl', fetchImpl = null } = {}) {
   const data = await autoclawGet(autoclawRegionConfig(region).accountHost, AUTOCLAW_PATHS.taskList, accessToken, { region, fetchImpl });
   return Array.isArray(data) ? data : [];
@@ -537,20 +582,49 @@ export async function claimAutoclawDailySignin(accessToken, { region = 'intl', d
   return { claimed: false, already: false, points: 0, streak: 0, message: String(d.message || env?.msg || t('AutoClaw 签到失败')) };
 }
 
-/** 签到状态（只读）：task-list 里 daily_signin 的完成情况；读不到返回 null */
+/**
+ * 签到状态（只读）：task-list 里 daily_signin 的完成情况；读不到返回 null。
+ * task 行滞后于自家台账（2026-11-29 实测：01:06 已入账 +200/+300 而任务行仍
+ * incomplete）——done=false 时以台账当日「每日签到」credit 行兜底，单向翻正
+ * （台账只见历史，无行≠未签，反向永不成立）。
+ */
 export async function fetchAutoclawSigninStatus(accessToken, opts = {}) {
   try {
     const tasks = await fetchAutoclawTasks(accessToken, opts);
     const daily = tasks.find((x) => x?.task_id === AUTOCLAW_DAILY_SIGNIN_TASK);
     if (!daily) return null;
-    return {
+    const out = {
       done: String(daily.status || '') === 'completed',
       reward: Number(daily.reward_points) || 0,
       raw: daily,
     };
+    if (!out.done) {
+      try {
+        const ledgers = await fetchAutoclawLedgers(accessToken, opts);
+        if (autoclawLedgerSignedInToday(ledgers?.entries)) out.done = true;
+      } catch { /* 台账兜底尽力而为 */ }
+    }
+    return out;
   } catch {
     return null;
   }
+}
+
+/**
+ * 台账里今天（Asia/Shanghai 换日，上游任务按北京时区）是否已付签到。
+ * credit 行没有机器 reason（实测仅 debit 行带 metadata.reason=model_usage），
+ * 靠 description 精确等值「每日签到」——「每日签到奖励」（+300 连签加成）是
+ * 另一笔，前缀匹配会双触发。
+ */
+export function autoclawLedgerSignedInToday(entries, nowMs = Date.now()) {
+  const today = new Date(nowMs + 8 * 3600_000).toISOString().slice(0, 10);
+  for (const e of Array.isArray(entries) ? entries : []) {
+    if (String(e?.mutation_type || '') !== 'credit') continue;
+    if (String(e?.description || '').trim() !== '每日签到') continue;
+    const booked = /^(\d{4}-\d{2}-\d{2})/.exec(String(e?.occurred_at || ''));
+    if (booked && booked[1] === today) return true;
+  }
+  return false;
 }
 
 // ── CD 统一结构：额度 ──
@@ -570,27 +644,65 @@ const num = (v) => {
 
 /**
  * AutoClaw 额度 = 纯积分账面（无总量、无重置窗）。
- * 口径照 10R services/usage/autoclaw.js：headline 一条余额行，非零分类钱包逐条列出，
- * task list 可读时追加「每日签到」状态行。读不到抛错，由上层显示错误而不是 0。
+ * 口径照 10R services/usage/autoclaw.js：headline 一条余额行，task list 可读时
+ * 追加「每日签到」状态行。读不到抛错，由上层显示错误而不是 0。
+ *
+ * 明细切法只有一种，绝不并列（10R 2026-11-29 同款教训）：逐日到期的实例桶
+ * （expiring，来自 points/expiring-instances）与分类钱包（categories）切的是
+ * 同一笔钱——并列会让 hover 明细与分段条把同一份积分数两遍。桶带日期，是用户
+ * 要看的信息（「今晚死 1 万」这种），能读到时替代分类行；读不到才退回分类。
+ * 桶覆盖不住余额时补一条「远期积分」残差行，保证明细恒等于大数。
+ * @param {{ instances?: Array }|null} [expiring] 逐实例到期台账（null/空=降级分类行）
  */
-export function normalizeAutoclawQuota(wallets, signin = null) {
+export function normalizeAutoclawQuota(wallets, signin = null, expiring = null) {
   const total = Math.max(0, num(wallets?.total_balance) ?? 0);
   const parts = [];
-  for (const w of Array.isArray(wallets?.wallets) ? wallets.wallets : []) {
-    const balance = num(w?.balance);
-    if (!(balance > 0)) continue;
-    // 已知类型走自家标签表（可翻译）；上游 display_name 只作未知类型的兜底——
-    // 直接拿它当名字会让英文界面夹着中文「奖励积分」
-    const known = WALLET_LABELS[w?.public_wallet_type];
-    parts.push({
-      name: known ? t(known) : t(String(w?.display_name || '积分')),
-      total: balance,
-      used: 0,
-      remaining: balance,
-      expiresAt: w?.expire_at || w?.expires_at || null,
-      recurring: false,
-      unit: '积分',
-    });
+
+  const buckets = bucketByExpiry(expiring?.instances);
+  if (buckets.length) {
+    for (const b of buckets) {
+      // 静态可翻译名 + 独立 expiresAt：CD 面板对每个 part 自动渲染
+      // 「fmtTime(expiresAt) 到期」（mirasim lots 同口径），名字里不再嵌日期。
+      parts.push({
+        name: b.day === '__overflow__' ? t('远期到期积分') : t('到期积分'),
+        total: b.balance,
+        used: 0,
+        remaining: b.balance,
+        expiresAt: b.expireAt,
+        recurring: false,
+        unit: '积分',
+      });
+    }
+    const covered = buckets.reduce((s, b) => s + b.balance, 0);
+    const residual = Math.round((total - covered) * 1000) / 1000;
+    if (residual > 1) {
+      parts.push({
+        name: t('远期积分'),
+        total: residual,
+        used: 0,
+        remaining: residual,
+        expiresAt: null,
+        recurring: false,
+        unit: '积分',
+      });
+    }
+  } else {
+    for (const w of Array.isArray(wallets?.wallets) ? wallets.wallets : []) {
+      const balance = num(w?.balance);
+      if (!(balance > 0)) continue;
+      // 已知类型走自家标签表（可翻译）；上游 display_name 只作未知类型的兜底——
+      // 直接拿它当名字会让英文界面夹着中文「奖励积分」
+      const known = WALLET_LABELS[w?.public_wallet_type];
+      parts.push({
+        name: known ? t(known) : t(String(w?.display_name || '积分')),
+        total: balance,
+        used: 0,
+        remaining: balance,
+        expiresAt: w?.expire_at || w?.expires_at || null,
+        recurring: false,
+        unit: '积分',
+      });
+    }
   }
   if (signin) {
     parts.push({
@@ -614,6 +726,70 @@ export function normalizeAutoclawQuota(wallets, signin = null) {
     parts: parts.length ? parts : [{ name: t('积分余额'), total, used: 0, remaining: total, expiresAt: null, recurring: true, unit: '积分' }],
     empty: total <= 0,
   };
+}
+
+/**
+ * 逐实例 → 按日桶（10R bucketByExpiry 同口径）。输入 { balance, expires_at }
+ * （epoch 秒），输出按日升序、同日并格取最早时刻、超出上限并「更远到期」。
+ * 已过期/零余额实例不出行。
+ */
+export const MAX_EXPIRY_BUCKETS = 19;
+
+export function expiryDayOf(value) {
+  if (value == null || value === '') return '';
+  if (typeof value === 'number' || /^\d+$/.test(String(value))) {
+    const ms = Number(value);
+    if (!Number.isFinite(ms) || ms <= 0) return '';
+    return new Date(ms * (ms < 1e12 ? 1000 : 1)).toISOString().slice(0, 10);
+  }
+  const m = /^(\d{4}-\d{2}-\d{2})/.exec(String(value));
+  return m ? m[1] : '';
+}
+
+/** epoch 秒/毫秒或 ISO → ISO 字符串（面板 fmtTime 与到期排序都按 ISO 工作） */
+export function expireAtIso(value) {
+  if (value == null || value === '') return null;
+  if (typeof value === 'number' || /^\d+$/.test(String(value))) {
+    const ms = Number(value);
+    if (!Number.isFinite(ms) || ms <= 0) return null;
+    return new Date(ms * (ms < 1e12 ? 1000 : 1)).toISOString();
+  }
+  const t0 = new Date(String(value)).getTime();
+  return Number.isFinite(t0) ? new Date(t0).toISOString() : null;
+}
+
+export function bucketByExpiry(instances, maxBuckets = MAX_EXPIRY_BUCKETS, now = Date.now()) {
+  const buckets = new Map();
+  for (const inst of Array.isArray(instances) ? instances : []) {
+    const balance = num(inst?.balance);
+    if (!(balance > 0)) continue;
+    const day = expiryDayOf(inst?.expires_at);
+    if (!day) continue;
+    const t0 = new Date(`${day}T23:59:59+08:00`).getTime();
+    if (Number.isFinite(t0) && t0 <= now) continue; // 已过期不出行
+    const iso = expireAtIso(inst?.expires_at);
+    if (!iso) continue;
+    if (!buckets.has(day)) buckets.set(day, { day, expireAt: iso, expireT: t0, balance: 0, packs: 0 });
+    const b = buckets.get(day);
+    b.balance += balance;
+    b.packs += 1;
+    if (t0 < b.expireT) {
+      b.expireT = t0;
+      b.expireAt = iso;
+    }
+  }
+  const sorted = [...buckets.values()].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
+  const rows = sorted.slice(0, maxBuckets);
+  const overflow = sorted.slice(maxBuckets);
+  if (overflow.length) {
+    const tail = { day: '__overflow__', expireAt: overflow[0].expireAt, balance: 0, packs: 0 };
+    for (const b of overflow) {
+      tail.balance += b.balance;
+      tail.packs += b.packs;
+    }
+    rows.push(tail);
+  }
+  return rows;
 }
 
 // ── 邀请（裂变）活动：反解客户端 app.asar 得到的三条真端点 ──
@@ -850,8 +1026,13 @@ export async function fetchAutoclawQuotaForAccount(account, ctx = {}) {
   const auth = await resolveAutoclawAuth(account, ctx);
   const net = { region: auth.region, deviceId: auth.deviceId, fetchImpl: ctx.fetchImpl };
   const wallets = await fetchAutoclawWallets(auth.accessToken, net);
+  // 逐实例到期（可选装饰）：读不到降级回分类钱包行，绝不拖垮额度卡
+  let expiring = null;
+  try {
+    expiring = await fetchAutoclawExpiringInstances(auth.accessToken, net);
+  } catch { /* buckets optional */ }
   const signin = await fetchAutoclawSigninStatus(auth.accessToken, net);
-  return normalizeAutoclawQuota(wallets, signin);
+  return normalizeAutoclawQuota(wallets, signin, expiring);
 }
 
 /**
