@@ -17,8 +17,12 @@
     "announcements.json",
     "README.md",
     "LICENSE",
-    "build.json"
+    "build.json",
+    "DISCLOSURE"
   ],
+  "contentPolicy": {
+    "class": "dual-use"
+  },
   "engines": {
     "node": ">=20"
   },
