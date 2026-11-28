@@ -76,9 +76,65 @@ export function zcodeAppVersion() {
 /** 启动时预热版本探测（调度器调用），首个真实请求前缓存即可就绪 */
 export function warmZcodeAppVersion() {
   zcodeAppVersion().catch(() => {});
+  zcodePlanVersion().catch(() => {});
 }
 /** 测试用：重置版本探测缓存 */
 export function _resetAppVersionCache(v) { appVersionCache = v || null; appVersionPromise = null; }
+
+// ── plan 补全端点的版本指纹（与 billing 链的三段版本是两套口径，别混用）──
+// 实测（2026-11-28，zcode.z.ai/api/v1/zcode-plan/anthropic/v1/messages）：
+//   X-ZCode-App-Version 与 User-Agent 里的版本任一处报三段 → 3.14.3 = HTTP 200 空信封
+//   （{"code":0,"msg":"","logid"}，无任何内容帧，客户端只会报 StreamNoEventsError）；
+//   4.0.0 = 405 code 3012 硬拒。报四段 build 版本（= 客户端 exe 的 PE ProductVersion，
+//   4.0.0.10870）或不发版本头（UA 用客户端内置兜底 ZCode/unknown）→ 真 SSE。
+//   billing 链不受此限：带 X-Device-Mid 时三段/四段都通（3001 是缺 mid，不是版本）。
+// 注册表 DisplayVersion 只有三段（4.0.0），发出去就是 3012——所以这里只认 exe 的
+// PE 四段版本，探不到就整体不发版本头，绝不回退任何写死的三段值。
+let planVersionBox = null; // { v: string|null }；null box = 未解析
+let planVersionPromise = null;
+let planVersionProbe = null; // 测试注入：async (exePath) => 版本串（空串 = 读不到）
+
+function planExeCandidates() {
+  if (process.platform !== 'win32') return [];
+  const out = [];
+  if (process.env.LOCALAPPDATA) out.push(path.join(process.env.LOCALAPPDATA, 'Programs', 'ZCode', 'ZCode.exe'));
+  if (process.env.ProgramFiles) out.push(path.join(process.env.ProgramFiles, 'ZCode', 'ZCode.exe'));
+  return out;
+}
+
+function powershellProductVersion(exe) {
+  return new Promise((resolve) => {
+    execFile('powershell.exe', ['-NoProfile', '-Command', `(Get-Item -LiteralPath "${exe}").VersionInfo.ProductVersion`],
+      { encoding: 'utf8', windowsHide: true, timeout: 10000, maxBuffer: 1024 * 1024 },
+      (err, stdout) => resolve(err ? '' : String(stdout).trim()));
+  });
+}
+
+async function detectPlanBuildVersion() {
+  const read = planVersionProbe || powershellProductVersion;
+  for (const exe of planExeCandidates()) {
+    let v = '';
+    try { v = await read(exe); } catch { v = ''; }
+    // 只认四段 build 版本；三段（注册表形态）绝不外发——上游见三段 4.x 直接 3012
+    if (/^\d+\.\d+\.\d+\.\d+$/.test(String(v).trim())) return String(v).trim();
+  }
+  return null;
+}
+
+/** plan 补全指纹版本：exe PE 四段版本；探不到返回 null（调用方应省略版本头） */
+export function zcodePlanVersion() {
+  if (planVersionBox) return Promise.resolve(planVersionBox.v);
+  if (!planVersionPromise) {
+    planVersionPromise = detectPlanBuildVersion()
+      .catch(() => null)
+      .then((v) => { planVersionBox = { v: v || null }; return planVersionBox.v; });
+  }
+  return planVersionPromise;
+}
+/** 测试用：重置 plan 版本缓存（传 undefined 回到未解析态；传值/null 直接定死） */
+export function _resetPlanVersionCache(v) { planVersionBox = v === undefined ? null : { v: v || null }; planVersionPromise = null; }
+/** 测试用：注入 PE 版本读取器（代替 PowerShell 探测） */
+export function _setPlanVersionProbeForTests(fn) { planVersionProbe = typeof fn === 'function' ? fn : null; }
 
 // ── HTTP 出口：直连优先 / 代理优先（可切换），任一路成功即返回 ──
 // 代理地址：优先用面板里保存的 proxyUrl（zcode-net.json，0600），没有则退回 HTTPS_PROXY 环境变量

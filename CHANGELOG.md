@@ -6,6 +6,8 @@
 
 ## [Unreleased]
 
+- **ZCode 反代客户端指纹对齐 4.0.0**：网关补全请求此前硬编码三段 `3.14.3`（`buildPlanRequest`），2026-11-28 实测上游 `zcode-plan/anthropic/v1/messages` 对三段版本一律不放行——`3.14.3` = HTTP 200 但只回 `{"code":0,"msg":"","logid"}` 64 字节**空信封**（一个字都不出，客户端报 `StreamNoEventsError`，且网关会把它当「补全成功」原样转发）；三段 `4.0.0` = 405 / code 3012 硬拒；**四段 build 版本 `4.0.0.10870`（= 客户端 exe 的 PE ProductVersion）或不发版本头（UA 兜底 `ZCode/unknown`）才出真 SSE**。改法：新增 `zcodeClient.zcodePlanVersion()` 只认 exe PE 四段版本（注册表 `DisplayVersion` 只有三段，发出去就是 3012，绝不当指纹源），探不到整体不发版本头；`buildPlanRequest` 改异步注入（调用方 `await` 一次、每请求复用，不在事件循环里跑 `reg query`）；UA 的 `ai-sdk/anthropic/3.0.81` 段经 4.0 客户端 bundle 反解确认未变，保留。同时网关把「200 空信封」识别为软拒（短冷却换号重试，不转发假成功、不误拉黑）。billing/额度链不受影响：那条路的 3001 是缺 `X-Device-Mid`，与版本无关，动态路径本就健康。回归：`test/zcode-plan-version.test.js` 5 例（四段/三段/垃圾值/缓存/非 Windows）+ `test/zcode-gateway.test.js` 4 例（四段进头、探不到不发头、空信封换号、真 Message 不误伤），全量 664 项、check-i18n 四语零漏网。
+
 ## [1.8.5] (2026-11-27)
 
 本版主题:**四线合一正式版——新增 QuWork 产品线 + Croli 产品线恢复 + AutoClaw（智谱澳龙 / AutoGLM）全量接入 + mirasim 额度改现行按笔到期口径 + 千问办公双线接入 10Router 用量同步；豆包每日签到风控拦截（710010702）走本机客户端自动化突破，签到徽章补进行中态并修掉「未领取」与「已签到」矛盾，点击后界面「闪动」的整页重绘风暴一并修掉；代理链路断连三处进程级守卫收尾（issue #72）；测试实例不再抢用户面板（端口遮蔽修复）；面板「读不到 ≠ 没有」体验修复；公告随包兜底与暂存门禁收口**.

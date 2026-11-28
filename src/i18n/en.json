@@ -794,6 +794,7 @@
   "{label} JWT 失效（200 业务码）": "{label} JWT invalid (200 business code)",
   "{label} {msg}": "{label} {msg}",
   "{label} 上游 200 业务错误:{err} ({snippet})": "{label} upstream 200 business error: {err} ({snippet})",
+  "{label} 上游 200 空信封（版本指纹被软拒），短冷却:{snippet}": "{label} upstream 200 empty envelope (version fingerprint soft-rejected), short cooldown: {snippet}",
   "{label} 上游 200 业务错误:{err} （{snippet}）": "{label} upstream 200 business error: {err} ({snippet})",
   "{label} 上游错误 {status} — {summary}": "{label} upstream error {status} — {summary}",
   "{label} 凭据刷新失败: {err}": "{label}: credential refresh failed: {err}",
