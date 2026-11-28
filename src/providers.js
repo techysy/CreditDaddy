@@ -164,7 +164,7 @@ async function currentCroliAccount(account, ctx) {
   const live = readCroliCredential();
   const uid = account.uid || croliSubOf(account.token);
   if (live && uid && croliSubOf(live.accessToken) === uid) {
-    if (live.expired) throw new Error('Croli 客户端凭据已过期，等待客户端自动续期或在客户端重新登录');
+    if (live.expired) throw new Error('Croli 本机凭据快照已过期，重开一次 Croli 客户端即可刷新（必要时在其中重新登录）');
     if (live.accessToken !== account.token || live.refreshToken !== account.refreshToken) {
       const creds = { token: live.accessToken, refreshToken: live.refreshToken,
         expiresAt: live.expiresAt ? new Date(live.expiresAt).toISOString() : account.expiresAt };

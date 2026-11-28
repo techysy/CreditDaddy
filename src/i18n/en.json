@@ -2709,7 +2709,7 @@
   "Croli 已切换到 {name}": "Croli switched to {name}",
   "Croli 切换到 {name} 失败:{err}": "Failed to switch Croli to {name}: {err}",
   "Croli 当前登录": "Croli current sign-in",
-  "Croli 客户端凭据已过期，等待客户端自动续期或在客户端重新登录": "The Croli client credentials have expired; wait for the client to renew them automatically or sign in again in the client",
+  "Croli 本机凭据快照已过期，重开一次 Croli 客户端即可刷新（必要时在其中重新登录）": "The Croli local credential snapshot has expired; reopen the Croli client once to refresh it (sign in again inside it if needed)",
   "Croli 续期返回的账号身份不匹配，请重新授权": "The account identity returned by Croli renewal does not match; please authorize again",
   "Croli 身份验证失败": "Croli identity verification failed",
   "croli access 已重推:{summary}": "croli access re-pushed: {summary}",

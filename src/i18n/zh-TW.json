@@ -2709,7 +2709,7 @@
   "Croli 已切换到 {name}": "Croli 已切換到 {name}",
   "Croli 切换到 {name} 失败:{err}": "Croli 切換到 {name} 失敗：{err}",
   "Croli 当前登录": "Croli 目前登入",
-  "Croli 客户端凭据已过期，等待客户端自动续期或在客户端重新登录": "Croli 客戶端憑證已過期，等待客戶端自動續期或在客戶端重新登入",
+  "Croli 本机凭据快照已过期，重开一次 Croli 客户端即可刷新（必要时在其中重新登录）": "Croli 本機憑證快照已過期，重開一次 Croli 客戶端即可刷新（必要時在其中重新登入）",
   "Croli 续期返回的账号身份不匹配，请重新授权": "Croli 續期回傳的帳號身分不符，請重新授權",
   "Croli 身份验证失败": "Croli 身分驗證失敗",
   "croli access 已重推:{summary}": "croli access 已重推：{summary}",
