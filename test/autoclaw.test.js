@@ -936,6 +936,58 @@ test('邀请码：bind 带 activity_id/invite_code/source_id/device_id，空码�
   );
 });
 
+test('邀请码：bind 无效绑定两类报错翻成人话（自绑英文原文 / 400001 兜底码，2026-11-29 装机实锤）', async () => {
+  // 自绑场景 ①：上游回英文原文（unknown code，没进 AUTOCLAW_BUSINESS_CODES，原文直接透出过）
+  const own = mockFetch([['/fission-v2/bind', okRes({ code: 400090, msg: 'You cannot bind your own invite code' })]]);
+  await assert.rejects(
+    () => bindAutoclawInviteCode('tok', 'CN5RTLJH', { region: 'cn', deviceId: 'e'.repeat(64), fetchImpl: own }),
+    /不能绑定自己账号的邀请码/,
+  );
+  // 自绑场景 ②：code 400001——旧文案「请求参数缺失或格式不对」看不出错在哪
+  const p400 = mockFetch([['/fission-v2/bind', okRes({ code: 400001, msg: 'params invalid' })]]);
+  await assert.rejects(
+    () => bindAutoclawInviteCode('tok', 'CN5RTLJH', { region: 'cn', deviceId: 'e'.repeat(64), fetchImpl: p400 }),
+    /邀请码绑定被上游拒绝/,
+  );
+  // 凭据失效不在映射之列（原样抛，auth 标记要走「重新导入」链路）
+  const auth = mockFetch([['/fission-v2/bind', okRes({ code: 400000, msg: '登录已失效' })]]);
+  await assert.rejects(
+    () => bindAutoclawInviteCode('tok', 'CN5RTLJH', { region: 'cn', deviceId: 'e'.repeat(64), fetchImpl: auth }),
+    /登录已失效/,
+  );
+});
+
+test('AutoClaw 邀请弹窗三修回归：rows 声明（卡死根因）+ 账号切换下拉 + 绑码预填与设置可配置', () => {
+  const panel = fs.readFileSync(path.join(ROOT, 'src/panel.html'), 'utf8');
+  const fn = panel.slice(panel.indexOf('async function autoclawMyInvite'), panel.indexOf('// ── DuMate 扫码登录'));
+  // 卡死根因钉死：1.8.5 装机 API 成功后 rows.push ReferenceError，弹窗永远停在「正在查询…」
+  assert.match(fn, /const rows = \[\];/, 'autoclawMyInvite 缺 rows 声明（API 一成功就 ReferenceError，弹窗卡死）');
+  // 账号切换：多账号时 hint 区渲染账号下拉；切走要递增代际号防慢请求串台
+  assert.match(fn, /ac-invite-account/, '「我的邀请码」弹窗缺账号切换下拉');
+  assert.match(fn, /acInviteGen/, '账号切换缺代际号防串台');
+  assert.match(fn, /查询失败：\{err\}/, '查询失败没有友好文案');
+  assert.match(fn, /T\('重试'\)/, '查询失败缺「重试」按钮');
+  // 绑码预填：设置里那份码默认填进输入框；等于本账号自己的码时不预填（自绑必被上游拒）
+  const inv = panel.slice(panel.indexOf('async function autoclawInvite'), panel.indexOf('let acInviteGen'));
+  assert.match(inv, /state\.acInviteDefault/, '绑码弹窗没有读设置的预填码');
+  assert.match(inv, /a\.acInviteCode/, '预填码没有与本账号自己的码比对（自绑该拦）');
+  assert.match(inv, /uiPrompt\(T\('为 \{name\} 填写邀请码', \{ name: maskName\(a\.name \|\| id\) \}\), prefill/, 'uiPrompt 未用预填值');
+  // 设置可配置：通用页签有输入框 + PUT autoclawInviteDefault
+  assert.match(panel, /cfg-ac-invite-default/, '设置弹窗缺 AutoClaw 预填码输入框');
+  assert.match(panel, /autoclawInviteDefault: el\.value\.trim\(\)/, '预填码没有 PUT 到 /api/settings');
+  assert.match(panel, /function fillAcInviteDefault/, '设置弹窗缺预填码回填');
+});
+
+test('AutoClaw 挂点：daemon 设置路由接 autoclawInviteDefault（GET 透出 / PUT 落盘）+ 协议层自绑映射', () => {
+  const daemon = fs.readFileSync(path.join(ROOT, 'src/daemon.js'), 'utf8');
+  assert.match(daemon, /autoclawInviteDefault: typeof settings\.autoclawInviteDefault/, 'GET /api/settings 未透出预填码');
+  assert.match(daemon, /saveSettings\(\{ autoclawInviteDefault: v \}\)/, 'PUT /api/settings 未落盘预填码');
+  // 协议层自绑映射挂在 bindAutoclawInviteCode（服务端日志与面板 toast 都受益）
+  const client = fs.readFileSync(path.join(ROOT, 'src/autoclawClient.js'), 'utf8');
+  assert.match(client, /cannot bind your own invite code/i, '协议层未映射自绑英文原文');
+  assert.match(client, /=== 400001/, '协议层未映射 400001 兜底码');
+});
+
 test('邀请码：normalize 摊平真实 status 形状，缺字段一律 null（读不到 ≠ 是 0）', () => {
   const real = {
     activity: {
