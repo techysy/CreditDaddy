@@ -794,6 +794,7 @@
   "{label} JWT 失效（200 业务码）": "{label} JWT 失效(200 業務碼)",
   "{label} {msg}": "{label} {msg}",
   "{label} 上游 200 业务错误:{err} ({snippet})": "{label} 上游 200 業務錯誤:{err} ({snippet})",
+  "{label} 上游 200 空信封（版本指纹被软拒），短冷却:{snippet}": "{label} 上游 200 空信封（版本指紋被軟拒絕），短冷卻:{snippet}",
   "{label} 上游 200 业务错误:{err} （{snippet}）": "{label} 上游 200 業務錯誤:{err} ({snippet})",
   "{label} 上游错误 {status} — {summary}": "{label} 上游錯誤 {status} — {summary}",
   "{label} 凭据刷新失败: {err}": "{label} 憑據刷新失敗: {err}",

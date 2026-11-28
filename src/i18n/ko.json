@@ -794,6 +794,7 @@
   "{label} JWT 失效（200 业务码）": "{label} JWT 무효(200 업무 코드)",
   "{label} {msg}": "{label} {msg}",
   "{label} 上游 200 业务错误:{err} ({snippet})": "{label} 업스트림 200 업무 오류:{err} ({snippet})",
+  "{label} 上游 200 空信封（版本指纹被软拒），短冷却:{snippet}": "{label} 업스트림 200 빈 봉투(버전 지문 소프트 거부), 짧은 쿨다운:{snippet}",
   "{label} 上游 200 业务错误:{err} （{snippet}）": "{label} 업스트림 200 업무 오류:{err} ({snippet})",
   "{label} 上游错误 {status} — {summary}": "{label} 업스트림 오류 {status} — {summary}",
   "{label} 凭据刷新失败: {err}": "{label}: 자격 증명 갱신 실패: {err}",

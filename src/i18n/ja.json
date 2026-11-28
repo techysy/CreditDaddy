@@ -794,6 +794,7 @@
   "{label} JWT 失效（200 业务码）": "{label} JWT 無効(200 業務コード)",
   "{label} {msg}": "{label} {msg}",
   "{label} 上游 200 业务错误:{err} ({snippet})": "{label} 上流 200 業務エラー:{err} ({snippet})",
+  "{label} 上游 200 空信封（版本指纹被软拒），短冷却:{snippet}": "{label} 上流 200 空エンベロープ(バージョン指紋がソフト拒否)、短いクールダウン:{snippet}",
   "{label} 上游 200 业务错误:{err} （{snippet}）": "{label} 上流 200 業務エラー:{err} ({snippet})",
   "{label} 上游错误 {status} — {summary}": "{label} 上流エラー {status} — {summary}",
   "{label} 凭据刷新失败: {err}": "{label}: 認証情報の更新に失敗: {err}",
