@@ -589,14 +589,10 @@ test('接口使用中：真实补全成功后进窗口；同号重复服役去�
 test('版本指纹：探到四段 build 版本 → UA 与 X-ZCode-App-Version 同步带上', async () => {
   await resetState();
   zauto.setZcodeCaptchaProvider(null);
-  // planExeCandidates 只认 LOCALAPPDATA/ProgramFiles 且要求 win32——CI（Linux）两者皆缺时
-  // 候选为空、探针不被调用；这里钉成 Windows 形态并补夹具值（探测本体仍是注入的假读器）。
-  const realPlatform = Object.getOwnPropertyDescriptor(process, 'platform');
-  const realLocalAppData = process.env.LOCALAPPDATA;
-  Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
-  if (realLocalAppData === undefined) process.env.LOCALAPPDATA = 'C:\\Users\\t\\AppData\\Local';
-  zclient._setPlanVersionProbeForTests(async () => '4.0.0.10870');
-  zclient._resetPlanVersionCache(undefined);
+  // 平台无关写法：plan 版本经缓存钉值（候选/探测机制已由 zcode-plan-version.test.js 覆盖）。
+  // 这里不能钉 process.platform——defaultSecret 的回退密钥含平台字段，钉了 win32 之后
+  // 种子账号（文件加载时的平台算的密钥）会在网关侧解不开，误报「没有可用的 ZCode 账号」。
+  zclient._resetPlanVersionCache('4.0.0.10870');
   try {
     await seedAccount('a1', '账号一');
     upstreamQueue.push({ status: 200, sse: true, body: sseBody() });
@@ -608,11 +604,9 @@ test('版本指纹：探到四段 build 版本 → UA 与 X-ZCode-App-Version �
     assert.equal(plan.headers['X-ZCode-App-Version'], '4.0.0.10870');
     assert.equal(plan.headers['User-Agent'], 'ZCode/4.0.0.10870 ai-sdk/anthropic/3.0.81');
   } finally {
-    // 恢复文件头的空读器（绝不把探针摘成 null——那会让后续用例真跑 PowerShell）
+    // 回到文件头的「探不到」态（cache 钉 null + 空读器，绝不真跑 PowerShell）
     zclient._setPlanVersionProbeForTests(async () => '');
     zclient._resetPlanVersionCache(null);
-    if (realPlatform) Object.defineProperty(process, 'platform', realPlatform);
-    if (realLocalAppData === undefined) delete process.env.LOCALAPPDATA; else process.env.LOCALAPPDATA = realLocalAppData;
   }
 });
 
