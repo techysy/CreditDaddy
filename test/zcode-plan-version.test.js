@@ -11,13 +11,18 @@ import assert from 'node:assert/strict';
 
 const zc = await import('../src/zcodeClient.js');
 
-// 探测路径依赖 win32 判定；跨平台跑测时把 platform 钉成 win32（探测本体已注入假读器，不碰系统）
+// 探测路径依赖 win32 判定；跨平台跑测时把 platform 钉成 win32（探测本体已注入假读器，不碰系统）。
+// planExeCandidates 只认 LOCALAPPDATA/ProgramFiles 两个环境变量（无 homedir 兜底）——
+// Linux/macOS 上两者皆缺 → 候选为空 → 注入的探针根本不被调用；钉 win32 时补一个夹具值。
 const realPlatform = Object.getOwnPropertyDescriptor(process, 'platform');
+const realLocalAppData = process.env.LOCALAPPDATA;
 function asWin32() {
   Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
+  if (realLocalAppData === undefined) process.env.LOCALAPPDATA = 'C:\\Users\\t\\AppData\\Local';
 }
 function restorePlatform() {
   if (realPlatform) Object.defineProperty(process, 'platform', realPlatform);
+  if (realLocalAppData === undefined) delete process.env.LOCALAPPDATA;
 }
 
 test('PE 探到四段 → 原样返回', async () => {

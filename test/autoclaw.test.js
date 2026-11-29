@@ -986,7 +986,8 @@ test('AutoClaw 挂点：可执行文件名与数据目录约定', () => {
   Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
   const prevV2 = process.env.AUTOCLAW_V2_DATA_DIR;
   process.env.AUTOCLAW_V2_DATA_DIR = 'C:\\tmp\\AutoClaw-official';
-  try { assert.equal(candidateClientPaths()[0], path.join(process.env.LOCALAPPDATA, 'Programs', 'AutoClaw2', 'AutoClaw2.exe')); }
+  // 期望值照 src/autoclawLocal.js 的兜底口径算：Linux/macOS 无 LOCALAPPDATA 时它退 homedir/AppData/Local
+  try { assert.equal(candidateClientPaths()[0], path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'Programs', 'AutoClaw2', 'AutoClaw2.exe')); }
   finally {
     if (prevV2 === undefined) delete process.env.AUTOCLAW_V2_DATA_DIR; else process.env.AUTOCLAW_V2_DATA_DIR = prevV2;
     Object.defineProperty(process, 'platform', { value: prevPlatform, configurable: true });
