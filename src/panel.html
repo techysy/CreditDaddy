@@ -613,6 +613,14 @@
                 </select>
               </div>
               <div class="field">
+                <label data-i18n="AutoClaw 邀请码预填">AutoClaw 邀请码预填</label>
+                <div style="display:flex;gap:8px;align-items:center">
+                  <input class="input" id="cfg-ac-invite-default" style="width:180px" placeholder="CN5RTLJH">
+                  <button class="btn" id="cfg-ac-invite-ok" data-i18n="保存">保存</button>
+                </div>
+                <div class="hint" data-i18n="填写邀请码弹窗默认填入的码（通常填自己的码，给别的账号绑）；留空保存 = 清除预填。">填写邀请码弹窗默认填入的码（通常填自己的码，给别的账号绑）；留空保存 = 清除预填。</div>
+              </div>
+              <div class="field">
                 <label data-i18n="网络出口（全局）">网络出口（全局）</label>
                 <label class="check"><input type="radio" name="znet-order" id="znet-direct"> 直连优先（代理兜底）</label>
                 <label class="check"><input type="radio" name="znet-order" id="znet-proxy"> 代理优先（直连兜底）</label>
@@ -1831,6 +1839,8 @@ async function loadSettings() {
   try {
     const d = await api('/api/settings');
     state.sec = { enabled: Boolean(d.panelKeyEnabled), loaded: true };
+    // AutoClaw 绑码弹窗的默认预填码（面板设置 → 通用 里维护；空 = 不预填）
+    state.acInviteDefault = typeof d.autoclawInviteDefault === 'string' ? d.autoclawInviteDefault : '';
     if (!d.panelKeyEnabled) setKey('');   // 关闭后清掉本地缓存的旧密钥
     if (d.locale) renderLocale(d.locale);
     setLoadError('settings', null);
@@ -1897,6 +1907,22 @@ $('cfg-checkin-interval').addEventListener('change', async (e) => {
 });
 $('cfg-logs-display').addEventListener('change', (e) => applyLogsDisplay(e.target.value));
 applyLogsDisplay(logsDisplayDefault());
+
+// AutoClaw 邀请码预填（面板设置 → 通用）：保存/清空都走 settings.autoclawInviteDefault
+function fillAcInviteDefault() {
+  const el = document.getElementById('cfg-ac-invite-default');
+  if (el) el.value = String(state.acInviteDefault || '');
+}
+document.getElementById('cfg-ac-invite-ok')?.addEventListener('click', async () => {
+  const el = document.getElementById('cfg-ac-invite-default');
+  if (!el) return;
+  try {
+    const r = await api('/api/settings', { method: 'PUT', json: { autoclawInviteDefault: el.value.trim() } });
+    state.acInviteDefault = String(r.autoclawInviteDefault ?? el.value.trim());
+    el.value = state.acInviteDefault;
+    toast(state.acInviteDefault ? T('已保存') : T('已清除预填'), true);
+  } catch (err) { toast(err.message, false); }
+});
 
 // ── 主题 ──
 // 应用的是「解析后的」亮/暗；用户选的三态（跟随系统 / 亮色 / 暗色）另存于 qd_theme，
@@ -2182,6 +2208,12 @@ function expiryCell(a) {
   return { label: fmtTime(a.expiresAt), warn: ms < 48 * 3600e3, title: T('有效期至 ') + fmtTime(a.expiresAt) };
 }
 
+// 本地日键（YYYY-MM-DD）：「今日到期」徽标用——到期日与今天同一天就直接喊今天
+function localDayKeyOf(v) {
+  const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? null : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 // 通用相对重置标签：「3 天 后重置」「45 分钟 后到期」；一小时内标红，悬停看绝对时间
 function relReset(q) {
   const at = q.resetAt || q.expiresAt;
@@ -2329,10 +2361,24 @@ function creditHtml(a) {
         // 「已用 0 / 共 X」恒 0 没有信息量（2026-11-21 / 11-22 用户反馈）。dim 位改放
         // 套餐名 + 「客户端当前」徽章：主行只剩余额，窄宽窗口不互相挤。
         // AutoClaw 同理：钱包只有 total_balance + 分类余额，上游不提供「已用」口径。
+        // 到期倒计时（2026-11-29 事故：9,396 当晚 23:59:59 归零而卡面全绿）：今天到期的
+        // 直接喊「今日到期」，别让「11-29 到期」和明天混在一起看不出是今晚；签到不再用
+        // 额度行表达（0/200 红条与事实矛盾），改成卡上状态徽章——已领 / 未领悬停看可得。
+        // 文案跟账号名旁的动作徽章（今日已领 +200）对齐：上游签到与入账是同一动作，
+        // 两个徽章只是同一件事的两处展示，别再用「已签」让人以为是两个东西（2026-11-29 用户拍板）。
         ? T('<div class="credit-line"><span class="credit"><span class="lbl">剩余</span><b>') + fmtNum(q.remaining) + '</b>' + esc(unit) + '</span>'
           + '<span class="credit dim" title="' + items + '">'
           + (q.plan ? esc(q.plan) + ' · ' : '')
-          + (soonPart ? fmtNum(soonPart.remaining) + T(' 于 ') + fmtTime(soonPart.expiresAt).slice(5, 10) + T(' 到期 · ') : '')
+          + (soonPart
+            ? (localDayKeyOf(soonPart.expiresAt) === localDayKeyOf(new Date().toISOString())
+              ? fmtNum(soonPart.remaining) + ' ' + T('今日到期') + ' · '
+              : fmtNum(soonPart.remaining) + T(' 于 ') + fmtTime(soonPart.expiresAt).slice(5, 10) + T(' 到期 · '))
+            : '')
+          + (q.checkin ? '<span class="pill ' + (q.checkin.done ? 'cur' : 'pending') + '" title="'
+            + esc(q.checkin.done
+              ? (q.checkin.streak > 1 ? T('今日已领（连签 {n} 天）', { n: q.checkin.streak }) : T('今日已领'))
+              : T('签到可得 {n} 积分', { n: q.checkin.reward || 200 }))
+            + '">' + esc(q.checkin.done ? T('今日已领') : T('今日未领')) + '</span>' : '')
           + (isClientCurrent(a) ? '<span class="pill cur" title="' + esc(CLIENT_LABEL[a.product] ? T(CLIENT_LABEL[a.product]) : '') + T(' 客户端当前登录的账号">客户端当前</span>') : '')
           + '</span></div>'
         : T('<div class="credit-line"><span class="credit"><span class="lbl">剩余</span><b>') + fmtNum(q.remaining) + '</b>' + esc(unit) + '</span>'
@@ -5190,10 +5236,12 @@ async function quworkMyInvite(id) {
   } catch (e) { list.innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; }
 }
 // AutoClaw 邀请码候选池（口径照 LOOMY_INVITE_POOL：维护者放共享码进来，弹窗随机推荐一个，
-// 消耗均摊；输入框保持空 + placeholder 示例，预填太生硬）。
-// 首版**故意留空**：AutoClaw 的码形态是 8 位带 CN 前缀（如 CN5RTLJH），维护者拿到共享码
-// 再往这里加；空池时弹窗不显示推荐行，只走用户自己粘贴 + 「我的邀请码」的真数据。
-const AUTOCLAW_INVITE_POOL = [];
+// 消耗均摊）。2026-11-29 填入维护者自己的两个国内版码。⚠ 上游限 15 人、30 天内有效——
+// 名额满了要退役换码（参考 Loomy 池 8YZCH5 17/20 将满退役的先例），别让用户绑一个发不出奖的码。
+// 码是 CN 线的：推荐只对 autoclaw-cn 账号显示（见 autoclawInvite 里的门禁），intl 是独立账号
+// 体系，绑 CN 码只会白吃一次失败——intl 保持无推荐、走通用文案。预填主力仍是设置里那份
+// autoclawInviteDefault（面板设置 → 通用），池子作多码轮换的扩展位。
+const AUTOCLAW_INVITE_POOL = ['CN5RTLJH', 'LNMNWWWW'];
 // AutoClaw 邀请活动落地页（与 src/autoclawClient.js AUTOCLAW_INVITE_PAGE_URL 同源：
 // 客户端 conf-get settings_page.credits.invite_fission.url 模板反解，2026-11-28 实测 200）。
 // 「打开活动页」用 daemon 按 region 下发的 activityUrl（intl 回 null → 入口不渲染，不猜地址）；
@@ -5204,20 +5252,34 @@ const AUTOCLAW_INVITE_FALLBACK = 'https://autoclaw.zhipuai.cn/';
  * AutoClaw 填写好友邀请码：POST fission-v2/bind（端点反解自客户端 app.asar）。
  * ⚠ 有副作用且不可撤销：上游「每号仅一次」；绑定后**邀请方**得 1000 积分（限 15 人、
  * 30 天内有效），被邀请方当前配 0 —— 文案照实写，不照抄 Loomy 的「双方各 +5000」。
+ *
+ * 预填口径（2026-11-29 用户拍板）：默认输入框预填设置里保存的自己的码（面板设置 → 通用，
+ * autoclawInviteDefault，可改可清）——省得每次手输；若它与本账号自己的码相同则自动换成
+ * 空输入（自己的码绑自己必被上游拒，提前拦掉省一次无效 bind）。
  */
 async function autoclawInvite(id) {
   const a = state.accounts.find((x) => x.id === id);
   if (!a) return;
-  const suggested = AUTOCLAW_INVITE_POOL.length
+  // 预填口径（2026-11-29 用户拍板）：设置里保存的自己的码优先，不受线别门禁——用户自己
+  // 配的码随他填；没配才走推荐池。
+  const preset = String(state.acInviteDefault || '').trim();
+  // 推荐池只有 CN 线的码：只对 autoclaw-cn 账号推荐（provider 门禁，见池注释）；
+  // intl 与老库里的未知形态（provider 兜底）都不推荐，走通用文案自己粘。
+  const poolPick = a.provider === 'autoclaw-cn' && AUTOCLAW_INVITE_POOL.length
     ? AUTOCLAW_INVITE_POOL[Math.floor(Math.random() * AUTOCLAW_INVITE_POOL.length)] : null;
+  const suggested = preset || poolPick;
+  // 预填码就是本账号自己的码时别填进去（上游必拒：You cannot bind your own invite code）
+  const prefill = preset && preset.toUpperCase() !== String(a.acInviteCode || '').toUpperCase() ? preset : '';
   const opts = {
-    message: suggested
-      ? T('推荐使用邀请码 {code}（复制到下方即可）。绑定后邀请方得 1000 积分（上限 15 人、30 天内有效），每个账号只能被邀请一次，绑定后不可撤销。', { code: suggested })
-      : T('绑定后邀请方得 1000 积分（上限 15 人、30 天内有效），每个账号只能被邀请一次，绑定后不可撤销。'),
+    message: preset
+      ? T('默认填入预存的邀请码 {code}（可在面板设置 → 通用里修改）。绑定后邀请方得 1000 积分（上限 15 人、30 天内有效），每个账号只能被邀请一次，绑定后不可撤销。', { code: suggested })
+      : suggested
+        ? T('推荐使用邀请码 {code}（复制到下方即可）。绑定后邀请方得 1000 积分（上限 15 人、30 天内有效），每个账号只能被邀请一次，绑定后不可撤销。', { code: suggested })
+        : T('绑定后邀请方得 1000 积分（上限 15 人、30 天内有效），每个账号只能被邀请一次，绑定后不可撤销。'),
     placeholder: suggested ? T('输入邀请码，如 {code}', { code: suggested }) : T('输入 8 位邀请码'),
     okText: T('绑定'),
   };
-  const code = await uiPrompt(T('为 {name} 填写邀请码', { name: maskName(a.name || id) }), '', opts);
+  const code = await uiPrompt(T('为 {name} 填写邀请码', { name: maskName(a.name || id) }), prefill, opts);
   const clean = String(code || '').trim();
   if (!clean) return;
   try {
@@ -5231,35 +5293,79 @@ async function autoclawInvite(id) {
  * AutoClaw 我的邀请码：GET fission-v2/status（自己的码 + 剩余名额 + 活动窗口）。
  * ⚠ 上游 bind_inviter_reward_event="bind_and_query"：读 status 也参与发奖结算，
  * 所以这条**只在用户打开本弹窗时打一次**，绝不挂进 30s 状态轮询 / 额度轮。
+ *
+ * 多账号时弹窗顶部带账号切换下拉（2026-11-29 用户反馈「没有切换账号的能力」）：
+ * AutoClaw 双线所有账号都在列表里，切换即重查该账号——不用关弹窗回卡片找按钮。
+ * 切走时递增代际号，慢请求晚到也不再回写界面（与 dumateQr 的 dmQrGen 同款防串台）。
+ * 提示行动态文本一律走 textContent（账号名/上游报错都可能带 <>），选择器 HTML 里的
+ * 动态值已 esc()。
  */
+let acInviteGen = 0;
 async function autoclawMyInvite(id) {
   const a = state.accounts.find((x) => x.id === id);
   if (!a) return;
+  const gen = ++acInviteGen;
   const listEl = $('my-invite-list');
   const hintEl = $('my-invite-hint');
   const footEl = $('my-invite-foot');
+  const acAccounts = state.accounts.filter((x) => x.product === 'autoclaw');
+  const picker = acAccounts.length > 1
+    ? '<div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">'
+      + '<span class="hint" style="flex:0 0 auto">' + T('查询账号') + '</span>'
+      + '<select class="input" id="ac-invite-account" style="flex:1;min-width:0">'
+      + acAccounts.map((x) => '<option value="' + esc(x.id) + '"' + (x.id === id ? ' selected' : '') + '>'
+        + esc(maskName(x.name || x.uid || x.id)) + (x.provider === 'autoclaw-cn' ? T('（国内版）') : T('（国际版）')) + '</option>').join('')
+      + '</select></div>'
+    : '';
+  // hintEl 里先铺选择器（静态、已转义），动态文本用独立 span 的 textContent 写入——
+  // 每次重铺都要重新绑 change（innerHTML 会把旧 select 连监听一起丢掉）
+  const setHint = (text, danger = false) => {
+    hintEl.innerHTML = picker;
+    const span = document.createElement('span');
+    if (picker) span.style.cssText = 'display:block;margin-top:8px';
+    if (danger) span.style.color = 'var(--danger,#c0392b)';
+    span.textContent = text;
+    hintEl.appendChild(span);
+    const sel = document.getElementById('ac-invite-account');
+    if (sel) sel.addEventListener('change', (ev) => {
+      if (ev.target.value && ev.target.value !== id) autoclawMyInvite(ev.target.value);
+    });
+  };
   listEl.innerHTML = '<div class="empty" style="padding:18px">…</div>';
-  hintEl.textContent = T('正在查询 {name} 的邀请码…', { name: maskName(a.name || id) });
+  setHint(T('正在查询 {name} 的邀请码…', { name: maskName(a.name || id) }));
   footEl.textContent = T('好友用你的邀请码注册并登录后，你得 1000 积分（名额有限、积分 30 天内有效）；每个账号只能被邀请一次。');
   openModal('m-my-invite');
   let r;
   try {
     r = await api('/api/accounts/' + encodeURIComponent(id) + '/autoclaw/my-invite-code');
   } catch (e) {
+    if (gen !== acInviteGen) return;   // 已切到别的账号：晚到的失败不再回写
     listEl.innerHTML = '';
-    hintEl.textContent = e.message;
+    setHint(T('查询失败：{err}', { err: e.message }), true);
+    footEl.textContent = T('可稍后重试；若反复失败，请检查账号凭据状态（凭据失效的账号要先重新导入）。');
+    const retry = document.createElement('button');
+    retry.className = 'btn';
+    retry.style.marginTop = '8px';
+    retry.textContent = T('重试');
+    retry.addEventListener('click', () => autoclawMyInvite(id));
+    hintEl.appendChild(retry);
     return;
   }
+  if (gen !== acInviteGen) return;   // 请求已过时（用户切了账号）：丢弃，别覆盖新账号的界面
+  if (r.myCode) a.acInviteCode = r.myCode;   // 记下本账号自己的码：绑码弹窗预填时用它挡「自绑」
   // 活动页入口与「生效期」判定解耦：读不到活动（status unknown）时更要让人能自己
   // 打开官方页核实，而不是只甩一句「不在生效期」把路堵死。
   const pageRow = invitePageRow(r.activityUrl);
   if (r.activityEnabled === false || (r.activityStatus && r.activityStatus !== 'active')) {
-    hintEl.textContent = T('邀请活动当前不在生效期（状态 {status}）', { status: r.activityStatus || 'unknown' });
+    setHint(T('邀请活动当前不在生效期（状态 {status}）', { status: r.activityStatus || 'unknown' }));
     listEl.innerHTML = '<div class="empty" style="padding:18px">' + T('活动已结束或未开启') + '</div>'
       + (pageRow ? '<div style="margin-top:8px">' + pageRow + '</div>' : '');
     bindInvitePage(listEl, r.activityUrl);
     return;
   }
+  // rows 必须先声明（1.8.5 装机实锤：成功分支 rows.push 直接 ReferenceError，弹窗
+  // 永远停在「正在查询…」——正是用户截图里卡死的那个样子）
+  const rows = [];
   if (r.myCode) {
     // 链接跟「打开活动页」同源（daemon 按 region 下发）；国际版上游没配活动页 → 退回官方站首页，
     // 不再硬编码国内版落地页当通用链接
@@ -5274,8 +5380,8 @@ async function autoclawMyInvite(id) {
       + '<button class="btn" style="padding:4px 10px;font-size:12px" data-ac-copy="share">' + T('复制分享文案') + '</button>'
       + '</div>');
     if (pageRow) rows.push(pageRow);
-    hintEl.textContent = T('{name} 的专属邀请码', { name: maskName(a.name || id) })
-      + (r.bindStatus ? T(' · 本账号绑定状态：{s}', { s: r.bindStatus === 'bound' ? T('已绑定') : r.bindStatus === 'unbound' ? T('未绑定') : r.bindStatus }) : '');
+    setHint(T('{name} 的专属邀请码', { name: maskName(a.name || id) })
+      + (r.bindStatus ? T(' · 本账号绑定状态：{s}', { s: r.bindStatus === 'bound' ? T('已绑定') : r.bindStatus === 'unbound' ? T('未绑定') : r.bindStatus }) : ''));
     listEl.innerHTML = rows.join('');
     bindInvitePage(listEl, r.activityUrl);
     listEl.querySelectorAll('[data-ac-copy]').forEach((btn) => {
@@ -5286,7 +5392,7 @@ async function autoclawMyInvite(id) {
       });
     });
   } else {
-    hintEl.textContent = T('{name} 还没有可分享的邀请码', { name: maskName(a.name || id) });
+    setHint(T('{name} 还没有可分享的邀请码', { name: maskName(a.name || id) }));
     listEl.innerHTML = '<div class="empty" style="padding:18px">' + T('该账号暂无邀请码（新注册账号需先在客户端完成一次登录）') + '</div>'
       + (pageRow ? '<div style="margin-top:8px">' + pageRow + '</div>' : '');
     bindInvitePage(listEl, r.activityUrl);
@@ -7246,6 +7352,7 @@ $('btn-comp').addEventListener('click', async () => {
   await loadSettings();
   renderCompMenu();
   fillAutoCheckin();
+  fillAcInviteDefault();
   $('cfg-logs-display').value = logsDisplayDefault();
   // 网络出口（全局）：预填当前顺序与脱敏代理地址
   await loadZNet();

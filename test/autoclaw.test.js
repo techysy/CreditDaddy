@@ -352,6 +352,45 @@ test('AutoClaw 额度：钱包总额作主行，非零分类作明细', async ()
   assert.ok(names.includes('每日签到'));
 });
 
+// ── 3b. 逐包到期桶（2026-11-29 事故：9,396 当晚 23:59:59 归零而卡面全绿） ──
+
+/** 真机实测形状（2026-11-29 CN 线）：每周限时激励 / 每日签到 / 新用户 7 天发放各一条实例 */
+const EXPIRING_TODAY = Math.floor(Date.now() / 1000) + 3600;                       // 1 小时后（今天内）
+const EXPIRING_WEEK = Math.floor(Date.now() / 1000) + 5 * 86400;                   // 5 天后
+const EXPIRING_PAST = Math.floor(Date.now() / 1000) - 26 * 3600;                   // 26 小时前（昨天日界，已过期）
+
+test('AutoClaw 到期桶：台账读不到 / 无实例时回落分类钱包行（旧形状）', () => {
+  const q1 = normalizeAutoclawQuota(WALLETS.data, null, null, false);
+  assert.ok(q1.parts.some((p) => p.name === '奖励积分'));
+  const q2 = normalizeAutoclawQuota(WALLETS.data, null, { instances: [] }, false);
+  assert.ok(q2.parts.some((p) => p.name === '奖励积分'));
+});
+
+
+test('AutoClaw 逐包到期端点：路径常量与真机实测一致（2026-11-29 实锤）', () => {
+  assert.equal(AUTOCLAW_PATHS.pointsExpiringInstances, '/agent-assetmgr/api/v1/points/expiring-instances?biz_app_id=autoclaw');
+  assert.equal(AUTOCLAW_PATHS.ledgers, '/agent-assetmgr/api/v1/ledgers_std');
+});
+
+test('AutoClaw 逐包到期拉取：window/page_size 参数就位 + page_token 翻页收敛', async () => {
+  const at = mkJwt(CN_CLAIMS);
+  let page = 0;
+  const f = mockFetch([
+    ['expiring-instances', ({ url }) => {
+      page += 1;
+      if (page === 1) {
+        assert.ok(url.includes('window_seconds=') && url.includes('page_size='), 'window / page_size 必带');
+        return okRes({ code: 0, data: { instances: [{ balance: 1, expires_at: EXPIRING_WEEK, status: 'active' }], next_page_token: 'tok1' } });
+      }
+      assert.ok(url.includes('page_token=tok1'), '第二跳带 page_token');
+      return okRes({ code: 0, data: { instances: [{ balance: 2, expires_at: EXPIRING_WEEK, status: 'active' }], next_page_token: '' } });
+    }],
+  ]);
+  const d = await fetchAutoclawExpiringInstances(at, { region: 'cn', fetchImpl: f });
+  assert.equal(d.instances.length, 2, '两页实例收敛进一个数组');
+});
+
+
 test('AutoClaw 额度：task-list 裸 { data: [...] } 无 code 也算成功', async () => {
   const at = mkJwt(CN_CLAIMS);
   const f = mockFetch([[AUTOCLAW_PATHS.taskList, () => okRes({ data: [] })]]);
@@ -371,28 +410,38 @@ test('AutoClaw 额度：读不到要抛错，绝不报 0', async () => {
 
 // ── 4b. 逐实例到期：官方页逐笔到期语义（2026-11-29「今晚死 1 万不可见」事故） ──
 
-// 形状照 2026-11-29 CN 域实测：epoch 秒 expires_at、同日多实例、next_page_token
+// 形状照 2026-11-29 CN 域实测：epoch 秒 expires_at、同日多实例、next_page_token。
+// ⚠ 时刻按官方形状造（北京时间 23:59:59+08:00，锚当天/后 5 天的北京日界相对生成）——
+//   钉死 2026-11-29 的桶第二天就成「已过期」被剔除；now+3600 在北京凌晨跑会落到 UTC
+//   前一日、被 23:59:59+08:00 判据误剔（bucketByExpiry 按官方形状设计，别拿任意时刻喂它）
+const cnEndOfDaySec = (offsetDays = 0) => {
+  const day = new Date(Date.now() + 8 * 3600e3 + offsetDays * 86400e3).toISOString().slice(0, 10);
+  return Math.floor(Date.parse(`${day}T23:59:59+08:00`) / 1000);
+};
+const EXP_TODAY_SEC = cnEndOfDaySec(0);
+const EXP_FUTURE_SEC = cnEndOfDaySec(5);   // 同日三笔各差几十秒，测「桶时刻取最早一笔」
 const EXP_INSTANCES = {
   code: 0,
   data: {
-    server_time: 1795891394,
-    summary: { expiring_points: 19896, instance_count: 4, nearest_expires_at: 1795967999 },
+    server_time: Math.floor(Date.now() / 1000),
+    summary: { expiring_points: 19896, instance_count: 4, nearest_expires_at: EXP_TODAY_SEC },
     instances: [
-      { wallet_id: 'wlt_a', wallet_scope: 'campaign', balance: 9396, expires_at: 1795967999, status: 'active' },
-      { wallet_id: 'wlt_b', wallet_scope: 'campaign', balance: 10000, expires_at: 1796490260, status: 'active' },
-      { wallet_id: 'wlt_c', wallet_scope: 'campaign', balance: 300, expires_at: 1796490363, status: 'active' },
-      { wallet_id: 'wlt_d', wallet_scope: 'annual', balance: 200, expires_at: 1796490429, status: 'active' },
+      { wallet_id: 'wlt_a', wallet_scope: 'campaign', balance: 9396, expires_at: EXP_TODAY_SEC, status: 'active' },
+      { wallet_id: 'wlt_b', wallet_scope: 'campaign', balance: 10000, expires_at: EXP_FUTURE_SEC - 300, status: 'active' },
+      { wallet_id: 'wlt_c', wallet_scope: 'campaign', balance: 300, expires_at: EXP_FUTURE_SEC - 200, status: 'active' },
+      { wallet_id: 'wlt_d', wallet_scope: 'annual', balance: 200, expires_at: EXP_FUTURE_SEC - 100, status: 'active' },
     ],
   },
 };
+const dayOfSec = (s) => new Date(s * 1000).toISOString().slice(0, 10);
 
 test('AutoClaw 到期桶：同日并格、过期剔除、按日升序', () => {
   const rows = bucketByExpiry(EXP_INSTANCES.data.instances);
-  assert.deepEqual(rows.map((r) => r.day), ['2026-11-29', '2026-12-05']);
+  assert.deepEqual(rows.map((r) => r.day), [dayOfSec(EXP_TODAY_SEC), dayOfSec(EXP_FUTURE_SEC - 300)]);
   assert.equal(rows[0].balance, 9396);
   assert.equal(rows[1].balance, 10500);
   assert.equal(rows[1].packs, 3);
-  assert.equal(rows[1].expireAt, new Date(1796490260 * 1000).toISOString(), '桶时刻取当日最早一笔');
+  assert.equal(rows[1].expireAt, new Date((EXP_FUTURE_SEC - 300) * 1000).toISOString(), '桶时刻取当日最早一笔');
 });
 
 test('AutoClaw 到期桶：窗口外的钱补「远期积分」残差行，明细恒等于大数', () => {
@@ -406,7 +455,7 @@ test('AutoClaw 到期桶：窗口外的钱补「远期积分」残差行，明�
   assert.equal(residual.remaining, 20150 - 19896);
   // 最早到期行带真实 ISO（面板 soonest 倒计时/分段条的数据源）
   const soon = q.parts.filter((p) => p.expiresAt).sort((a, b) => a.expiresAt.localeCompare(b.expiresAt))[0];
-  assert.equal(new Date(soon.expiresAt).getTime(), 1795967999 * 1000);
+  assert.equal(new Date(soon.expiresAt).getTime(), EXP_TODAY_SEC * 1000);
 });
 
 test('AutoClaw 到期桶：桶和覆盖大数时不出残差行', () => {
@@ -980,6 +1029,32 @@ test('面板邀请弹窗「打开活动页」入口接线（AutoClaw 用 daemon 
   assert.match(panel, /const QUWORK_INVITE_PAGE = 'https:\/\/www\.quwork\.cn\/'/);
 });
 
+test('邀请码推荐池：非空必出推荐、码必出自池内，且只对 autoclaw-cn 账号推荐', () => {
+  const panel = fs.readFileSync(path.join(ROOT, 'src/panel.html'), 'utf8');
+  // 池非空（2026-11-29 填入维护者两码后不该再回退成空数组）
+  const pool = panel.match(/const AUTOCLAW_INVITE_POOL = \[([^\]]*)\]/);
+  assert.ok(pool, 'AUTOCLAW_INVITE_POOL 常量没找到');
+  const codes = pool[1].split(',').map((s) => s.trim().replace(/^'|'$/g, '')).filter(Boolean);
+  assert.ok(codes.length >= 2, '池空了：推荐行会整个消失，填码前先想清楚');
+  for (const c of codes) assert.match(c, /^[A-Z0-9]{8}$/, `池内码 ${c} 不是 8 位大写字母数字（CN 前缀只是示例不是规律，别误伤）`);
+
+  // 推荐门禁：suggested 取码必须带 provider === 'autoclaw-cn' 条件——intl 是独立账号
+  // 体系，绑 CN 码只会白吃一次失败；把门禁删了这两码就会推给 intl 账号。
+  const fn = panel.slice(panel.indexOf('async function autoclawInvite'), panel.indexOf('async function autoclawMyInvite'));
+  assert.ok(fn, 'autoclawInvite 函数没找到');
+  assert.match(fn, /a\.provider === 'autoclaw-cn' && AUTOCLAW_INVITE_POOL\.length/, '推荐缺 CN 线门禁（intl 账号不该看到 CN 码）');
+  // 推荐文案与 placeholder 都带码，且推荐分支复用既有 T() key（五语词典已覆盖）
+  assert.match(fn, /suggested\s*\n\s*\? T\('推荐使用邀请码 \{code\}/, '推荐文案分支丢了');
+  assert.match(fn, /placeholder: suggested \? T\('输入邀请码，如 \{code\}'/, 'placeholder 推荐分支丢了');
+});
+
+test('额度行签到徽章与动作徽章口径统一：都叫「已领」（2026-11-29 用户拍板——上游签到与入账同一动作）', () => {
+  const panel = fs.readFileSync(path.join(ROOT, 'src/panel.html'), 'utf8');
+  assert.match(panel, /q\.checkin\.streak > 1 \? T\('今日已领（连签 \{n\} 天）'/, '额度行徽章缺「今日已领（连签 {n} 天）」悬停文案');
+  assert.match(panel, /q\.checkin\.done \? T\('今日已领'\) : T\('今日未领'\)/, '额度行徽章缺「已领/未领」对偶文案');
+  assert.ok(!/T\('今日已签'\)/.test(panel), '额度行还在用旧「今日已签」（与动作徽章口径不一致）；词典旧词条是 workbuddy 消息在用，别顺手删词典');
+});
+
 test('AutoClaw 挂点：可执行文件名与数据目录约定', () => {
   assert.equal(AUTOCLAW_EXE, 'AutoClaw.exe');
   const prevPlatform = process.platform;
@@ -1037,6 +1112,60 @@ test('邀请码：bind 带 activity_id/invite_code/source_id/device_id，空码�
     () => bindAutoclawInviteCode('tok', 'ABC', { region: 'cn', deviceId: 'e'.repeat(64), fetchImpl: bad }),
     /登录已失效/,
   );
+});
+
+test('邀请码：bind 无效绑定两类报错翻成人话（自绑英文原文 / 400001 兜底码，2026-11-29 装机实锤）', async () => {
+  // 自绑场景 ①：上游回英文原文（unknown code，没进 AUTOCLAW_BUSINESS_CODES，原文直接透出过）
+  const own = mockFetch([['/fission-v2/bind', okRes({ code: 400090, msg: 'You cannot bind your own invite code' })]]);
+  await assert.rejects(
+    () => bindAutoclawInviteCode('tok', 'CN5RTLJH', { region: 'cn', deviceId: 'e'.repeat(64), fetchImpl: own }),
+    /不能绑定自己账号的邀请码/,
+  );
+  // 自绑场景 ②：code 400001——旧文案「请求参数缺失或格式不对」看不出错在哪
+  const p400 = mockFetch([['/fission-v2/bind', okRes({ code: 400001, msg: 'params invalid' })]]);
+  await assert.rejects(
+    () => bindAutoclawInviteCode('tok', 'CN5RTLJH', { region: 'cn', deviceId: 'e'.repeat(64), fetchImpl: p400 }),
+    /邀请码绑定被上游拒绝/,
+  );
+  // 凭据失效不在映射之列（原样抛，auth 标记要走「重新导入」链路）
+  const auth = mockFetch([['/fission-v2/bind', okRes({ code: 400000, msg: '登录已失效' })]]);
+  await assert.rejects(
+    () => bindAutoclawInviteCode('tok', 'CN5RTLJH', { region: 'cn', deviceId: 'e'.repeat(64), fetchImpl: auth }),
+    /登录已失效/,
+  );
+});
+
+test('AutoClaw 邀请弹窗三修回归：rows 声明（卡死根因）+ 账号切换下拉 + 绑码预填与设置可配置', () => {
+  const panel = fs.readFileSync(path.join(ROOT, 'src/panel.html'), 'utf8');
+  const fn = panel.slice(panel.indexOf('async function autoclawMyInvite'), panel.indexOf('// ── DuMate 扫码登录'));
+  // 卡死根因钉死：1.8.5 装机 API 成功后 rows.push ReferenceError，弹窗永远停在「正在查询…」
+  assert.match(fn, /const rows = \[\];/, 'autoclawMyInvite 缺 rows 声明（API 一成功就 ReferenceError，弹窗卡死）');
+  // 账号切换：多账号时 hint 区渲染账号下拉；切走要递增代际号防慢请求串台
+  assert.match(fn, /ac-invite-account/, '「我的邀请码」弹窗缺账号切换下拉');
+  assert.match(fn, /acInviteGen/, '账号切换缺代际号防串台');
+  assert.match(fn, /查询失败：\{err\}/, '查询失败没有友好文案');
+  assert.match(fn, /T\('重试'\)/, '查询失败缺「重试」按钮');
+  // 绑码预填：设置里那份码默认填进输入框；等于本账号自己的码时不预填（自绑必被上游拒）
+  const inv = panel.slice(panel.indexOf('async function autoclawInvite'), panel.indexOf('let acInviteGen'));
+  assert.match(inv, /state\.acInviteDefault/, '绑码弹窗没有读设置的预填码');
+  assert.match(inv, /a\.acInviteCode/, '预填码没有与本账号自己的码比对（自绑该拦）');
+  assert.match(inv, /uiPrompt\(T\('为 \{name\} 填写邀请码', \{ name: maskName\(a\.name \|\| id\) \}\), prefill/, 'uiPrompt 未用预填值');
+  // 设置可配置：通用页签有输入框 + PUT autoclawInviteDefault
+  assert.match(panel, /cfg-ac-invite-default/, '设置弹窗缺 AutoClaw 预填码输入框');
+  assert.match(panel, /autoclawInviteDefault: el\.value\.trim\(\)/, '预填码没有 PUT 到 /api/settings');
+  assert.match(panel, /function fillAcInviteDefault/, '设置弹窗缺预填码回填');
+});
+
+test('AutoClaw 挂点：daemon 设置路由接 autoclawInviteDefault（GET 透出 / PUT 落盘）+ 协议层自绑映射', () => {
+  const daemon = fs.readFileSync(path.join(ROOT, 'src/daemon.js'), 'utf8');
+  assert.match(daemon, /autoclawInviteDefault: typeof settings\.autoclawInviteDefault/, 'GET /api/settings 未透出预填码');
+  assert.match(daemon, /saveSettings\(\{ autoclawInviteDefault: v \}\)/, 'PUT /api/settings 未落盘预填码');
+  // 只带预填码的保存请求必须回 200：值已落盘，落进兜底 400 会让面板弹「未携带任何设置字段」红错
+  assert.match(daemon, /autoclawInviteDefault: String\(body\.autoclawInviteDefault \?\? ''\)\.trim\(\)/, 'PUT 预填码缺 200 回包分支（面板保存会误报 400）');
+  // 协议层自绑映射挂在 bindAutoclawInviteCode（服务端日志与面板 toast 都受益）
+  const client = fs.readFileSync(path.join(ROOT, 'src/autoclawClient.js'), 'utf8');
+  assert.match(client, /cannot bind your own invite code/i, '协议层未映射自绑英文原文');
+  assert.match(client, /=== 400001/, '协议层未映射 400001 兜底码');
 });
 
 test('邀请码：normalize 摊平真实 status 形状，缺字段一律 null（读不到 ≠ 是 0）', () => {
