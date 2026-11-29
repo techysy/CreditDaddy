@@ -878,6 +878,25 @@ test('面板邀请弹窗「打开活动页」入口接线（AutoClaw 用 daemon 
   assert.match(panel, /const QUWORK_INVITE_PAGE = 'https:\/\/www\.quwork\.cn\/'/);
 });
 
+test('邀请码推荐池：非空必出推荐、码必出自池内，且只对 autoclaw-cn 账号推荐', () => {
+  const panel = fs.readFileSync(path.join(ROOT, 'src/panel.html'), 'utf8');
+  // 池非空（2026-11-29 填入维护者两码后不该再回退成空数组）
+  const pool = panel.match(/const AUTOCLAW_INVITE_POOL = \[([^\]]*)\]/);
+  assert.ok(pool, 'AUTOCLAW_INVITE_POOL 常量没找到');
+  const codes = pool[1].split(',').map((s) => s.trim().replace(/^'|'$/g, '')).filter(Boolean);
+  assert.ok(codes.length >= 2, '池空了：推荐行会整个消失，填码前先想清楚');
+  for (const c of codes) assert.match(c, /^[A-Z0-9]{8}$/, `池内码 ${c} 不是 8 位大写字母数字（CN 前缀只是示例不是规律，别误伤）`);
+
+  // 推荐门禁：suggested 取码必须带 provider === 'autoclaw-cn' 条件——intl 是独立账号
+  // 体系，绑 CN 码只会白吃一次失败；把门禁删了这两码就会推给 intl 账号。
+  const fn = panel.slice(panel.indexOf('async function autoclawInvite'), panel.indexOf('async function autoclawMyInvite'));
+  assert.ok(fn, 'autoclawInvite 函数没找到');
+  assert.match(fn, /a\.provider === 'autoclaw-cn' && AUTOCLAW_INVITE_POOL\.length/, '推荐缺 CN 线门禁（intl 账号不该看到 CN 码）');
+  // 推荐文案与 placeholder 都带码，且推荐分支复用既有 T() key（五语词典已覆盖）
+  assert.match(fn, /suggested\s*\n\s*\? T\('推荐使用邀请码 \{code\}/, '推荐文案分支丢了');
+  assert.match(fn, /placeholder: suggested \? T\('输入邀请码，如 \{code\}'/, 'placeholder 推荐分支丢了');
+});
+
 test('AutoClaw 挂点：可执行文件名与数据目录约定', () => {
   assert.equal(AUTOCLAW_EXE, 'AutoClaw.exe');
   const prevPlatform = process.platform;

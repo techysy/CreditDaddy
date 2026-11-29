@@ -5189,11 +5189,13 @@ async function quworkMyInvite(id) {
     bindInvitePage(list, QUWORK_INVITE_PAGE);
   } catch (e) { list.innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; }
 }
-// AutoClaw 邀请码候选池（口径照 LOOMY_INVITE_POOL：维护者放共享码进来，弹窗随机推荐一个，
-// 消耗均摊；输入框保持空 + placeholder 示例，预填太生硬）。
-// 首版**故意留空**：AutoClaw 的码形态是 8 位带 CN 前缀（如 CN5RTLJH），维护者拿到共享码
-// 再往这里加；空池时弹窗不显示推荐行，只走用户自己粘贴 + 「我的邀请码」的真数据。
-const AUTOCLAW_INVITE_POOL = [];
+// AutoClaw 邀请码候选池（口径照 LOOMY_INVITE_POOL：弹窗随机推荐一个、消耗均摊；
+// 输入框保持空 + placeholder 示例，预填太生硬）。
+// 2026-11-29 填入维护者自己的两个国内版码。⚠ 上游限 15 人、30 天内有效——名额满了要
+// 退役换码（参考 Loomy 池 8YZCH5 17/20 将满退役的先例），别让用户绑一个发不出奖的码。
+// 码是 CN 线的：推荐只对 autoclaw-cn 账号显示（见 autoclawInvite 里的门禁），intl 是
+// 独立账号体系，绑 CN 码只会白吃一次失败——intl 保持无推荐、走通用文案。
+const AUTOCLAW_INVITE_POOL = ['CN5RTLJH', 'LNMNWWWW'];
 // AutoClaw 邀请活动落地页（与 src/autoclawClient.js AUTOCLAW_INVITE_PAGE_URL 同源：
 // 客户端 conf-get settings_page.credits.invite_fission.url 模板反解，2026-11-28 实测 200）。
 // 「打开活动页」用 daemon 按 region 下发的 activityUrl（intl 回 null → 入口不渲染，不猜地址）；
@@ -5208,7 +5210,9 @@ const AUTOCLAW_INVITE_FALLBACK = 'https://autoclaw.zhipuai.cn/';
 async function autoclawInvite(id) {
   const a = state.accounts.find((x) => x.id === id);
   if (!a) return;
-  const suggested = AUTOCLAW_INVITE_POOL.length
+  // 推荐池只有 CN 线的码：只对 autoclaw-cn 账号推荐（provider 门禁，见池注释）；
+  // intl 与老库里的未知形态（provider 兜底）都不推荐，走通用文案自己粘。
+  const suggested = a.provider === 'autoclaw-cn' && AUTOCLAW_INVITE_POOL.length
     ? AUTOCLAW_INVITE_POOL[Math.floor(Math.random() * AUTOCLAW_INVITE_POOL.length)] : null;
   const opts = {
     message: suggested
