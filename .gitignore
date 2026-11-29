@@ -17,3 +17,4 @@ fnos-packaging/app/server/
 .tmp-ca-probe/
 .mirasim/
 *.tgz
+/desktop/build.json

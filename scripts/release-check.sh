@@ -5,6 +5,10 @@
 
 set -euo pipefail
 
+# 第 3 项（实例 API 串行探测）走 spawn/node——ELECTRON_RUN_AS_NODE 残留会把
+# 子进程打成 Electron 的 Node-only 模式，并行跑出两条假红（2026-11-29 实锤）
+unset ELECTRON_RUN_AS_NODE
+
 # 颜色输出
 RED='\033[0;31m'
 GREEN='\033[0;32m'
