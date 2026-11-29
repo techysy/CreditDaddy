@@ -866,6 +866,83 @@ export function claimToken(account) {
   return t[0];
 }
 
+/* ── 10Router 连接同步的渠道分流（tenrouterAccounts.js 消费） ──
+ *
+ * 三渠道凭据形状与去向（2026-11-30 定稿，判定依据见任务线）：
+ * - zai_cn（ZCode 4.0 国内）：plan JWT（zcodejwttoken，204 字符 HS256 无 exp，吊销靠
+ *   token_version 换代）→ 10R `zcode-cn` 连接。10R 自家 OAuth 的 accessToken 就是同一枚
+ *   JWT（T-209 真机实测闭环）、反代网关 claimToken 打的也是它——同一凭据同一端点，双边互证。
+ * - zai（Z.ai 国际）：coding-plan API key（"{apiKey}.{secretKey}" 组合键）→ 10R `glm` 连接
+ *   （10R 自家 OAuth 的 accessToken 也是它；业务 JWT / zcode JWT 都不是聊天凭据，10R 拿到
+ *   OAuth token 后还要专门换 key）。key 客户端自己存了两份：config.json 的
+ *   builtin:zai-coding-plan（明文）与 credentials 的 account-provider:coding-plan:*:api-key
+ *   （enc:v1，本机快照实测）。浏览器登录的快照（zcodeAuth.buildCredentials）不落 key——
+ *   缺 key 就跳过，指引重新本机导入补齐。
+ * - bigmodel：10R 没有 bigmodel 账号线的连接类型（glm-cn 是纯 apikey 平台密钥形态，
+ *   OAuth token 不通用），不硬推。
+ *
+ * rt 判定：任何渠道都不外推 refresh token。zai_cn 线上游根本不发 rt（10R T-209 实锤）；
+ * zai 的 oauth:zai:refresh_token 留在凭据罐里，而凭据罐整体不随同步载荷出本机；10R 的
+ * glm/zcode-cn 连接自身也不持有 rt（无 refresh 授权）。plan JWT 换代（用户重登）时 CD 与
+ * 10R 两份同时失效，CD 无 rt 可自愈——所以既不是「rotating rt 全量同步」也不需要
+ * AutoClaw 式定时重推（CD 不会自主刷新 zcode token，凭据只在用户重登/重导入时变化，
+ * 届时手动再同步一次，10R 端按 JWT sub / 同 key 原位更新）。
+ */
+
+/** Z.ai coding-plan API key（组合键 "{apiKey}.{secretKey}"）：config.json 的
+ *  builtin:zai-coding-plan 明文键优先（candidateTokens 同款扫描），credentials 里
+ *  客户端自存的 account-provider:coding-plan:*:api-key（enc:v1）兜底。 */
+function zcodeCodingPlanKey(account, secret, family) {
+  const cfg = account.meta?.config || {};
+  for (const [id, p] of Object.entries(cfg.provider || {})) {
+    const k = p?.options?.apiKey;
+    if (String(id).includes(family) && String(id).includes('coding-plan')
+      && typeof k === 'string' && !k.startsWith('enc:') && /^[^\s]+\.[^\s]+$/.test(k.trim())) {
+      return k.trim();
+    }
+  }
+  const creds = account.meta?.credentials || {};
+  for (const [k, v] of Object.entries(creds)) {
+    if (k.startsWith('account-provider:coding-plan:') && k.includes(family) && k.endsWith(':api-key')) {
+      const t = safeDecrypt(v, secret);
+      if (typeof t === 'string' && /^[^\s]+\.[^\s]+$/.test(t.trim())) return t.trim();
+    }
+  }
+  return null;
+}
+
+/**
+ * 同步分流：账号属于哪条 ZCode 渠道、该渠道拿什么凭据推 10R。
+ * @returns {{ channel: 'zai_cn'|'zai'|'bigmodel'|null, token: string|null, reason?: string }}
+ *   token=null 时 reason 说明为何推不得（进同步摘要的跳过原因）。
+ */
+export function zcodeSyncTarget(account) {
+  const creds = account?.meta?.credentials || {};
+  if (!Object.keys(creds).length) {
+    return { channel: null, token: null, reason: '快照里没有 ZCode 凭据（请重新本机导入）' };
+  }
+  const secret = defaultSecret(process.env.ZCODE_HOME || os.homedir());
+  const active = safeDecrypt(creds['oauth:active_provider'], secret) || account.meta?.loginProvider || null;
+  // 判别口径照 zcodeLocal.switchTo：active_provider 与凭据键存在性双路，旧快照没有
+  // loginProvider 字段也能分对渠道（2026-11-30 本机 4 快照实测 2 个缺该字段）
+  const isZaiCn = active === 'zai_cn' || Boolean(creds['oauth:zai_cn:access_token']) || Boolean(creds['oauth:zai_cn:user_info']);
+  const isZai = !isZaiCn && (active === 'zai' || Boolean(creds['oauth:zai:access_token']) || Boolean(creds['oauth:zai:user_info']));
+  if (isZaiCn) {
+    // plan JWT：zcodejwttoken 优先（反代网关同源），oauth:zai_cn:access_token 兜底（billingTokens 同序）
+    for (const key of ['zcodejwttoken', 'oauth:zai_cn:access_token']) {
+      const t = safeDecrypt(creds[key], secret);
+      if (typeof t === 'string' && t.trim().length > 20) return { channel: 'zai_cn', token: t.trim() };
+    }
+    return { channel: 'zai_cn', token: null, reason: '快照里没有可用的 plan JWT（请在 ZCode 重新登录后重新导入）' };
+  }
+  if (isZai) {
+    const key = zcodeCodingPlanKey(account, secret, 'zai');
+    if (key) return { channel: 'zai', token: key };
+    return { channel: 'zai', token: null, reason: '快照里没有 Z.ai coding-plan API key（10R 的 glm 连接只认它；在 ZCode 客户端登录该号后重新本机导入可补齐）' };
+  }
+  return { channel: 'bigmodel', token: null, reason: '10R 暂不支持 bigmodel 账号线（glm-cn 只收平台 API key 形态），不硬推' };
+}
+
 const iso = (ms) => (Number.isFinite(Number(ms)) && Number(ms) > 0 ? new Date(Number(ms)).toISOString() : null);
 
 /** BigModel quota/limit → 统一结构（unit 字段标明非积分单位，面板不计入“剩余积分”合计） */

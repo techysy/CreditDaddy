@@ -1165,7 +1165,7 @@
   <div class="modal">
     <div class="modal-title"><span data-i18n="账号管理">账号管理</span><button class="close" data-close>✕</button></div>
     <div class="field"><label data-i18n="账号同步">账号同步</label>
-      <div class="hint" style="margin-bottom:8px" data-i18n="把本机 Qoder / WorkBuddy 账号推为 10Router 上游连接。">把本机 Qoder / WorkBuddy 账号推为 10Router 上游连接。</div>
+      <div class="hint" style="margin-bottom:8px" data-i18n="把本机 Qoder / WorkBuddy / ZCode 账号推为 10Router 上游连接。">把本机 Qoder / WorkBuddy / ZCode 账号推为 10Router 上游连接。</div>
       <input class="input mono" id="am-pw" type="password" autocomplete="new-password">
       <div style="display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap">
         <button class="btn" id="am-sync"><span class="dot"></span><span class="lbl">同步账号到 10R</span></button>
@@ -4108,6 +4108,10 @@ const AM_CHANNELS = [
   // 额度卡不推：10R 的 autoclaw 连接自身出卡（services/usage/autoclaw.js），CD 再推纯属重复。
   { provider: 'autoclaw', label: 'AutoClaw 国际版', syncable: true, pushable: false },
   { provider: 'autoclaw-cn', label: 'AutoClaw 国内版', syncable: true, pushable: false },
+  // ZCode：三渠道分流同步（2026-11-30 接入）——zai_cn → 10R zcode-cn（plan JWT）、
+  // zai → 10R glm（coding-plan key），见 tenrouterAccounts.js / zcodeClient.zcodeSyncTarget；
+  // 额度卡不推：10R 的 zcode-cn 连接凭据自身出卡（features.usage），CD 再推纯属重复
+  { provider: 'zcode', label: 'ZCode', syncable: true, pushable: false },
 ];
 
 /** 10Router 配置「可用」判定：读不到时的提示要说「读不到」，不能写成「请先保存设置」——

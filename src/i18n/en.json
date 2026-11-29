@@ -2772,5 +2772,7 @@
   "签到可得 {n} 积分": "Check in to earn {n} credits",
   "每日签到奖励": "Daily check-in bonus",
   "今日已领（连签 {n} 天）": "Already claimed today (streak {n} days)",
-  "今日未领": "Not claimed today"
+  "今日未领": "Not claimed today",
+  "把本机 Qoder / WorkBuddy / ZCode 账号推为 10Router 上游连接。": "Push local Qoder / WorkBuddy / ZCode accounts to 10Router as upstream connections.",
+  "没有可同步的账号（qoder / 千问办公 / WorkBuddy / MiniMax / Loomy / Trae / DuMate / 灵犀 / AutoClaw 小号 / ZCode）": "No syncable accounts (Qoder / QwenWork / WorkBuddy / MiniMax / Loomy / Trae / DuMate / WPS Lingxi / AutoClaw secondary accounts / ZCode)"
 }
