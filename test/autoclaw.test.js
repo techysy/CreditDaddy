@@ -1029,6 +1029,13 @@ test('邀请码推荐池：非空必出推荐、码必出自池内，且只对 a
   assert.match(fn, /placeholder: suggested \? T\('输入邀请码，如 \{code\}'/, 'placeholder 推荐分支丢了');
 });
 
+test('额度行签到徽章与动作徽章口径统一：都叫「已领」（2026-11-29 用户拍板——上游签到与入账同一动作）', () => {
+  const panel = fs.readFileSync(path.join(ROOT, 'src/panel.html'), 'utf8');
+  assert.match(panel, /q\.checkin\.streak > 1 \? T\('今日已领（连签 \{n\} 天）'/, '额度行徽章缺「今日已领（连签 {n} 天）」悬停文案');
+  assert.match(panel, /q\.checkin\.done \? T\('今日已领'\) : T\('今日未领'\)/, '额度行徽章缺「已领/未领」对偶文案');
+  assert.ok(!/T\('今日已签'\)/.test(panel), '额度行还在用旧「今日已签」（与动作徽章口径不一致）；词典旧词条是 workbuddy 消息在用，别顺手删词典');
+});
+
 test('AutoClaw 挂点：可执行文件名与数据目录约定', () => {
   assert.equal(AUTOCLAW_EXE, 'AutoClaw.exe');
   const prevPlatform = process.platform;

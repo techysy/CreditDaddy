@@ -2766,7 +2766,8 @@
   "今日到期": "Expiring today",
   "明天到期": "Expiring tomorrow",
   "{n} 天后到期": "Expiring in {n} days",
-  "今日未签": "Not checked in",
   "签到可得 {n} 积分": "Check in to earn {n} credits",
-  "每日签到奖励": "Daily check-in bonus"
+  "每日签到奖励": "Daily check-in bonus",
+  "今日已领（连签 {n} 天）": "Already claimed today (streak {n} days)",
+  "今日未领": "Not claimed today"
 }

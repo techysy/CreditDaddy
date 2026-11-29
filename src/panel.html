@@ -2363,7 +2363,9 @@ function creditHtml(a) {
         // AutoClaw 同理：钱包只有 total_balance + 分类余额，上游不提供「已用」口径。
         // 到期倒计时（2026-11-29 事故：9,396 当晚 23:59:59 归零而卡面全绿）：今天到期的
         // 直接喊「今日到期」，别让「11-29 到期」和明天混在一起看不出是今晚；签到不再用
-        // 额度行表达（0/200 红条与事实矛盾），改成卡上状态徽章——已签 / 未签悬停看可得。
+        // 额度行表达（0/200 红条与事实矛盾），改成卡上状态徽章——已领 / 未领悬停看可得。
+        // 文案跟账号名旁的动作徽章（今日已领 +200）对齐：上游签到与入账是同一动作，
+        // 两个徽章只是同一件事的两处展示，别再用「已签」让人以为是两个东西（2026-11-29 用户拍板）。
         ? T('<div class="credit-line"><span class="credit"><span class="lbl">剩余</span><b>') + fmtNum(q.remaining) + '</b>' + esc(unit) + '</span>'
           + '<span class="credit dim" title="' + items + '">'
           + (q.plan ? esc(q.plan) + ' · ' : '')
@@ -2374,9 +2376,9 @@ function creditHtml(a) {
             : '')
           + (q.checkin ? '<span class="pill ' + (q.checkin.done ? 'cur' : 'pending') + '" title="'
             + esc(q.checkin.done
-              ? (q.checkin.streak > 1 ? T('今日已签（连签 {n} 天）', { n: q.checkin.streak }) : T('今日已签'))
+              ? (q.checkin.streak > 1 ? T('今日已领（连签 {n} 天）', { n: q.checkin.streak }) : T('今日已领'))
               : T('签到可得 {n} 积分', { n: q.checkin.reward || 200 }))
-            + '">' + esc(q.checkin.done ? T('今日已签') : T('今日未签')) + '</span>' : '')
+            + '">' + esc(q.checkin.done ? T('今日已领') : T('今日未领')) + '</span>' : '')
           + (isClientCurrent(a) ? '<span class="pill cur" title="' + esc(CLIENT_LABEL[a.product] ? T(CLIENT_LABEL[a.product]) : '') + T(' 客户端当前登录的账号">客户端当前</span>') : '')
           + '</span></div>'
         : T('<div class="credit-line"><span class="credit"><span class="lbl">剩余</span><b>') + fmtNum(q.remaining) + '</b>' + esc(unit) + '</span>'
