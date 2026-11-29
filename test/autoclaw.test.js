@@ -1133,6 +1133,8 @@ test('AutoClaw 挂点：daemon 设置路由接 autoclawInviteDefault（GET 透�
   const daemon = fs.readFileSync(path.join(ROOT, 'src/daemon.js'), 'utf8');
   assert.match(daemon, /autoclawInviteDefault: typeof settings\.autoclawInviteDefault/, 'GET /api/settings 未透出预填码');
   assert.match(daemon, /saveSettings\(\{ autoclawInviteDefault: v \}\)/, 'PUT /api/settings 未落盘预填码');
+  // 只带预填码的保存请求必须回 200：值已落盘，落进兜底 400 会让面板弹「未携带任何设置字段」红错
+  assert.match(daemon, /autoclawInviteDefault: String\(body\.autoclawInviteDefault \?\? ''\)\.trim\(\)/, 'PUT 预填码缺 200 回包分支（面板保存会误报 400）');
   // 协议层自绑映射挂在 bindAutoclawInviteCode（服务端日志与面板 toast 都受益）
   const client = fs.readFileSync(path.join(ROOT, 'src/autoclawClient.js'), 'utf8');
   assert.match(client, /cannot bind your own invite code/i, '协议层未映射自绑英文原文');

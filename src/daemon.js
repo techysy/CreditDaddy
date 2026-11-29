@@ -2882,6 +2882,11 @@ async function handleApi(req, res, url) {
     }
     if (body?.locale !== undefined) return json(res, 200, { ok: true, panelKeyEnabled: panelKeyRequired(), locale: getLocale() });
     if (resyncedCheckin) return json(res, 200, { ok: true });
+    // 预填码单独保存也要回 200：值在上面已落盘，落空到兜底 400 会让面板点「保存」弹
+    // 「请求未携带任何设置字段」的红错（2026-11-29 验证实例实测，952e2583 漏了回包分支）
+    if (body?.autoclawInviteDefault !== undefined) {
+      return json(res, 200, { ok: true, panelKeyEnabled: panelKeyRequired(), locale: getLocale(), autoclawInviteDefault: String(body.autoclawInviteDefault ?? '').trim() });
+    }
     return json(res, 400, { error: '请求未携带任何设置字段' });
   }
 
