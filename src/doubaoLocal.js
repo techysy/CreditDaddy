@@ -24,6 +24,7 @@ import http from 'node:http';
 import net from 'node:net';
 import { execFileSync } from 'node:child_process';
 import { procRunningCached } from './winProc.js';
+import { customExeCandidates } from './clientDirs.js';
 import { t } from './i18n.js';
 
 const EXE_NAMES = ['Doubao.exe', 'doubao.exe'];
@@ -122,6 +123,9 @@ export function readDoubaoDeviceInfo() {
 
 export function candidateClientPath() {
   if (process.env.DOUBAO_CLIENT_PATH) return process.env.DOUBAO_CLIENT_PATH;
+  // 自定义安装目录优先（2026-11-30 通用机制）
+  const custom = customExeCandidates('doubao').find((p) => { try { return fs.existsSync(p); } catch { return false; } });
+  if (custom) return custom;
   if (process.platform !== 'win32') return null;
   const local = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
   const candidates = [

@@ -21,6 +21,7 @@ import { spawn, execFile, execFileSync } from 'node:child_process';
 import { dataDir } from './store.js';
 import { anyProcRunning, procRunningCached } from './winProc.js';
 import { installedUmid, CLI_RISK_ENV } from './qoderUmid.js';
+import { customVariantResourceDirs } from './clientDirs.js';
 
 const RISK_TTL_MS = 50 * 60 * 1000;        // 客户端每 60±5 分钟刷新一次，这里保守取 50 分钟
 const RISK_TIMEOUT_MS = 25_000;             // 与客户端一致
@@ -161,7 +162,10 @@ function pickResources(dirs) {
 /** 探测本机已安装的 Qoder 客户端（国际版 / 国内版） */
 export function detectQoderApps() {
   return VARIANTS.map((v) => {
-    let resources = pickResources(candidateResourceDirs(v));
+    // 自定义安装目录（面板设置手填，2026-11-30 通用机制）排在最前：
+    // 用户显式配置 > 注册表自动发现 > 内置候选
+    let resources = pickResources(customVariantResourceDirs('qoder', v.installName));
+    if (!resources) resources = pickResources(candidateResourceDirs(v));
     // 默认位置没找到可用的 runtime-info → 再查卸载注册表里的实际安装目录（自定义路径）
     if (process.platform === 'win32' && !(resources && runtimeInfoIn(resources))) {
       resources = pickResources(candidateResourceDirs(v, { registry: true })) || resources;

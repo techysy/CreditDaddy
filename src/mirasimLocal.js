@@ -27,6 +27,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFile, execFileSync, execSync } from 'node:child_process';
 import { procRunningCached } from './winProc.js';
+import { customExeCandidates } from './clientDirs.js';
 
 const ENC_PREFIX = 'mrs1:';
 
@@ -221,6 +222,9 @@ export function detectMirasim() {
 }
 
 export function candidateClientPath() {
+  // 自定义安装目录优先（2026-11-30 通用机制）
+  const custom = customExeCandidates('mirasim').find((p) => { try { return fs.existsSync(p); } catch { return false; } });
+  if (custom) return custom;
   const home = os.homedir();
   if (process.platform === 'win32') {
     const local = process.env.LOCALAPPDATA || path.join(home, 'AppData', 'Local');

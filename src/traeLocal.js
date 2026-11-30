@@ -15,6 +15,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { procRunningCached } from './winProc.js';
+import { customInstallDir } from './clientDirs.js';
 import { dataDir } from './store.js';
 
 // 探测顺序（2026-10-21 TraeWork→TRAE 迁移后定版）：新 TRAE CN 优先、国际版次之，
@@ -197,6 +198,24 @@ function linuxDesktopExecPath(name) {
 }
 
 function clientPathOf(names) {
+  // 自定义安装目录优先（2026-11-30 通用机制）：在该目录内按**本变体**名单找 exe，
+  // 绝不跨变体命中（candidateClientPaths 的 {cn,intl} 双探测靠这个区分）
+  const dir = customInstallDir('trae');
+  if (dir) {
+    for (const name of names) {
+      const tries = [];
+      if (process.platform === 'darwin') {
+        // 用户可能直接填 .app 束本身（basename 对上即命中），也可能填其父目录
+        if (path.basename(dir).toLowerCase() === `${name.toLowerCase()}.app`) tries.push(dir);
+        tries.push(path.join(dir, `${name}.app`));
+      } else {
+        tries.push(path.join(dir, name + '.exe'));
+      }
+      for (const p of tries) {
+        try { if (fs.existsSync(p)) return p; } catch { /* 下一个候选 */ }
+      }
+    }
+  }
   if (process.platform === 'win32') {
     const local = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
     for (const name of names) {

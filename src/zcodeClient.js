@@ -25,6 +25,7 @@ import { PassThrough } from 'node:stream';
 import { execFile } from 'node:child_process';
 import { FETCH_TIMEOUT_MS } from './constants.js';
 import { defaultSecret, safeDecrypt, decryptJsonOpt, prefetchOsKey } from './zcrypto.js';
+import { customExeCandidates } from './clientDirs.js';
 import { ensureVirtualDeviceMid } from './zcodeLocal.js';
 
 const QUOTA_LIMIT_URL = 'https://open.bigmodel.cn/api/monitor/usage/quota/limit';
@@ -104,6 +105,9 @@ let planVersionPromise = null;
 let planVersionProbe = null; // 测试注入：async (exePath) => 版本串（空串 = 读不到）
 
 function planExeCandidates() {
+  // 自定义安装目录优先（2026-11-30 通用机制）：装在 D:/E: 盘的客户端版本指纹不再失明
+  const custom = customExeCandidates('zcode').filter((p) => { try { return fs.existsSync(p); } catch { return false; } });
+  if (custom.length) return custom;
   if (process.platform !== 'win32') return [];
   const out = [];
   if (process.env.LOCALAPPDATA) out.push(path.join(process.env.LOCALAPPDATA, 'Programs', 'ZCode', 'ZCode.exe'));

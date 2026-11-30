@@ -16,6 +16,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { procRunningCached } from './winProc.js';
+import { customExeCandidates } from './clientDirs.js';
 
 const EXE_NAME = 'Loomy.exe';
 
@@ -82,8 +83,10 @@ export function loomyRunningCached() {
   return procRunningCached([EXE_NAME]);
 }
 
-/** 获取本机 Loomy.exe 路径 */
+/** 获取本机 Loomy.exe 路径（自定义安装目录优先，2026-11-30 通用机制） */
 export function candidateClientPath() {
+  const custom = customExeCandidates('loomy').find((p) => { try { return fs.existsSync(p); } catch { return false; } });
+  if (custom) return custom;
   if (process.platform !== 'win32') return null;
   const candidates = [
     'C:\\Program Files\\Loomy\\Loomy.exe',

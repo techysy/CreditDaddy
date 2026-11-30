@@ -55,6 +55,21 @@ const serverRoot = app.isPackaged
 // 复用服务端的 2.x 安装探测）。
 const loadServerModule = (rel) => import(pathToFileURL(path.join(serverRoot, rel)).href);
 
+/** 自定义安装目录（2026-11-30 通用机制）：某产品线（可选变体名单）在用户手填目录里
+ *  已存在的 exe/bundle 候选。经 loadServerModule 与 daemon 共用同一份 clientDirs.js
+ *  （壳与 daemon 同进程、同模块实例，缓存由 PUT /api/settings 即时刷新）。
+ *  返回过滤过存在性的数组（可能为空 = 未配置或目录里没这个 exe，调用方回落内置候选）。
+ *  模块级定义：open-*-client 处理器都在 registerAuthWindowIpc 内，跨函数可见（load 事故纪律）。 */
+async function customClientCands(product, names) {
+  try {
+    const mod = await loadServerModule('src/clientDirs.js');
+    const cands = (names && names.length)
+      ? mod.customVariantExes(product, names)
+      : mod.customExeCandidates(product);
+    return cands.filter((p) => { try { return fs.existsSync(p); } catch { return false; } });
+  } catch { return []; }
+}
+
 // 开发模式使用独立的 userData，避免与已安装版本争抢单实例锁
 if (!app.isPackaged) app.setPath('userData', path.join(app.getPath('appData'), 'CreditDaddy-dev'));
 
@@ -1962,6 +1977,11 @@ function registerAuthWindowIpc() {
     try {
       const os = require('node:os');
       const fs = require('node:fs');
+      // 自定义安装目录优先（2026-11-30 通用机制）
+      for (const cand of await customClientCands('zcode')) {
+        const err = await shell.openPath(cand);
+        if (!err) return { ok: true };
+      }
       const exe = path.join(os.homedir(), 'AppData', 'Local', 'Programs', 'ZCode', 'ZCode.exe');
       if (process.platform === 'win32' && fs.existsSync(exe)) {
         const err = await shell.openPath(exe);
@@ -1977,9 +1997,11 @@ function registerAuthWindowIpc() {
       const os = require('node:os');
       const fs = require('node:fs');
       const cand = path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'Programs', '@mirasimdesktop', 'Mirasim.exe');
-      if (process.platform === 'win32' && fs.existsSync(cand)) {
-        const err = await shell.openPath(cand);
-        if (!err) return { ok: true };
+      for (const c of [...await customClientCands('mirasim'), cand]) {
+        if (process.platform === 'win32' && fs.existsSync(c)) {
+          const err = await shell.openPath(c);
+          if (!err) return { ok: true };
+        }
       }
       return { ok: false, error: Tt('未找到 Mirasim 客户端可执行文件') };
     } catch (err) { return { ok: false, error: String((err && err.message) || err) }; }
@@ -1990,9 +2012,11 @@ function registerAuthWindowIpc() {
       const os = require('node:os');
       const fs = require('node:fs');
       const cand = path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), '妙手', '妙手.exe');
-      if (process.platform === 'win32' && fs.existsSync(cand)) {
-        const err = await shell.openPath(cand);
-        if (!err) return { ok: true };
+      for (const c of [...await customClientCands('catpaw'), cand]) {
+        if (process.platform === 'win32' && fs.existsSync(c)) {
+          const err = await shell.openPath(c);
+          if (!err) return { ok: true };
+        }
       }
       return { ok: false, error: Tt('未找到妙手客户端可执行文件') };
     } catch (err) { return { ok: false, error: String((err && err.message) || err) }; }
@@ -2005,7 +2029,7 @@ function registerAuthWindowIpc() {
       const local = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
       const cand = path.join(local, 'Programs', 'Doubao', 'Doubao.exe');
       const cand2 = path.join(local, 'Doubao', 'Application', 'app', 'Doubao.exe');
-      for (const c of [cand, cand2]) {
+      for (const c of [...await customClientCands('doubao'), cand, cand2]) {
         if (process.platform === 'win32' && fs.existsSync(c)) {
           const err = await shell.openPath(c);
           if (!err) return { ok: true };
@@ -2023,8 +2047,8 @@ function registerAuthWindowIpc() {
       const local = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
       const cn = ['TRAE SOLO CN', 'Trae CN'], intl = ['TRAE SOLO', 'Trae'];
       const names = variant === 'cn' ? cn : variant === 'intl' ? intl : [...cn, ...intl];
-      for (const n of names) {
-        const cand = path.join(local, 'Programs', n, n + '.exe');
+      // 自定义安装目录优先（按本变体名单找，绝不跨变体命中）
+      for (const cand of [...await customClientCands('trae', names), ...names.map((n) => path.join(local, 'Programs', n, n + '.exe'))]) {
         if (process.platform === 'win32' && fs.existsSync(cand)) {
           const err = await shell.openPath(cand);
           if (!err) return { ok: true };
@@ -2045,6 +2069,8 @@ function registerAuthWindowIpc() {
       // 启动真实当前版本）；Programs 下的顶层 exe 是初装老版本（如 0.2.5），只作兜底。
       const base = provider === 'qoder-cn' ? 'Qoder CN' : 'Qoder';
       const cands = [
+        // 自定义安装目录（用户填含 exe 那级）优先；Launcher 形态在自定义目录里不猜
+        ...await customClientCands('qoder', [base]),
         path.join(local, base, base + ' Launcher', base + ' Launcher.exe'),
         path.join(local, 'Programs', base, base + '.exe'),
       ];
@@ -2078,7 +2104,13 @@ function registerAuthWindowIpc() {
         return (Number(bb) || 0) - (Number(ab) || 0);
       };
       const cands = [];
-      for (const root of [path.join(local, 'Programs', base), path.join(process.env.ProgramFiles || 'C:\\Program Files', base)]) {
+      // 自定义安装目录并进扫描根（版本子目录逻辑照走；填含 exe 那级或安装根皆可）
+      let customRoot = null;
+      try {
+        const mod = await loadServerModule('src/clientDirs.js');
+        customRoot = mod.customInstallDir('qwenwork');
+      } catch {}
+      for (const root of [customRoot, path.join(local, 'Programs', base), path.join(process.env.ProgramFiles || 'C:\\Program Files', base), customRoot && path.join(customRoot, base)].filter(Boolean)) {
         let vers = [];
         try {
           vers = fs.readdirSync(root, { withFileTypes: true })
@@ -2106,9 +2138,11 @@ function registerAuthWindowIpc() {
       const fs = require('node:fs');
       const local = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
       const cand = path.join(local, 'Programs', 'MiniMax Code', 'MiniMax Code.exe');
-      if (process.platform === 'win32' && fs.existsSync(cand)) {
-        const err = await shell.openPath(cand);
-        if (!err) return { ok: true };
+      for (const c of [...await customClientCands('minimax'), cand]) {
+        if (process.platform === 'win32' && fs.existsSync(c)) {
+          const err = await shell.openPath(c);
+          if (!err) return { ok: true };
+        }
       }
       return { ok: false, error: Tt('未找到 MiniMax Code 客户端可执行文件') };
     } catch (err) { return { ok: false, error: String((err && err.message) || err) }; }
@@ -2120,6 +2154,7 @@ function registerAuthWindowIpc() {
       const fs = require('node:fs');
       const local = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
       const cands = [
+        ...await customClientCands('loomy'),
         'C:\\Program Files\\Loomy\\Loomy.exe',
         'C:\\Program Files (x86)\\Loomy\\Loomy.exe',
         path.join(local, 'Programs', 'Loomy', 'Loomy.exe'),
@@ -2141,6 +2176,7 @@ function registerAuthWindowIpc() {
       const fs = require('node:fs');
       const local = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
       const cands = [
+        ...await customClientCands('dumate'),
         path.join(local, 'Programs', 'DuMate', 'DuMate.exe'),
         'C:\\Program Files\\DuMate\\DuMate.exe',
         'C:\\Program Files (x86)\\DuMate\\DuMate.exe',
@@ -2162,6 +2198,7 @@ function registerAuthWindowIpc() {
       const fs = require('node:fs');
       const local = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
       const cands = [
+        ...await customClientCands('quwork'),
         path.join(local, 'Programs', 'QuWork', 'QuWork.exe'),
         'C:\\Program Files\\QuWork\\QuWork.exe',
         'C:\\Program Files (x86)\\QuWork\\QuWork.exe',
@@ -2193,8 +2230,7 @@ function registerAuthWindowIpc() {
       const fs = require('node:fs');
       const local = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
       const names = String(flavor || 'cn') === 'intl' ? ['WorkBuddyAI'] : ['WorkBuddy'];
-      for (const n of names) {
-        const cand = path.join(local, 'Programs', n, n + '.exe');
+      for (const cand of [...await customClientCands('workbuddy', names), ...names.map((n) => path.join(local, 'Programs', n, n + '.exe'))]) {
         if (process.platform === 'win32' && fs.existsSync(cand)) {
           const err = await shell.openPath(cand);
           if (!err) return { ok: true };
@@ -2211,8 +2247,7 @@ function registerAuthWindowIpc() {
       const fs = require('node:fs');
       const local = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
       const names = String(flavor || 'cn') === 'intl' ? ['CodeBuddy'] : ['CodeBuddy CN'];
-      for (const n of names) {
-        const cand = path.join(local, 'Programs', n, n + '.exe');
+      for (const cand of [...await customClientCands('workbuddy', names), ...names.map((n) => path.join(local, 'Programs', n, n + '.exe'))]) {
         if (process.platform === 'win32' && fs.existsSync(cand)) {
           const err = await shell.openPath(cand);
           if (!err) return { ok: true };
