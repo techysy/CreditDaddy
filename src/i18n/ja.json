@@ -2772,5 +2772,7 @@
   "签到可得 {n} 积分": "チェックインで {n} ポイント獲得",
   "每日签到奖励": "毎日チェックインボーナス",
   "今日已领（连签 {n} 天）": "本日は受け取り済み(連続 {n} 日)",
-  "今日未领": "本日は未受け取り"
+  "今日未领": "本日は未受け取り",
+  "把本机 Qoder / WorkBuddy / ZCode 账号推为 10Router 上游连接。": "ローカルの Qoder / WorkBuddy / ZCode アカウントを 10Router の上流接続として登録します。",
+  "没有可同步的账号（qoder / 千问办公 / WorkBuddy / MiniMax / Loomy / Trae / DuMate / 灵犀 / AutoClaw 小号 / ZCode）": "同期できるアカウントがありません（Qoder / QwenWork / WorkBuddy / MiniMax / Loomy / Trae / DuMate / WPS 霊犀 / AutoClaw サブアカウント / ZCode）"
 }

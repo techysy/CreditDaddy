@@ -16,6 +16,7 @@ import crypto from 'node:crypto';
 import { buildExportPayload, sealTransfer } from './transfer.js';
 import { logger } from './logger.js';
 import { canSyncAutoclawAccount } from './autoclawClient.js';
+import { zcodeSyncTarget } from './zcodeClient.js';
 import { loadAccounts } from './store.js';
 
 /** CreditDaddy provider → 10Router 连接类型。留空 / 缺失 = 该产品暂不同步。 */
@@ -63,7 +64,13 @@ export const TENROUTER_PROVIDER_MAP = {
   //   重复——AM_CHANNELS 标 pushable:false，保存时恒记排除。
   autoclaw: 'autoclaw',
   'autoclaw-cn': 'autoclaw-cn',
-  // zcode → glm：等 zcode 反代就绪后补一行（同步流程已就绪，无需改代码）
+  // zcode → zcode-cn（2026-11-30 接入）：默认目标 = ZCode 4.0 国内线（zai_cn）的 plan JWT
+  // → 10R zcode-cn 连接（10R 自家 OAuth 的 accessToken 就是同一枚 JWT、反代网关 claimToken
+  // 打的也是它——同一凭据同一端点，双边代码互证）。三渠道分流不在表里硬编码：分组循环按
+  // zcodeSyncTarget 逐账号判渠道——zai（国际）改推 glm（快照里客户端自存的 coding-plan
+  // API key，10R glm 连接只认它）；bigmodel / 缺凭据的明说跳过记原因，不硬推。
+  // rt 不外推、凭据罐不出本机，判定依据见 zcodeClient.zcodeSyncTarget 的注释块。
+  zcode: 'zcode-cn',
 };
 
 export const mapProviderId = (provider) => TENROUTER_PROVIDER_MAP[provider] || null;
@@ -210,6 +217,7 @@ export async function syncAccountsTo10r({ endpoint, key, adminPassword, accounts
   const unmapped = new Map();
   const traeIntl = [];
   const acLocalSkipped = [];
+  const zcSkipped = new Map();   // 跳过原因 → 账号名列表
   for (const a of accounts || []) {
     if (!a || !a.token) continue;
     // #56：国内线（provider trae）里混进国际账号（旧 meta.isIntl 标记）不往 trae-cn 推——
@@ -230,6 +238,22 @@ export async function syncAccountsTo10r({ endpoint, key, adminPassword, accounts
       acLocalSkipped.push(connName(a));
       continue;
     }
+    // zcode 三渠道分流（2026-11-30 接入）：映射表默认行只覆盖 zai_cn（→ zcode-cn）。
+    // zai 渠道改推 glm；bigmodel / 缺凭据的记原因跳过。同步行只带解出来的那一枚凭据——
+    // rt 恒 null（上游不发 / 留罐不出本机），meta 换成只剩 loginProvider 的空壳：
+    // 加密凭据罐（全部 oauth:* 密文 + config 明文 key）绝不随 transfer 载荷出本机。
+    if (a.provider === 'zcode') {
+      const t = zcodeSyncTarget(a);
+      if (!t.token) {
+        if (!zcSkipped.has(t.reason)) zcSkipped.set(t.reason, []);
+        zcSkipped.get(t.reason).push(connName(a));
+        continue;
+      }
+      const zcTarget = t.channel === 'zai' ? 'glm' : target;
+      if (!groups.has(zcTarget)) groups.set(zcTarget, []);
+      groups.get(zcTarget).push({ ...a, token: t.token, refreshToken: null, meta: { loginProvider: a.meta?.loginProvider || null } });
+      continue;
+    }
     if (!groups.has(target)) groups.set(target, []);
     groups.get(target).push(a);
   }
@@ -240,11 +264,13 @@ export async function syncAccountsTo10r({ endpoint, key, adminPassword, accounts
       groups.set(target, list.map((a) => ({ ...a, refreshToken: null })));
     }
   }
+  const zcSkipNote = [...zcSkipped].map(([reason, names]) => `${names.length} 个（${names.join('、')}）${reason}`).join('；');
   if (!groups.size) {
     // 只有 AutoClaw 本机号被跳过时报「没有可同步的账号」会误导（用户明明有账号）——
     // 把真实原因带进错误里，别让人以为账号丢了。
-    throw new Error('没有可同步的账号（qoder / 千问办公 / WorkBuddy / MiniMax / Loomy / Trae / DuMate / 灵犀 / AutoClaw 小号）；zcode 待反代就绪后支持'
-      + (acLocalSkipped.length ? `；本轮跳过了 AutoClaw 本机账号 ${acLocalSkipped.length} 个（${acLocalSkipped.join('、')}）——桌面客户端也在刷同一条链，同步会三副本互杀，只有 CD 短信登录的小号可同步` : ''));
+    throw new Error('没有可同步的账号（qoder / 千问办公 / WorkBuddy / MiniMax / Loomy / Trae / DuMate / 灵犀 / AutoClaw 小号 / ZCode）'
+      + (acLocalSkipped.length ? `；本轮跳过了 AutoClaw 本机账号 ${acLocalSkipped.length} 个（${acLocalSkipped.join('、')}）——桌面客户端也在刷同一条链，同步会三副本互杀，只有 CD 短信登录的小号可同步` : '')
+      + (zcSkipNote ? `；本轮跳过了 ZCode 账号：${zcSkipNote}` : ''));
   }
 
   let channel = 'apikey';
@@ -273,6 +299,9 @@ export async function syncAccountsTo10r({ endpoint, key, adminPassword, accounts
   if (unmapped.size) parts.push('跳过 ' + [...unmapped].map(([p, n]) => `${p} ×${n}`).join('、'));
   if (traeIntl.length) parts.push(`跳过 Trae 国际版 ×${traeIntl.length}（CreditDaddy 的 Trae 线仅支持国内站）`);
   if (acLocalSkipped.length) parts.push(`跳过 AutoClaw 本机账号 ×${acLocalSkipped.length}（${acLocalSkipped.join('、')}，桌面客户端也在刷同一条链，同步会三副本互杀——只有 CD 短信登录的小号可同步）`);
+  for (const [reason, names] of zcSkipped) {
+    parts.push(`跳过 ZCode 账号 ${names.length} 个（${names.join('、')}——${reason}）`);
+  }
   // issue #44：Qoder 账号会话决定 10Router 端「套餐内 Credits」能不能显示。
   // OAuth 通道：10Router 导入时已逐账号探测，失效清单原样带回（deadNames）；
   // 两条通道都要点名本地就没有会话的账号（apikey 通道 webSessions 恒为

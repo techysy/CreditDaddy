@@ -2772,5 +2772,7 @@
   "签到可得 {n} 积分": "簽到可得 {n} 積分",
   "每日签到奖励": "每日簽到獎勵",
   "今日已领（连签 {n} 天）": "今日已領(連簽 {n} 天)",
-  "今日未领": "今日未領"
+  "今日未领": "今日未領",
+  "把本机 Qoder / WorkBuddy / ZCode 账号推为 10Router 上游连接。": "把本機 Qoder / WorkBuddy / ZCode 賬號推為 10Router 上游連接。",
+  "没有可同步的账号（qoder / 千问办公 / WorkBuddy / MiniMax / Loomy / Trae / DuMate / 灵犀 / AutoClaw 小号 / ZCode）": "沒有可同步的賬號（qoder / 千問辦公 / WorkBuddy / MiniMax / Loomy / Trae / DuMate / 靈犀系列 / AutoClaw 小號 / ZCode）"
 }
