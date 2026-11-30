@@ -17,6 +17,7 @@ import { buildExportPayload, sealTransfer } from './transfer.js';
 import { logger } from './logger.js';
 import { canSyncAutoclawAccount } from './autoclawClient.js';
 import { zcodeSyncTarget } from './zcodeClient.js';
+import { prefetchOsKey } from './zcrypto.js';
 import { loadAccounts } from './store.js';
 
 /** CreditDaddy provider → 10Router 连接类型。留空 / 缺失 = 该产品暂不同步。 */
@@ -218,6 +219,10 @@ export async function syncAccountsTo10r({ endpoint, key, adminPassword, accounts
   const traeIntl = [];
   const acLocalSkipped = [];
   const zcSkipped = new Map();   // 跳过原因 → 账号名列表
+  // zcode 快照的密文可能是 enc:v2:os（主密钥在 OS Keyring）：zcodeSyncTarget 是同步判定，
+  // resolveOsKey 已绝不 spawn，所以这里先把密钥异步预取进缓存，否则整轮 zcode 会被误判
+  // 「快照里没有可用凭据」全跳过（2026-11-30 卡死事故的连带修复）
+  if ((accounts || []).some((a) => a?.provider === 'zcode')) await prefetchOsKey().catch(() => {});
   for (const a of accounts || []) {
     if (!a || !a.token) continue;
     // #56：国内线（provider trae）里混进国际账号（旧 meta.isIntl 标记）不往 trae-cn 推——

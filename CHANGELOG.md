@@ -6,6 +6,9 @@
 
 ## [Unreleased]
 
+- **更新静默下载开关（桌面版）**：设置新增 `updateSilentDownload`（默认开，维持现状）。关掉后检测到新版只提示、不再自动下载——更新窗出现「下载并安装」主按钮，点按才触发 `downloadUpdate()`（下载中按钮显示「稍后」而非「取消」：无中断 API，不误导）；壳每次检查前读设置写 `autoUpdater.autoDownload`，改动即时生效无需重启；面板设置→通用开关仅桌面版显示（纯浏览器/NAS 无自更新通道）。回归：`test/desktop-update-silent.test.js`。
+- **ZCode enc:v2:os 密钥同步 spawn 卡死修复（2026-11-30 事故）**：`resolveOsKey` 的 PowerShell CredRead 回退此前用 `execFileSync` 同步跑——daemon 在 Electron 壳内，原生 keyring 模块缺失的机器上一触发 ZCode 凭据解密（导入 / 切换 / 状态轮询 / 网关轮换 / 10R 同步）就把主进程冻成「未响应」。现在同步路径**绝不 spawn**：只吃缓存/测试注入/原生模块（`@napi-rs/keyring` 是直调 CredReadW 的微秒级系统调用，不受限），未命中返回 null 并 kick 一发后台预取；PowerShell 读取改 `execFile` 异步版（15s 超时），按 account 合流 + 失败 60s 冷却，绝不在 30s 状态轮询里开出 PowerShell 风暴。预取自带门控：凭据文件里没有 `enc:v2:os` 密文就不碰读取器（纯 v1 老环境/测试零开销）。异步入口统一先 `await prefetchOsKey()` 再走同步判定（zcodeClient 五处、daemon 切换/导入路由、10R 同步分流、网关轮转队列、startScheduler 预热），保证首轮解密就有缓存。**回归**：`test/zcode-4.0.test.js` +4 用例（冷缓存同步返回 null 且读取器零调用、v1-only 门控、指纹不匹配拒用、失败冷却只重试一次），全量 689/689 串行通过。
+
 ## [1.8.6] (2026-11-30)
 
 本版主题:**ZCode 账号接入 10Router 连接同步（三渠道分流：国内 plan JWT → zcode-cn / 国际 coding-plan API key → glm / bigmodel 明确跳过不硬推，凭据罐绝不随载荷出本机）+ AutoClaw 额度卡补齐逐包到期 + AutoClaw 邀请码推荐池填码上线（推荐只对国内版账号）+ npm dual-use 双用途声明随每版必带 + CI 矩阵升 Node 22（quwork/tenrouter 沙盒用例要 node:sqlite）**.

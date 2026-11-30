@@ -20,6 +20,7 @@
  */
 
 import { claimToken, fetchCaptchaConfig, fetchJsonRace, fetchZcodeQuota, zcodePlanVersion } from './zcodeClient.js';
+import { prefetchOsKey } from './zcrypto.js';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -176,6 +177,9 @@ function isDead(account) {
 async function rotationQueue(sessionId = null) {
   const all = (await loadAccounts()).filter((a) => a.provider === 'zcode');
   await hydrateMarks();
+  // claimToken 解的是 enc:v2:os 密文（同步判定，resolveOsKey 已绝不 spawn，2026-11-30 卡死
+  // 事故）：先把 OS Key 异步预取进缓存，否则网关会把所有 zcode 号当成「没有 plan JWT」跳过
+  if (all.length) await prefetchOsKey().catch(() => {});
   const now = Date.now();
   const ready = [];
   for (const a of all) {

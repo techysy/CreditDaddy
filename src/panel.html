@@ -620,6 +620,11 @@
                 </div>
                 <div class="hint" data-i18n="填写邀请码弹窗默认填入的码（通常填自己的码，给别的账号绑）；留空保存 = 清除预填。">填写邀请码弹窗默认填入的码（通常填自己的码，给别的账号绑）；留空保存 = 清除预填。</div>
               </div>
+              <div class="field" id="cfg-update-silent-field" hidden>
+                <label data-i18n="软件更新">软件更新</label>
+                <label class="check"><input type="checkbox" id="cfg-update-silent"> <span data-i18n="后台静默下载最新版本">后台静默下载最新版本</span></label>
+                <div class="hint" data-i18n="开启（默认）：检测到新版本自动在后台下载，退出程序时安装。关闭：仍会检测新版本并提示，但由你点「下载并安装」才开始下载。">开启（默认）：检测到新版本自动在后台下载，退出程序时安装。关闭：仍会检测新版本并提示，但由你点「下载并安装」才开始下载。</div>
+              </div>
               <div class="field">
                 <label data-i18n="网络出口（全局）">网络出口（全局）</label>
                 <label class="check"><input type="radio" name="znet-order" id="znet-direct"> 直连优先（代理兜底）</label>
@@ -1841,6 +1846,8 @@ async function loadSettings() {
     state.sec = { enabled: Boolean(d.panelKeyEnabled), loaded: true };
     // AutoClaw 绑码弹窗的默认预填码（面板设置 → 通用 里维护；空 = 不预填）
     state.acInviteDefault = typeof d.autoclawInviteDefault === 'string' ? d.autoclawInviteDefault : '';
+    // 后台静默下载更新开关（桌面壳更新行为；缺省 true = 静默下载现状）
+    state.updateSilentDownload = d.updateSilentDownload !== false;
     if (!d.panelKeyEnabled) setKey('');   // 关闭后清掉本地缓存的旧密钥
     if (d.locale) renderLocale(d.locale);
     setLoadError('settings', null);
@@ -1907,6 +1914,28 @@ $('cfg-checkin-interval').addEventListener('change', async (e) => {
 });
 $('cfg-logs-display').addEventListener('change', (e) => applyLogsDisplay(e.target.value));
 applyLogsDisplay(logsDisplayDefault());
+
+// ── 后台静默下载最新版本（设置 → 通用）：桌面版壳的更新行为开关，落盘 settings.json ──
+// 只对桌面版壳里打开的面板显示（纯浏览器 / NAS 部署没有本机更新通道，开关无意义）；
+// 值随 loadSettings 从 /api/settings 拿（state.updateSilentDownload），change 即 PUT
+function fillUpdateSilent() {
+  const field = document.getElementById('cfg-update-silent-field');
+  const el = document.getElementById('cfg-update-silent');
+  if (!field || !el) return;
+  const desktopShell = Boolean(window.creditdaddy && window.creditdaddy.update);
+  field.hidden = !desktopShell;
+  if (desktopShell) el.checked = state.updateSilentDownload !== false;
+}
+document.getElementById('cfg-update-silent')?.addEventListener('change', async (e) => {
+  try {
+    const r = await api('/api/settings', { method: 'PUT', json: { updateSilentDownload: e.target.checked } });
+    state.updateSilentDownload = Boolean(r.updateSilentDownload);
+    toast(T('已保存，下次检查更新时生效'), true);
+  } catch (err) {
+    toast(err.message, false);
+    e.target.checked = state.updateSilentDownload !== false;   // 存失败回滚到已存值
+  }
+});
 
 // AutoClaw 邀请码预填（面板设置 → 通用）：保存/清空都走 settings.autoclawInviteDefault
 function fillAcInviteDefault() {
@@ -7363,6 +7392,7 @@ $('btn-comp').addEventListener('click', async () => {
   renderCompMenu();
   fillAutoCheckin();
   fillAcInviteDefault();
+  fillUpdateSilent();
   $('cfg-logs-display').value = logsDisplayDefault();
   // 网络出口（全局）：预填当前顺序与脱敏代理地址
   await loadZNet();
