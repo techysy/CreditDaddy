@@ -24,7 +24,7 @@ import tls from 'node:tls';
 import { PassThrough } from 'node:stream';
 import { execFile } from 'node:child_process';
 import { FETCH_TIMEOUT_MS } from './constants.js';
-import { defaultSecret, safeDecrypt, decryptJsonOpt } from './zcrypto.js';
+import { defaultSecret, safeDecrypt, decryptJsonOpt, prefetchOsKey } from './zcrypto.js';
 import { ensureVirtualDeviceMid } from './zcodeLocal.js';
 
 const QUOTA_LIMIT_URL = 'https://open.bigmodel.cn/api/monitor/usage/quota/limit';
@@ -77,6 +77,15 @@ export function zcodeAppVersion() {
 export function warmZcodeAppVersion() {
   zcodeAppVersion().catch(() => {});
   zcodePlanVersion().catch(() => {});
+  // OS Key（enc:v2:os 凭据解密主密钥）同款预热：resolveOsKey 同步路径已绝不 spawn
+  // （2026-11-30 卡死事故），密钥靠这里 + 各异步入口的 prefetchOsKey 落缓存
+  prefetchOsKey().catch(() => {});
+}
+
+/** 异步入口统一守门：先确保 OS Key 在缓存里（已命中/在途/冷却中直接回，不重复开）。
+ *  账号快照都来自本机 live 凭据（zcodeLocal.liveToAccount），路径即默认 ~/.zcode/v2/credentials.json。 */
+async function ensureOsKeyReady() {
+  await prefetchOsKey().catch(() => {});
 }
 /** 测试用：重置版本探测缓存 */
 export function _resetAppVersionCache(v) { appVersionCache = v || null; appVersionPromise = null; }
@@ -632,6 +641,7 @@ export function collectPlanMeta(node, out) {
  * @returns {Promise<Array<{planId,name,description,grants,priority,source}>>}
  */
 export async function fetchMarketingClaimPlans(account) {
+  await ensureOsKeyReady();
   const mid = ensureVirtualDeviceMid(account);
   const ids = new Set();
   const metas = new Map();
@@ -710,6 +720,7 @@ function telemetryUserId(account) {
  * 返回 { reported: boolean, userId, error? }——失败不阻塞领取，只是 preview 可能拿不到活动。
  */
 export async function reportActivationEvents(account) {
+  await ensureOsKeyReady();
   const userId = telemetryUserId(account);
   if (!userId) return { reported: false, userId: null, error: '凭据里没有 user_info，无法上报激活事件' };
   const deviceMid = ensureVirtualDeviceMid(account);
@@ -1102,6 +1113,7 @@ function isNoPlanMessage(msg) {
  * 都没有有效套餐时返回 { empty: true }（不是错误：很多账号只用免费额度）。
  */
 export async function fetchZcodeQuota(account) {
+  await ensureOsKeyReady();
   const tokens = candidateTokens(account);
   if (!tokens.length) throw new Error('账号快照里没有可用 token，请在 ZCode 登录后重新导入');
   let lastErr = null;
@@ -1150,6 +1162,7 @@ export async function fetchZcodeQuota(account) {
  * 移植自 zcode-switch（MIT）claim.rs：claim_refresh 里 report_activation_events → preview_plans。
  */
 export async function fetchClaimPlans(account) {
+  await ensureOsKeyReady();
   const token = claimToken(account);
   // 激活事件失败不阻塞查询（服务端偶尔抖动），但要让调用方知道结果用于诊断
   const activation = await reportActivationEvents(account).catch((e) => ({ reported: false, error: e.message }));
@@ -1237,6 +1250,7 @@ export async function fetchCaptchaConfig() {
  * 返回 { planName, startsAt, endsAt, serverTime }；失败抛出带 code / nextAt 的 Error。
  */
 export async function claimPlan(account, planId, { captchaParam = '', region = '' } = {}) {
+  await ensureOsKeyReady();
   const token = claimToken(account);
   const headers = await zaiHeaders(token, ensureVirtualDeviceMid(account));
   if (captchaParam && captchaParam.trim()) headers['X-Aliyun-Captcha-Verify-Param'] = captchaParam.trim();
