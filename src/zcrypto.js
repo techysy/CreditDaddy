@@ -207,8 +207,8 @@ if ($r) { [Console]::Out.Write($r) }
 
 function readCredentialViaPowerShell(target) {
   // 已禁用同步回退（2026-11-30 卡死事故）：保留函数名与脚本仅备命令行/调试引用，
-  // 运行时路径一律走 asyncReadCredentialViaPowerShell。
-  throw new Error('resolveOsKey 禁止同步 spawn PowerShell（请走 prefetchOsKey）');
+  // 运行时路径一律走 asyncReadCredentialViaPowerShell。开发者防线文案，非用户面（不进词典）。
+  throw new Error('sync PowerShell fallback is banned; use prefetchOsKey() (2026-11-30 freeze incident)');
 }
 
 async function asyncReadCredentialViaPowerShell(target) {
