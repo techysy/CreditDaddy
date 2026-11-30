@@ -2784,5 +2784,13 @@
   "开启（默认）：检测到新版本自动在后台下载，退出程序时安装。关闭：仍会检测新版本并提示，但由你点「下载并安装」才开始下载。": "On (default): new versions are downloaded automatically in the background and installed when you quit. Off: new versions are still detected and announced, but downloading starts only when you click \"Download & install\".",
   "已保存，下次检查更新时生效": "Saved — takes effect on the next update check",
   "v{v} 已发布，可随时到托盘菜单「检查更新…」下载安装。": "v{v} has been released. Download and install anytime from the tray menu \"Check for updates…\".",
-  "新版本 v{version}（当前 v{current}）已发现。已关闭后台自动下载，点下方「下载并安装」开始更新。": "New version v{version} (current v{current}) found. Background auto-download is off — click \"Download & install\" below to update."
+  "新版本 v{version}（当前 v{current}）已发现。已关闭后台自动下载，点下方「下载并安装」开始更新。": "New version v{version} (current v{current}) found. Background auto-download is off — click \"Download & install\" below to update.",
+  "自定义安装目录": "Custom install directories",
+  "客户端装在非常规位置（如 D:\\Apps）导致「本机扫描不到」时，在这里手填各产品的安装目录（含 exe 的那一级）。留空 = 用默认探测。": "If a client is installed outside the usual locations (e.g. D:\\Apps) and local scanning cannot find it, type its install directory (the folder containing the exe) here. Leave blank = default detection.",
+  "保存目录": "Save directories",
+  "留空 = 默认探测": "blank = default detection",
+  "保存中…": "Saving…",
+  "已保存，但 {lines} 的目录里没找到客户端 exe（装好后即生效）": "Saved, but no client exe was found in the directories for {lines} (takes effect once installed)",
+  "已保存，本机扫描立即按新目录生效": "Saved — local scanning now uses the new directories immediately",
+  "clientInstallDirs 必须是 {产品线: 目录} 对象": "clientInstallDirs must be a {product: directory} object"
 }

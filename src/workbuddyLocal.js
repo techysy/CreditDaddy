@@ -18,6 +18,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import cp from 'node:child_process';
 import { inspectToken } from './workbuddyClient.js';
+import { customExeCandidates } from './clientDirs.js';
 
 // ===================== WorkBuddy 5.6+ $wbEncrypted 信封加解密 =====================
 
@@ -413,6 +414,11 @@ export function detectWorkbuddy() {
       ? path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), ...cand)
       : cand;
     try { if (fs.existsSync(p)) { clientPath = p; break; } } catch { /* 下一个候选 */ }
+  }
+  // 自定义安装目录（面板设置手填，2026-11-30 通用机制）优先于固定候选与自动发现
+  if (!clientPath) {
+    const custom = customExeCandidates('workbuddy').find((p) => { try { return fs.existsSync(p); } catch { return false; } });
+    if (custom) clientPath = custom;
   }
   // 固定候选全落空时用异步发现的路径（自定义盘符 / 目录，issue #46）
   if (!clientPath && discoveredClientPath) {

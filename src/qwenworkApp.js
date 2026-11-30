@@ -24,6 +24,7 @@ import crypto from 'node:crypto';
 import { execFile, execFileSync } from 'node:child_process';
 import { dataDir } from './store.js';
 import { anyProcRunning, procRunningCached } from './winProc.js';
+import { customVariantInstallDirs } from './clientDirs.js';
 
 const VARIANTS = [
   { provider: 'qwenwork-cn', label: 'QwenWork 国内版', installName: 'QwenWorkCN', appId: 'QwenWorkCN', webIdentityOrigin: 'https://qwenwork.cn' },
@@ -137,6 +138,11 @@ function userDataDir(v) {
 }
 
 function pickInstallDir(v, { registry = false } = {}) {
+  // 自定义安装目录（面板设置手填，2026-11-30 通用机制）：**只有真找到该变体 exe 才算命中**，
+  // 目录存在但没 exe（填错/填了别的变体）一律回落内置候选——别让手填反而遮蔽默认位置。
+  const custom = customVariantInstallDirs('qwenwork', v.installName).filter(isDir);
+  const customHit = custom.find((d) => installExeDirs(d, v.installName).length);
+  if (customHit) return customHit;
   const dirs = candidateInstallDirs(v, { registry }).filter(isDir);
   return dirs.find((d) => installExeDirs(d, v.installName).length) || dirs[0] || null;
 }

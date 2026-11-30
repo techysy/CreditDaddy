@@ -28,6 +28,7 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { procRunningCached } from './winProc.js';
+import { customInstallDir } from './clientDirs.js';
 import { t } from './i18n.js';
 
 const exists = (p) => { try { return fs.existsSync(p); } catch { return false; } };
@@ -45,6 +46,9 @@ function defaultDataDir() {
 
 function defaultInstallDir() {
   if (process.env.QUWORK_CLIENT_PATH) return path.dirname(process.env.QUWORK_CLIENT_PATH);
+  // 自定义安装目录优先（2026-11-30 通用机制）
+  const custom = customInstallDir('quwork');
+  if (custom) return custom;
   if (process.platform !== 'win32') return null;
   const local = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
   return path.join(local, 'Programs', 'QuWork');

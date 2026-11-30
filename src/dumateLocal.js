@@ -23,6 +23,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { procRunningCached } from './winProc.js';
+import { customExeCandidates } from './clientDirs.js';
 import { t } from './i18n.js';
 
 const EXE_NAMES = ['DuMate.exe'];
@@ -111,6 +112,9 @@ export function dumateRunningCached() {
 }
 
 export function candidateClientPath() {
+  // 自定义安装目录优先（2026-11-30 通用机制）
+  const custom = customExeCandidates('dumate').find((p) => { try { return fs.existsSync(p); } catch { return false; } });
+  if (custom) return custom;
   if (process.platform !== 'win32') return null;
   const candidates = [
     path.join(process.env.LOCALAPPDATA || '', 'Programs', 'DuMate', 'DuMate.exe'),

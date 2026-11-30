@@ -19,6 +19,7 @@ import {
   warmZcodeAppVersion,
 } from './zcodeClient.js';
 import { warmWorkbuddyClientPath } from './workbuddyLocal.js';
+import { warmClientDirs } from './clientDirs.js';
 import { logger } from './logger.js';
 import { t as tr } from './i18n.js';
 
@@ -504,6 +505,10 @@ export async function startScheduler() {
   // WorkBuddy 自定义安装路径发现（issue #46）：注册表 / 进程探测要起子进程，
   // 只能在这里异步预热一次；detectWorkbuddy 本身保持同步零子进程（1.6.6 白屏教训）。
   warmWorkbuddyClientPath().catch(() => {});
+  // 自定义客户端安装目录（2026-11-30 通用机制）：settings.json 里的用户手填目录灌进
+  // 进程内缓存——各线 detect*/candidateClientPath 是同步的（30s 状态轮询不能 await），
+  // 只吃缓存；面板保存走 PUT 即时刷新，这里管重启后的恢复。
+  warmClientDirs().catch(() => {});
   if (await autoCheckinEnabled()) {
     scheduleTick();
     setTimeout(() => {

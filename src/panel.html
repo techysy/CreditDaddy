@@ -634,6 +634,12 @@
                 <div class="hint" data-i18n="作用于所有出网请求：ZCode 上游、Qoder 国际版登录与凭据探测（按 IP 识别地区，国内直连会被拦）等。留空 = 清除代理，退回 HTTPS_PROXY 环境变量。">作用于所有出网请求：ZCode 上游、Qoder 国际版登录与凭据探测（按 IP 识别地区，国内直连会被拦）等。留空 = 清除代理，退回 HTTPS_PROXY 环境变量。</div>
                 <div style="display:flex;gap:8px;align-items:center;margin-top:6px"><button class="btn primary" id="znet-ok" data-i18n="保存出口">保存出口</button><span class="hint" id="znet-state"></span></div>
               </div>
+              <div class="field">
+                <label data-i18n="自定义安装目录">自定义安装目录</label>
+                <div class="hint" data-i18n="客户端装在非常规位置（如 D:\Apps）导致「本机扫描不到」时，在这里手填各产品的安装目录（含 exe 的那一级）。留空 = 用默认探测。">客户端装在非常规位置（如 D:\Apps）导致「本机扫描不到」时，在这里手填各产品的安装目录（含 exe 的那一级）。留空 = 用默认探测。</div>
+                <div id="cfg-client-dirs" style="display:flex;flex-direction:column;gap:6px;margin-top:8px"></div>
+                <div style="display:flex;gap:8px;align-items:center;margin-top:8px"><button class="btn primary" id="cfg-client-dirs-ok" data-i18n="保存目录">保存目录</button><span class="hint" id="cfg-client-dirs-state"></span></div>
+              </div>
             </div>
         
             <div class="pane" data-set-pane="comp">
@@ -1848,6 +1854,8 @@ async function loadSettings() {
     state.acInviteDefault = typeof d.autoclawInviteDefault === 'string' ? d.autoclawInviteDefault : '';
     // 后台静默下载更新开关（桌面壳更新行为；缺省 true = 静默下载现状）
     state.updateSilentDownload = d.updateSilentDownload !== false;
+    // 自定义客户端安装目录（设置→通用，2026-11-30 通用机制）
+    state.clientInstallDirs = d.clientInstallDirs && typeof d.clientInstallDirs === 'object' ? d.clientInstallDirs : {};
     if (!d.panelKeyEnabled) setKey('');   // 关闭后清掉本地缓存的旧密钥
     if (d.locale) renderLocale(d.locale);
     setLoadError('settings', null);
@@ -1934,6 +1942,50 @@ document.getElementById('cfg-update-silent')?.addEventListener('change', async (
   } catch (err) {
     toast(err.message, false);
     e.target.checked = state.updateSilentDownload !== false;   // 存失败回滚到已存值
+  }
+});
+
+// ── 自定义客户端安装目录（设置 → 通用，2026-11-30 通用机制）：装在 D:/E: 盘等
+// 非常规位置导致「本机扫描不到」时的手填兜底。整份 map 存 settings.clientInstallDirs，
+// daemon 校验存在性并即时刷新进程内缓存（detect 家族全同步，只吃缓存）。
+const CLIENT_DIR_LINES = [
+  ['zcode', 'ZCode'], ['qoder', 'Qoder'], ['qwenwork', 'QwenWork'], ['workbuddy', 'WorkBuddy'],
+  ['mirasim', 'mirasim'], ['catpaw', '妙手'], ['trae', 'Trae'], ['minimax', 'MiniMax'],
+  ['loomy', 'Loomy'], ['dumate', 'DuMate'], ['quwork', 'QuWork'], ['autoclaw', 'AutoClaw'], ['doubao', '豆包'],
+];
+function fillClientDirs() {
+  const box = document.getElementById('cfg-client-dirs');
+  if (!box) return;
+  const map = state.clientInstallDirs || {};
+  box.innerHTML = CLIENT_DIR_LINES.map(([id, label]) => {
+    const v = typeof map[id] === 'string' ? map[id] : '';
+    return '<div style="display:flex;gap:8px;align-items:center">'
+      + '<span style="min-width:84px;font-weight:600">' + esc(label) + '</span>'
+      + '<input class="input cd-dir" data-product="' + id + '" style="flex:1" placeholder="' + esc(T('留空 = 默认探测')) + '" value="' + esc(v) + '">'
+      + '</div>';
+  }).join('');
+}
+document.getElementById('cfg-client-dirs-ok')?.addEventListener('click', async () => {
+  const stateEl = document.getElementById('cfg-client-dirs-state');
+  const map = {};
+  document.querySelectorAll('#cfg-client-dirs .cd-dir').forEach((el) => {
+    const v = String(el.value || '').trim();
+    if (v) map[el.dataset.product] = v;   // 空串 = 清除该线（daemon 侧不进 map）
+  });
+  if (stateEl) stateEl.textContent = T('保存中…');
+  try {
+    const r = await api('/api/settings', { method: 'PUT', json: { clientInstallDirs: map } });
+    state.clientInstallDirs = map;
+    if (stateEl) stateEl.textContent = '';
+    const resolved = r && r.resolved ? r.resolved : {};
+    const missing = Object.keys(map).filter((p) => !resolved[p]);
+    toast(missing.length
+      ? T('已保存，但 {lines} 的目录里没找到客户端 exe（装好后即生效）', { lines: missing.join('、') })
+      : T('已保存，本机扫描立即按新目录生效'), !missing.length);
+  } catch (e) {
+    if (stateEl) stateEl.textContent = '';
+    toast(e.message, false);
+    fillClientDirs();   // 存失败回滚到已存值
   }
 });
 
@@ -7393,6 +7445,7 @@ $('btn-comp').addEventListener('click', async () => {
   fillAutoCheckin();
   fillAcInviteDefault();
   fillUpdateSilent();
+  fillClientDirs();
   $('cfg-logs-display').value = logsDisplayDefault();
   // 网络出口（全局）：预填当前顺序与脱敏代理地址
   await loadZNet();

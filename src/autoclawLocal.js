@@ -24,6 +24,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { procRunningCached } from './winProc.js';
+import { customExeCandidates } from './clientDirs.js';
 import { t } from './i18n.js';
 
 export const AUTOCLAW_EXE = 'AutoClaw.exe';
@@ -93,6 +94,9 @@ export function _setCodecForTests(codec) { codecOverride = codec || null; }
 // ── 安装 / 运行探测 ──
 
 export function candidateClientPaths() {
+  // 自定义安装目录优先（2026-11-30 通用机制）：2.x 名单在前，与内置顺序一致
+  const custom = customExeCandidates('autoclaw');
+  if (custom.length) return custom;
   if (process.platform !== 'win32') return [];
   const local = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
   return [

@@ -16,6 +16,7 @@ import path from 'node:path';
 import { execSync } from 'node:child_process';
 import { fetchMiniMaxProfile } from './minimaxClient.js';
 import { procRunningCached } from './winProc.js';
+import { customExeCandidates } from './clientDirs.js';
 
 export function minimaxHome() {
   return process.env.MINIMAX_HOME || path.join(os.homedir(), '.minimax');
@@ -99,6 +100,9 @@ function liveRecordKeys(flavor = 'cn') {
  * 寻找 MiniMax Code.exe 安装路径
  */
 export function minimaxExePath() {
+  // 自定义安装目录优先（2026-11-30 通用机制）
+  const custom = customExeCandidates('minimax').find((p) => { try { return fs.existsSync(p); } catch { return false; } });
+  if (custom) return custom;
   if (process.platform !== 'win32') return null;
   const local = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
   const cand = path.join(local, 'Programs', 'MiniMax Code', 'MiniMax Code.exe');
