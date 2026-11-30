@@ -293,3 +293,87 @@ test('ZCode 4.0: 本机扫描候选账号匹配已有账号时继承备注名并
   const flavor = store.zcodeFlavor(scanned.meta) || matched?.flavor;
   assert.equal(flavor, 'bigmodel');
 });
+
+// ── 2026-11-30 卡死事故回归：resolveOsKey 同步路径绝不 spawn PowerShell ──
+// 事故根因：enc:v2:os 凭据解密时 resolveOsKey 里 execFileSync('powershell.exe') 同步跑在
+// Electron 主进程（daemon 在壳内），原生模块缺失时一触发就把窗口冻成「未响应」。
+// 修复契约：同步 resolveOsKey 只吃缓存/原生模块，未命中返回 null 并 kick 一发异步预取；
+// PowerShell 读取只在 prefetchOsKey 的异步路径里发生。
+
+function withIsolatedZhome(fn) {
+  return async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zc-oskey-'));
+    const v2 = path.join(dir, '.zcode', 'v2');
+    fs.mkdirSync(v2, { recursive: true });
+    const prev = process.env.ZCODE_HOME;
+    process.env.ZCODE_HOME = dir;
+    zc._resetOsKeyStateForTest();
+    try { return await fn(dir, v2); } finally {
+      if (prev === undefined) delete process.env.ZCODE_HOME; else process.env.ZCODE_HOME = prev;
+      zc._resetOsKeyStateForTest();
+      zc._setPsReadForTest(null);
+      zc._setNativeKeyringForTest(undefined);
+    }
+  };
+}
+
+test('ZCode 4.0 回归: 无 enc:v2:os 密文时预取不碰读取器（自我门控，非 Windows 也成立）', withIsolatedZhome(async (dir, v2) => {
+  fs.writeFileSync(path.join(v2, 'credentials.json'), JSON.stringify({
+    zcodejwttoken: zc.encryptWithSecret('jwt.plain.sig', zc.defaultSecret(dir)),
+  }));
+  let psCalled = false;
+  zc._setNativeKeyringForTest(null);
+  zc._setPsReadForTest(async () => { psCalled = true; return null; });
+  assert.equal(await zc.prefetchOsKey({}), null, '纯 v1 环境预取应直接返回 null');
+  assert.equal(zc.resolveOsKey({}), null, '纯 v1 环境同步取密钥应返回 null');
+  assert.equal(psCalled, false, '无 os 密文绝不能白开 PowerShell');
+}));
+
+test('ZCode 4.0 回归: enc:v2:os 冷缓存下 resolveOsKey 同步返回 null 且不 spawn（卡死根因钉死）', withIsolatedZhome(async (dir, v2) => {
+  const key = crypto.randomBytes(32);
+  fs.writeFileSync(path.join(v2, 'credentials.json'), JSON.stringify({
+    'oauth:zai_cn:access_token': `enc:v2:os:${zc.keyFingerprint(key)}:aaaaaaaaaaaaaaaa.AAAAAAAAAAA.AAAAAAAAAAA`,
+  }));
+  let psCalls = 0;
+  zc._setNativeKeyringForTest(null); // 钉死「原生模块缺失」这一最易触发同步 spawn 的分支
+  zc._setPsReadForTest(async () => { psCalls += 1; return key.toString('base64url'); });
+
+  // 冷缓存：同步调用必须立刻返回 null（旧代码此刻会 execFileSync 阻塞 → 窗口未响应）
+  assert.equal(zc.resolveOsKey({}), null, '冷缓存同步路径应返回 null，不得阻塞');
+  if (process.platform === 'win32') {
+    assert.ok(zc._osKeyPrefetchInFlight() >= 1, '未命中应 kick 一发后台预取');
+    const got = await zc.prefetchOsKey({}); // 复用同一次在途预取
+    assert.ok(Buffer.isBuffer(got) && got.equals(key), '异步预取应解出 32 字节主密钥');
+    assert.ok(zc.resolveOsKey({}).equals(key), '落缓存后同步路径应命中');
+    assert.equal(psCalls, 1, 'PowerShell 读取只在异步预取里发生（同 key 并发合流）');
+  }
+}));
+
+test('ZCode 4.0 回归: 指纹不匹配的缓存密钥同步返回 null', withIsolatedZhome(async (dir, v2) => {
+  const key = crypto.randomBytes(32);
+  const other = crypto.randomBytes(32);
+  fs.writeFileSync(path.join(v2, 'credentials.json'), JSON.stringify({
+    'oauth:zai_cn:access_token': `enc:v2:os:${zc.keyFingerprint(other)}:aaaaaaaaaaaaaaaa.AAAAAAAAAAA.AAAAAAAAAAA`,
+  }));
+  zc._setNativeKeyringForTest(null);
+  zc._setPsReadForTest(async () => key.toString('base64url'));
+  if (process.platform === 'win32') {
+    await zc.prefetchOsKey({});
+    assert.equal(zc.resolveOsKey({ fingerprint: zc.keyFingerprint(other) }), null, '指纹对不上必须返回 null');
+    assert.deepEqual(zc.resolveOsKey({ fingerprint: zc.keyFingerprint(key) }), key, '指纹对得上应命中');
+  }
+}));
+
+test('ZCode 4.0 回归: 预取失败进入冷却，不在轮询里反复开 PowerShell', withIsolatedZhome(async (dir, v2) => {
+  fs.writeFileSync(path.join(v2, 'credentials.json'), JSON.stringify({
+    'oauth:zai_cn:access_token': 'enc:v2:os:deadbeefdeadbeefdeadbeef:aaaaaaaaaaaaaaaa.AAAAAAAAAAA.AAAAAAAAAAA',
+  }));
+  let psCalls = 0;
+  zc._setNativeKeyringForTest(null);
+  zc._setPsReadForTest(async () => { psCalls += 1; return null; }); // 永远失败
+  if (process.platform !== 'win32') return;
+  await zc.prefetchOsKey({});
+  await zc.prefetchOsKey({});
+  await zc.prefetchOsKey({});
+  assert.equal(psCalls, 1, '失败后冷却期内只重试一次');
+}));

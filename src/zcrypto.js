@@ -18,8 +18,17 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
+import { promisify } from 'node:util';
+
+// resolveOsKey 理论上是同步纯函数（历史接口），但 PowerShell CredRead 回退绝不能同步跑在
+// Electron 主进程里（daemon 在壳内，一跑窗口就「未响应」，2026-11-30 卡死事故根因）——
+// 这里只用 execFile 的异步版本做「后台预取」（prefetchOsKey），resolveOsKey 只吃缓存/原生模块，
+// 永不自己 spawn：未命中就本轮优雅降级（返回 null，调用方按「密钥不可用」处理），
+// 顺手 kick 一发预取，下一轮自然命中。原生 @napi-rs/keyring 是同步的，但它是直接
+// CredReadW 系统调用（微秒级、无子进程），不在此禁令之内。
+const execFileP = promisify(execFile);
 
 const require = createRequire(import.meta.url);
 
@@ -64,6 +73,35 @@ function b64u(s) {
 
 const OS_KEY_CACHE = new Map();
 const TEST_OS_KEYS = new Map();
+/** account → in-flight prefetch Promise（同 key 并发只跑一次） */
+const OS_KEY_PREFETCH = new Map();
+/** account → 上次预取失败时刻（冷却，防 30s 轮询撞开 PowerShell 风暴） */
+const OS_KEY_MISS_AT = new Map();
+const PREFETCH_COOLDOWN_MS = 60_000;
+const SERVICE = 'ZCode Credential Encryption';
+/** 测试注入的凭据读取器（async (target) => string|null），替换 PowerShell 回退 */
+let PS_READER_OVERRIDE = null;
+
+export function _setPsReadForTest(fn) {
+  PS_READER_OVERRIDE = typeof fn === 'function' ? fn : null;
+}
+
+/** 测试注入/复位原生 keyring 模块（undefined 恢复自动探测，null 视为缺失） */
+export function _setNativeKeyringForTest(mod) {
+  NATIVE_KEYRING_OVERRIDE = mod === undefined ? undefined : mod;
+}
+
+/** 测试清场：缓存 / 在途预取 / 失败冷却一起复位（否则上一用例的冷却会吞掉下一用例的注入读取器） */
+export function _resetOsKeyStateForTest() {
+  OS_KEY_CACHE.clear();
+  OS_KEY_MISS_AT.clear();
+  OS_KEY_PREFETCH.clear();
+}
+
+/** 测试观察点：当前是否有在途预取（断言「同步路径绝不自个儿 spawn」用） */
+export function _osKeyPrefetchInFlight() {
+  return OS_KEY_PREFETCH.size;
+}
 
 /** 测试注入或清除预设的 OS Key（抹平操作系统环境差异） */
 export function _setOsKeyForTest(fingerprintOrAccount, keyBuf) {
@@ -106,8 +144,11 @@ function findZcodeKeyringNode() {
 
 let nativeKeyringModule = null;
 let nativeKeyringTried = false;
+// 测试开关：undefined=自动探测；null=强制视为缺失（钉死「同步路径不 spawn」回归用例用）
+let NATIVE_KEYRING_OVERRIDE;
 
 function getNativeKeyring() {
+  if (NATIVE_KEYRING_OVERRIDE !== undefined) return NATIVE_KEYRING_OVERRIDE;
   if (nativeKeyringTried) return nativeKeyringModule;
   nativeKeyringTried = true;
   const p = findZcodeKeyringNode();
@@ -165,66 +206,146 @@ if ($r) { [Console]::Out.Write($r) }
 `;
 
 function readCredentialViaPowerShell(target) {
+  // 已禁用同步回退（2026-11-30 卡死事故）：保留函数名与脚本仅备命令行/调试引用，
+  // 运行时路径一律走 asyncReadCredentialViaPowerShell。
+  throw new Error('resolveOsKey 禁止同步 spawn PowerShell（请走 prefetchOsKey）');
+}
+
+async function asyncReadCredentialViaPowerShell(target) {
+  if (PS_READER_OVERRIDE) {
+    try { return await PS_READER_OVERRIDE(target); } catch { return null; }
+  }
   try {
-    const out = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', PS_READ_CRED_SCRIPT, target], {
+    const { stdout } = await execFileP('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', PS_READ_CRED_SCRIPT, target], {
       windowsHide: true,
       encoding: 'utf8',
-      timeout: 5000,
+      timeout: 15000,
     });
-    return out && out.trim() ? out.trim() : null;
+    return stdout && stdout.trim() ? stdout.trim() : null;
   } catch {
     return null;
   }
 }
 
-/** 获取 ZCode 4.0 当前系统的凭据加密主密钥（32 字节 AES-256 Key Buffer） */
+function normCredPath(credentialsPath) {
+  return credentialsPath
+    ? path.normalize(credentialsPath)
+    : path.normalize(path.join(process.env.ZCODE_HOME || os.homedir(), '.zcode', 'v2', 'credentials.json'));
+}
+
+function accountFromCredPath(credPath) {
+  return crypto.createHash('sha256').update(credPath).digest('hex');
+}
+
+function parseOsKeyBuf(rawPassword) {
+  if (!rawPassword || typeof rawPassword !== 'string') return null;
+  const keyBuf = Buffer.from(rawPassword.trim(), 'base64url');
+  return keyBuf.length === 32 ? keyBuf : null;
+}
+
+/** 凭据文件里是否存在 enc:v2:os 值（预取的自我门控：纯 v1/无文件环境绝不白开 PowerShell） */
+export function credentialsHasOsKeys(credsOrPath) {
+  if (credsOrPath && typeof credsOrPath === 'object') {
+    return Object.values(credsOrPath).some((v) => typeof v === 'string' && v.startsWith(ENC_V2_OS_PREFIX));
+  }
+  const credPath = typeof credsOrPath === 'string' ? credsOrPath : normCredPath();
+  try { return fs.readFileSync(credPath, 'utf8').includes('"enc:v2:os:'); } catch { return false; }
+}
+
+function cacheOsKey(account, keyBuf) {
+  OS_KEY_CACHE.set(account, keyBuf);
+  OS_KEY_CACHE.set(keyFingerprint(keyBuf), keyBuf);
+}
+
+/**
+ * 异步取 ZCode 4.0 的 OS Keyring 主密钥：原生模块 → PowerShell 异步回退 → 落缓存。
+ * @returns {Promise<Buffer|null>} 32 字节 AES key；取不到为 null（不抛）
+ */
+export async function prefetchOsKey({ credentialsPath, fingerprint } = {}) {
+  if (process.platform !== 'win32') return null;
+  const credPath = normCredPath(credentialsPath);
+  const account = accountFromCredPath(credPath);
+  // 自我门控：凭据里没有 enc:v2:os 值就无事可做（纯 v1 老环境/测试临时目录不白开 PowerShell）
+  if (!credentialsHasOsKeys(credPath)) return null;
+  // 已有缓存（account 或指纹命中）直接回，不重复开
+  const cached = OS_KEY_CACHE.get(account) || (fingerprint ? OS_KEY_CACHE.get(fingerprint) : null);
+  if (cached) return cached;
+  if (OS_KEY_PREFETCH.has(account)) return OS_KEY_PREFETCH.get(account);
+  const missAt = OS_KEY_MISS_AT.get(account);
+  if (missAt && Date.now() - missAt < PREFETCH_COOLDOWN_MS) return null;
+
+  const run = (async () => {
+    let keyBuf = null;
+    // 1. 优先 ZCode 内置 @napi-rs/keyring 原生模块（同步但只是 CredReadW 系统调用，无子进程）
+    const mod = getNativeKeyring();
+    if (mod) {
+      try {
+        let rawPassword = null;
+        if (mod.Entry) rawPassword = new mod.Entry(SERVICE, account).getPassword();
+        else if (mod.getPassword) rawPassword = mod.getPassword(SERVICE, account);
+        keyBuf = parseOsKeyBuf(rawPassword);
+      } catch {}
+    }
+    // 2. 原生模块不可用 → PowerShell 异步回退（绝不阻塞事件循环）
+    if (!keyBuf) {
+      keyBuf = parseOsKeyBuf(await asyncReadCredentialViaPowerShell(`${account}.${SERVICE}`));
+    }
+    if (keyBuf) {
+      cacheOsKey(account, keyBuf);
+      OS_KEY_MISS_AT.delete(account);
+    } else {
+      OS_KEY_MISS_AT.set(account, Date.now());
+    }
+    return keyBuf;
+  })().finally(() => OS_KEY_PREFETCH.delete(account));
+  OS_KEY_PREFETCH.set(account, run);
+  return run;
+}
+
+/** 后台补取（fire-and-forget，绝不 await、绝不打断调用方）——同步路径缓存未命中时 kick 一发 */
+function kickOsKeyPrefetch({ credentialsPath, fingerprint } = {}) {
+  if (process.platform !== 'win32') return;
+  prefetchOsKey({ credentialsPath, fingerprint }).catch(() => {});
+}
+
+/**
+ * 获取 ZCode 4.0 当前系统的凭据加密主密钥（32 字节 AES-256 Key Buffer）。
+ * 同步接口，但**永不自己 spawn**（2026-11-30 卡死事故：PowerShell 同步跑在 Electron
+ * 主进程里，一跑窗口就「未响应」）——只吃缓存/测试注入/原生模块；都拿不到返回 null，
+ * 顺手 kick 一发后台预取，下一轮（自动签到轮询 /api/status 30s 一轮）自然命中。
+ * 调用方拿到 enc:v2:os 密文应优先 await prefetchOsKey 再解密（见 zcodeLocal.js）。
+ */
 export function resolveOsKey({ credentialsPath, fingerprint } = {}) {
   if (fingerprint && TEST_OS_KEYS.has(fingerprint)) return TEST_OS_KEYS.get(fingerprint);
   if (fingerprint && OS_KEY_CACHE.has(fingerprint)) return OS_KEY_CACHE.get(fingerprint);
 
-  const credPath = credentialsPath
-    ? path.normalize(credentialsPath)
-    : path.normalize(path.join(process.env.ZCODE_HOME || os.homedir(), '.zcode', 'v2', 'credentials.json'));
-  const account = crypto.createHash('sha256').update(credPath).digest('hex');
-
+  const account = accountFromCredPath(normCredPath(credentialsPath));
   if (TEST_OS_KEYS.has(account)) return TEST_OS_KEYS.get(account);
-  if (OS_KEY_CACHE.has(account)) return OS_KEY_CACHE.get(account);
-
-  if (process.platform !== 'win32') return null;
-
-  const service = 'ZCode Credential Encryption';
-  let rawPassword = null;
-
-  // 1. 优先尝试 ZCode 内置的 @napi-rs/keyring 原生模块
-  const mod = getNativeKeyring();
-  if (mod) {
-    try {
-      if (mod.Entry) {
-        const entry = new mod.Entry(service, account);
-        rawPassword = entry.getPassword();
-      } else if (mod.getPassword) {
-        rawPassword = mod.getPassword(service, account);
-      }
-    } catch {}
+  if (OS_KEY_CACHE.has(account)) {
+    const cached = OS_KEY_CACHE.get(account);
+    return !fingerprint || keyFingerprint(cached) === fingerprint ? cached : null;
   }
 
-  // 2. 原生模块不可用时走 Windows advapi32.dll CredReadW (DPAPI)
-  if (!rawPassword) {
-    rawPassword = readCredentialViaPowerShell(`${account}.${service}`);
+  // 原生模块（同步系统调用，非子进程）命中则直接落缓存返回
+  if (process.platform === 'win32') {
+    const mod = getNativeKeyring();
+    if (mod) {
+      try {
+        let rawPassword = null;
+        if (mod.Entry) rawPassword = new mod.Entry(SERVICE, account).getPassword();
+        else if (mod.getPassword) rawPassword = mod.getPassword(SERVICE, account);
+        const keyBuf = parseOsKeyBuf(rawPassword);
+        if (keyBuf) {
+          cacheOsKey(account, keyBuf);
+          return !fingerprint || keyFingerprint(keyBuf) === fingerprint ? keyBuf : null;
+        }
+      } catch {}
+    }
   }
 
-  if (!rawPassword || typeof rawPassword !== 'string') return null;
-
-  const keyBuf = Buffer.from(rawPassword.trim(), 'base64url');
-  if (keyBuf.length !== 32) return null;
-
-  const fp = keyFingerprint(keyBuf);
-  OS_KEY_CACHE.set(account, keyBuf);
-  OS_KEY_CACHE.set(fp, keyBuf);
-
-  if (fingerprint && fp !== fingerprint) return null;
-
-  return keyBuf;
+  // 缓存与原生都未命中 → 绝不 execFileSync（卡死根因），后台预取 + 本轮 null 降级
+  kickOsKeyPrefetch({ credentialsPath, fingerprint });
+  return null;
 }
 
 /** 解密单个凭据值（支持 enc:v1、enc:v2:os 与 enc:v2:env） */
