@@ -1038,11 +1038,15 @@ test('邀请码推荐池：非空必出推荐、码必出自池内，且只对 a
   assert.ok(codes.length >= 2, '池空了：推荐行会整个消失，填码前先想清楚');
   for (const c of codes) assert.match(c, /^[A-Z0-9]{8}$/, `池内码 ${c} 不是 8 位大写字母数字（CN 前缀只是示例不是规律，别误伤）`);
 
-  // 推荐门禁：suggested 取码必须带 provider === 'autoclaw-cn' 条件——intl 是独立账号
-  // 体系，绑 CN 码只会白吃一次失败；把门禁删了这两码就会推给 intl 账号。
+  // 推荐门禁：取码必须带 provider === 'autoclaw-cn' 条件——intl 是独立账号
+  // 体系，绑 CN 码只会白吃一次失败；把门禁删了池内码就会推给 intl 账号。
   const fn = panel.slice(panel.indexOf('async function autoclawInvite'), panel.indexOf('async function autoclawMyInvite'));
   assert.ok(fn, 'autoclawInvite 函数没找到');
-  assert.match(fn, /a\.provider === 'autoclaw-cn' && AUTOCLAW_INVITE_POOL\.length/, '推荐缺 CN 线门禁（intl 账号不该看到 CN 码）');
+  assert.match(fn, /a\.provider === 'autoclaw-cn'/, '推荐缺 CN 线门禁（intl 账号不该看到 CN 码）');
+  // 自码排除（2026-11-30）：池内三码全部来自维护者自家账号，给某账号推荐时若抽中
+  // 它自己的码，用户照抄必吃上游 400001（自绑必拒）。推荐池必须先按 acInviteCode 过滤。
+  assert.match(fn, /AUTOCLAW_INVITE_POOL\.filter\(\(c\) => c\.toUpperCase\(\) !== own\)/, '推荐池没排除本账号自己的码');
+  assert.match(fn, /const own = String\(a\.acInviteCode \|\| ''\)\.toUpperCase\(\)/, '自码比对取值丢了');
   // 推荐文案与 placeholder 都带码，且推荐分支复用既有 T() key（五语词典已覆盖）
   assert.match(fn, /suggested\s*\n\s*\? T\('推荐使用邀请码 \{code\}/, '推荐文案分支丢了');
   assert.match(fn, /placeholder: suggested \? T\('输入邀请码，如 \{code\}'/, 'placeholder 推荐分支丢了');

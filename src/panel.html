@@ -5270,8 +5270,13 @@ async function autoclawInvite(id) {
   const preset = String(state.acInviteDefault || '').trim();
   // 推荐池只有 CN 线的码：只对 autoclaw-cn 账号推荐（provider 门禁，见池注释）；
   // intl 与老库里的未知形态（provider 兜底）都不推荐，走通用文案自己粘。
-  const poolPick = a.provider === 'autoclaw-cn' && AUTOCLAW_INVITE_POOL.length
-    ? AUTOCLAW_INVITE_POOL[Math.floor(Math.random() * AUTOCLAW_INVITE_POOL.length)] : null;
+  // 池里就是本账号自己的码时必须排掉（三码全来自维护者自家账号，2026-11-30 实锤）：
+  // 上游自绑必拒（400001），推自己的码等于白让吃一次失败。acInviteCode 只在开过
+  // 「我的邀请码」弹窗后才有（面板会话内记的），拿不到时按现状推——预填守卫仍兜底。
+  const own = String(a.acInviteCode || '').toUpperCase();
+  const pool = a.provider === 'autoclaw-cn'
+    ? AUTOCLAW_INVITE_POOL.filter((c) => c.toUpperCase() !== own) : [];
+  const poolPick = pool.length ? pool[Math.floor(Math.random() * pool.length)] : null;
   const suggested = preset || poolPick;
   // 预填码就是本账号自己的码时别填进去（上游必拒：You cannot bind your own invite code）
   const prefill = preset && preset.toUpperCase() !== String(a.acInviteCode || '').toUpperCase() ? preset : '';
