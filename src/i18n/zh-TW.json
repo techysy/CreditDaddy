@@ -2774,5 +2774,9 @@
   "今日已领（连签 {n} 天）": "今日已領(連簽 {n} 天)",
   "今日未领": "今日未領",
   "把本机 Qoder / WorkBuddy / ZCode 账号推为 10Router 上游连接。": "把本機 Qoder / WorkBuddy / ZCode 賬號推為 10Router 上游連接。",
-  "没有可同步的账号（qoder / 千问办公 / WorkBuddy / MiniMax / Loomy / Trae / DuMate / 灵犀 / AutoClaw 小号 / ZCode）": "沒有可同步的賬號（qoder / 千問辦公 / WorkBuddy / MiniMax / Loomy / Trae / DuMate / 靈犀系列 / AutoClaw 小號 / ZCode）"
+  "没有可同步的账号（qoder / 千问办公 / WorkBuddy / MiniMax / Loomy / Trae / DuMate / 灵犀 / AutoClaw 小号 / ZCode）": "沒有可同步的賬號（qoder / 千問辦公 / WorkBuddy / MiniMax / Loomy / Trae / DuMate / 靈犀系列 / AutoClaw 小號 / ZCode）",
+  "快照里没有 ZCode 凭据（请重新本机导入）": "快照裡沒有 ZCode 憑據（請重新本機導入）",
+  "快照里没有可用的 plan JWT（请在 ZCode 重新登录后重新导入）": "快照裡沒有可用的 plan JWT（請在 ZCode 重新登入後重新導入）",
+  "快照里没有 Z.ai coding-plan API key（10R 的 glm 连接只认它；在 ZCode 客户端登录该号后重新本机导入可补齐）": "快照裡沒有 Z.ai coding-plan API key（10R 的 glm 連接只認它；在 ZCode 客戶端登入該號後重新本機導入可補齊）",
+  "10R 暂不支持 bigmodel 账号线（glm-cn 只收平台 API key 形态），不硬推": "10R 暫不支援 bigmodel 帳號線（glm-cn 只收平台 API key 形態），不硬推"
 }

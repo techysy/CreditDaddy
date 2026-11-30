@@ -6,6 +6,22 @@
 
 ## [Unreleased]
 
+## [1.8.6] (2026-11-30)
+
+本版主题:**ZCode 账号接入 10Router 连接同步（三渠道分流：国内 plan JWT → zcode-cn / 国际 coding-plan API key → glm / bigmodel 明确跳过不硬推，凭据罐绝不随载荷出本机）+ AutoClaw 额度卡补齐逐包到期 + AutoClaw 邀请码推荐池填码上线（推荐只对国内版账号）+ npm dual-use 双用途声明随每版必带 + CI 矩阵升 Node 22（quwork/tenrouter 沙盒用例要 node:sqlite）**.
+Theme: **ZCode accounts joined the 10Router connection sync (three-channel split: CN plan JWT → zcode-cn / international coding-plan API key → glm / bigmodel explicitly skipped, credential jar never leaves this machine) + AutoClaw quota card per-batch expiry + AutoClaw invite-code recommendation pool (CN accounts only) + npm dual-use contentPolicy & DISCLOSURE shipped with every version + CI matrix upgraded to Node 22**.
+
+- **ZCode 账号接入 10Router 连接同步（三渠道分流）**：映射表补 `zcode: 'zcode-cn'`（2026-11-30 接入），同步流程按 `zcodeSyncTarget` 逐账号判渠道——
+  - **zai_cn（ZCode 4.0 国内）→ 10R `zcode-cn`**：推 plan JWT（`zcodejwttoken`，与反代网关 claimToken 同源；10R 自家 OAuth 的 accessToken 就是同一枚，T-209 双边互证）。
+  - **zai（Z.ai 国际）→ 10R `glm`**：推客户端自存的 coding-plan API key（config 明文键优先、credentials enc 键兜底，组合键形状校验）；浏览器登录快照缺 key 的明说跳过，指引重新本机导入补齐。
+  - **bigmodel → 明确跳过记原因**：10R 无对应账号线（glm-cn 纯 apikey 形态），不硬推。
+  - **rt 判定**：任何渠道不外推 refresh token（zai_cn 上游不发 rt；zai 的 rt 留在凭据罐，罐整体不出本机）；CD 无自主刷新链路，不需要 AutoClaw 式定时重推——重登/重导入后手动再同步，10R 按 JWT sub / 同 key 原位更新。
+  - **安全边界**：同步行 meta 换成只剩 loginProvider 的空壳——加密凭据罐（全部 oauth:* 密文 + config 明文 key）绝不随 transfer 载荷出本机。
+  - **面板与文案**：账号管理渠道开关加 ZCode（额度卡不推，10R 连接自身出卡）；同步弹窗提示语与「没有可同步的账号」去掉「zcode 待反代就绪后支持」；i18n 四语尾部插入。
+  - 回归：`test/tenrouter.test.js` +5 用例（映射行 / zai_cn 推 JWT 且 rt 与凭据罐不外泄 / zai 推 key 且 config 优先 / 缺 key 跳过不拖垮同轮 / bigmodel 跳过 + 旧快照按凭据键判渠道），全量 685/685；实机池 4 个真实账号分类器全中。
+- **npm dual-use 双用途声明随每版必带（161af04d）**：根 package.json 带 `"contentPolicy": {"class": "dual-use"}` + 仓库根 `DISCLOSURE` 文件（英文）且进 `files` 白名单——防 npm 恶意软件扫描误判（1.8.5 publish 曾被拦）。**红线：声明一旦随版本发出，之后版本不得移除，删除需 Trust & Safety 重新过审。**
+- **CI 矩阵 Node 20→22（fc9d1360）**：quwork/tenrouter 沙盒用例要 `node:sqlite`（>=22.5），Node 20 已 EOL；版本指纹网关用例改平台无关（b139f9bd）。
+- **仓库卫生**：1.8.5 验包脚本参数化收编为 `verify-package.cjs`（c287f0cd）；`desktop/build.json` 补 gitignore + release-check 开头 unset `ELECTRON_RUN_AS_NODE`（95beb87b）。
 - **AutoClaw 额度卡补齐逐包到期（「20,486 全绿但 1 万今晚就死」不可见修复）**（2026-11-29 实测）：AutoClaw 官方积分页逐笔带到期（每周限时激励 / 新用户积分发放 / 每日签到各有到期日），但 `agent-assetmgr/api/v2/wallets` 把每类积分抹成一个数、**不带任何到期字段**——CD 与 10Router 的额度卡此前都只能画一条满绿大数，哪笔积分何时作废完全不可见。
   - **新端点接线**（桌面客户端 credits.expiring_batches 同款读法，CN 域 2026-11-29 实测）：`GET /agent-assetmgr/api/v1/points/expiring-instances?biz_app_id=autoclaw&window_seconds=366d&page_size=100` 逐实例返回 `{ balance, expires_at }`，`page_token` 翻页（跟满 3 页）；同日到期并成一格、已过期/零余额剔除、按日升序。桶在场时**替代**分类钱包行（两者切同一笔钱，并列会让明细与分段条数两遍），窗口外（366d 之外）的钱补一条无日期「远期积分」残差行，保证明细恒等于大数；桶读不到则回落分类行（旧形态兜底），绝不拖垮额度卡。面板分段条与 soonest 倒计时（「N 于 MM-DD 到期」）由既有 parts.expiresAt 通道自动呈现，四词典 +3 条（到期积分 / 远期积分 / 远期到期积分）。
   - **签到状态以台账兜底（task 行滞后于自家台账）**：实测台账 01:06 已入账「每日签到」+200 / 「每日签到奖励」+300，而 task-list 的 `daily_signin` 仍 `incomplete`——`fetchAutoclawSigninStatus` 在 done=false 时改查 `GET /agent-assetmgr/api/v1/ledgers_std` 当日 credit 行，`description` 精确等值「每日签到」（连签加成行是另一笔，前缀匹配会双触发）即单向翻正；台账只见历史，无行 ≠ 未签，反向永不成立。自动领取职能零改动。

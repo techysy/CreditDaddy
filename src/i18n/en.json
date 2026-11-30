@@ -2774,5 +2774,9 @@
   "今日已领（连签 {n} 天）": "Already claimed today (streak {n} days)",
   "今日未领": "Not claimed today",
   "把本机 Qoder / WorkBuddy / ZCode 账号推为 10Router 上游连接。": "Push local Qoder / WorkBuddy / ZCode accounts to 10Router as upstream connections.",
-  "没有可同步的账号（qoder / 千问办公 / WorkBuddy / MiniMax / Loomy / Trae / DuMate / 灵犀 / AutoClaw 小号 / ZCode）": "No syncable accounts (Qoder / QwenWork / WorkBuddy / MiniMax / Loomy / Trae / DuMate / WPS Lingxi / AutoClaw secondary accounts / ZCode)"
+  "没有可同步的账号（qoder / 千问办公 / WorkBuddy / MiniMax / Loomy / Trae / DuMate / 灵犀 / AutoClaw 小号 / ZCode）": "No syncable accounts (Qoder / QwenWork / WorkBuddy / MiniMax / Loomy / Trae / DuMate / WPS Lingxi / AutoClaw secondary accounts / ZCode)",
+  "快照里没有 ZCode 凭据（请重新本机导入）": "The snapshot has no ZCode credentials (please re-import from the local app)",
+  "快照里没有可用的 plan JWT（请在 ZCode 重新登录后重新导入）": "No usable plan JWT in the snapshot (please sign in to ZCode again and re-import)",
+  "快照里没有 Z.ai coding-plan API key（10R 的 glm 连接只认它；在 ZCode 客户端登录该号后重新本机导入可补齐）": "No Z.ai coding-plan API key in the snapshot (the 10R glm connection only accepts it; sign in to this account in the ZCode desktop client and re-import to fill it in)",
+  "10R 暂不支持 bigmodel 账号线（glm-cn 只收平台 API key 形态），不硬推": "10R does not support the bigmodel account line yet (glm-cn only accepts platform API keys), not pushed"
 }
