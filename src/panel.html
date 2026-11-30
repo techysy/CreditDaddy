@@ -634,7 +634,7 @@
                 <div class="hint" data-i18n="作用于所有出网请求：ZCode 上游、Qoder 国际版登录与凭据探测（按 IP 识别地区，国内直连会被拦）等。留空 = 清除代理，退回 HTTPS_PROXY 环境变量。">作用于所有出网请求：ZCode 上游、Qoder 国际版登录与凭据探测（按 IP 识别地区，国内直连会被拦）等。留空 = 清除代理，退回 HTTPS_PROXY 环境变量。</div>
                 <div style="display:flex;gap:8px;align-items:center;margin-top:6px"><button class="btn primary" id="znet-ok" data-i18n="保存出口">保存出口</button><span class="hint" id="znet-state"></span></div>
               </div>
-              <div class="field">
+              <div class="field" id="cfg-client-dirs-field" hidden>
                 <label data-i18n="自定义安装目录">自定义安装目录</label>
                 <div class="hint" data-i18n="客户端装在非常规位置（如 D:\Apps）导致「本机扫描不到」时，在这里手填各产品的安装目录（含 exe 的那一级）。留空 = 用默认探测。">客户端装在非常规位置（如 D:\Apps）导致「本机扫描不到」时，在这里手填各产品的安装目录（含 exe 的那一级）。留空 = 用默认探测。</div>
                 <div id="cfg-client-dirs" style="display:flex;flex-direction:column;gap:6px;margin-top:8px"></div>
@@ -1948,23 +1948,72 @@ document.getElementById('cfg-update-silent')?.addEventListener('change', async (
 // ── 自定义客户端安装目录（设置 → 通用，2026-11-30 通用机制）：装在 D:/E: 盘等
 // 非常规位置导致「本机扫描不到」时的手填兜底。整份 map 存 settings.clientInstallDirs，
 // daemon 校验存在性并即时刷新进程内缓存（detect 家族全同步，只吃缓存）。
+// 渐进披露（2026-11-30 用户口径「自动检测不到再提示才合理」）：整块默认隐藏，只有
+// ①已配置过（必须可改可清）或 ②用户点过某页的「自定义安装目录」入口（检测失败那一刻）
+// 才出现；行清单默认只列「已配置 ∪ 库里有该线账号且客户端扫不到」，其余收进「显示全部」。
 const CLIENT_DIR_LINES = [
   ['zcode', 'ZCode'], ['qoder', 'Qoder'], ['qwenwork', 'QwenWork'], ['workbuddy', 'WorkBuddy'],
   ['mirasim', 'mirasim'], ['catpaw', '妙手'], ['trae', 'Trae'], ['minimax', 'MiniMax'],
   ['loomy', 'Loomy'], ['dumate', 'DuMate'], ['quwork', 'QuWork'], ['autoclaw', 'AutoClaw'], ['doubao', '豆包'],
 ];
-function fillClientDirs() {
-  const box = document.getElementById('cfg-client-dirs');
-  if (!box) return;
+const CLIENT_DIR_STATUS_KEY = {
+  zcode: 'zcodeClient', qoder: 'qoderClient', qwenwork: 'qwenworkClient', workbuddy: 'workbuddyClient',
+  mirasim: 'mirasimClient', catpaw: 'catpawClient', trae: 'traeClient', minimax: 'minimaxClient',
+  loomy: 'loomyClient', dumate: 'dumateClient', quwork: 'quworkClient', autoclaw: 'autoclawClient', doubao: 'doubaoClient',
+};
+const CLIENT_DIR_PROVIDER_PREFIX = {
+  zcode: 'zcode', qoder: 'qoder', qwenwork: 'qwenwork', workbuddy: 'workbuddy',
+  mirasim: 'mirasim', catpaw: 'catpaw', trae: 'trae', minimax: 'minimax',
+  loomy: 'loomy', dumate: 'dumate', quwork: 'quwork', autoclaw: 'autoclaw', doubao: 'doubao',
+};
+// 线 id → 该线是否有账号（provider 前缀匹配：qoder-cn/trae-intl/autoclaw-cn 都算本线）
+const hasLineAccount = (id) => (state.accounts || []).some((a) => String(a.provider || '').startsWith(CLIENT_DIR_PROVIDER_PREFIX[id]));
+// 线 id → 客户端扫不到（status 未回或显式 false 都算；undefined 时保守当扫不到？不——
+// 没跑过 status 就断「扫不到」是瞎报，只有 installed === false 才算数）
+const lineUndetected = (id) => {
+  const c = (state.status || {})[CLIENT_DIR_STATUS_KEY[id]];
+  return Boolean(c) && c.installed === false;
+};
+// 默认列表 = 已配置 ∪ （有该线账号且扫不到）∪ 本次入口指定的线
+function clientDirsRelevant(forced) {
   const map = state.clientInstallDirs || {};
-  box.innerHTML = CLIENT_DIR_LINES.map(([id, label]) => {
+  return CLIENT_DIR_LINES.map(([id]) => id).filter((id) =>
+    map[id] || (hasLineAccount(id) && lineUndetected(id)) || id === forced);
+}
+let clientDirsShowAll = false;
+function fillClientDirs(opts) {
+  const box = document.getElementById('cfg-client-dirs');
+  const field = document.getElementById('cfg-client-dirs-field');
+  if (!box || !field) return;
+  const map = state.clientInstallDirs || {};
+  const configured = Object.keys(map).length > 0;
+  // 整块可见性：已配置（必须可改可清）或用户点过入口（检测失败那一刻才提示）
+  field.hidden = !(configured || state.clientDirsHint);
+  if (field.hidden) { box.innerHTML = ''; return; }
+  const forced = opts && opts.focus;
+  const relevant = clientDirsRelevant(forced);
+  const lines = clientDirsShowAll ? CLIENT_DIR_LINES.map(([id]) => id) : relevant;
+  box.innerHTML = lines.map((id) => {
+    const label = (CLIENT_DIR_LINES.find((x) => x[0] === id) || [id, id])[1];
     const v = typeof map[id] === 'string' ? map[id] : '';
+    const undetected = lineUndetected(id) && hasLineAccount(id);
     return '<div style="display:flex;gap:8px;align-items:center">'
-      + '<span style="min-width:84px;font-weight:600">' + esc(label) + '</span>'
+      + '<span style="min-width:84px;font-weight:600">' + esc(label) + (undetected ? ' <span class="dim">' + T('未检测到') + '</span>' : '') + '</span>'
       + '<input class="input cd-dir" data-product="' + id + '" style="flex:1" placeholder="' + esc(T('留空 = 默认探测')) + '" value="' + esc(v) + '">'
       + '</div>';
-  }).join('');
+  }).join('')
+    + '<div style="margin-top:4px"><button class="btn" id="cfg-client-dirs-all">'
+    + (clientDirsShowAll ? T('仅显示扫描不到的产品线') : T('显示全部产品线')) + '</button></div>';
+  if (forced) {
+    const el = box.querySelector('.cd-dir[data-product="' + forced + '"]');
+    if (el) { el.focus(); el.scrollIntoView({ block: 'center' }); }
+  }
 }
+// 切换钮渲染在 box 内，委托绑 box（别绑 field：公告用例的 vm 沙箱桩没有 .closest，
+// 链式 ?.closest 会当场 TypeError 拖挂整个脚本评估）
+document.getElementById('cfg-client-dirs')?.addEventListener('click', (e) => {
+  if (e.target.closest && e.target.closest('#cfg-client-dirs-all')) { clientDirsShowAll = !clientDirsShowAll; fillClientDirs(); }
+});
 document.getElementById('cfg-client-dirs-ok')?.addEventListener('click', async () => {
   const stateEl = document.getElementById('cfg-client-dirs-state');
   const map = {};
@@ -1988,6 +2037,12 @@ document.getElementById('cfg-client-dirs-ok')?.addEventListener('click', async (
     fillClientDirs();   // 存失败回滚到已存值
   }
 });
+
+// 产品页「客户端：未安装」/扫描空结果处的入口（渐进披露：失败那一刻才提示）。
+// 点击 = 展开设置里的「自定义安装目录」并定位到该线（hint 让整块可见）。
+function clientDirsEntry(id) {
+  return ' <button class="btn" data-cd-entry="' + esc(id) + '" style="margin-left:6px">' + T('自定义安装目录') + '</button>';
+}
 
 // AutoClaw 邀请码预填（面板设置 → 通用）：保存/清空都走 settings.autoclawInviteDefault
 function fillAcInviteDefault() {
@@ -3235,7 +3290,7 @@ function renderStatus() {
   } else if (state.view === 'workbuddy' && s.workbuddyClient && s.workbuddyClient.installed === false) {
     // WorkBuddy 客户端未安装：切换线是死路（写凭据没人应用），进页就明说而不是切了才失败
     n.style.display = '';
-    n.innerHTML = T('<div class="z-row"><span class="z-label">客户端</span><span class="z-text">本机未安装 WorkBuddy 客户端：Token 导入、额度读取与每日领取不受影响；但「切换账号」需要本机客户端（切换是写入客户端凭据由其应用）。请先安装并登录客户端，再「本机导入」。</span></div>');
+    n.innerHTML = T('<div class="z-row"><span class="z-label">客户端</span><span class="z-text">本机未安装 WorkBuddy 客户端：Token 导入、额度读取与每日领取不受影响；但「切换账号」需要本机客户端（切换是写入客户端凭据由其应用）。请先安装并登录客户端，再「本机导入」。</span></div>') + clientDirsEntry('workbuddy');
   } else if (hasIntl && !s.riskIdentity && umidOffer(s)) {
     n.style.display = '';
     const busy = s.umid.installing || umidBusy;
@@ -3257,7 +3312,7 @@ function renderStatus() {
 // mirasim 客户端状态芯片 + 「打开客户端」按钮
 function mirasimClientChip(s) {
   const c = s.mirasimClient || {};
-  if (!c.installed) return T(' <span class="dim">客户端：未安装</span>');
+  if (!c.installed) return T(' <span class="dim">客户端：未安装</span>') + clientDirsEntry('mirasim');
   const canOpen = window.creditdaddy && typeof window.creditdaddy.openMirasimClient === 'function';
   return T(' <span class="dim">客户端：') + (c.running ? T('运行中') : T('未运行')) + '</span>'
     + (canOpen ? T(' <button class="btn" id="btn-miraopen" style="margin-left:4px" title="打开本机 Mirasim 客户端">打开客户端</button>') : '');
@@ -3267,7 +3322,7 @@ function mirasimClientChip(s) {
 // 妙手客户端状态芯片 + 「打开客户端」按钮
 function catpawClientChip(s) {
   const c = s.catpawClient || {};
-  if (!c.installed) return T(' <span class="dim">客户端：未安装（本机导入 / 切换需要 Windows 妙手客户端）</span>');
+  if (!c.installed) return T(' <span class="dim">客户端：未安装（本机导入 / 切换需要 Windows 妙手客户端）</span>') + clientDirsEntry('catpaw');
   const canOpen = window.creditdaddy && typeof window.creditdaddy.openCatpawClient === 'function';
   return T(' <span class="dim">客户端：') + (c.running ? T('运行中') : T('未运行')) + (c.signedIn ? '' : T(' · 未登录')) + '</span>'
     + (canOpen ? T(' <button class="btn" id="btn-cpopen" style="margin-left:4px" title="打开本机妙手客户端">打开客户端</button>') : '');
@@ -3276,7 +3331,7 @@ function catpawClientChip(s) {
 // Loomy 客户端状态芯片
 function loomyClientChip(s) {
   const c = s.loomyClient || {};
-  if (!c.installed) return T(' <span class="dim">客户端：未安装（本机导入 / 切换需要 Windows Loomy 客户端）</span>');
+  if (!c.installed) return T(' <span class="dim">客户端：未安装（本机导入 / 切换需要 Windows Loomy 客户端）</span>') + clientDirsEntry('loomy');
   return T(' <span class="dim">客户端：') + (c.running ? T('运行中') : T('未运行')) + (c.signedIn ? '' : T(' · 未登录')) + '</span>';
 }
 // Qoder 设备身份组件（Linux / fnOS）
@@ -6636,7 +6691,8 @@ async function localScan() {
       const where = state.addProduct ? prodLabel(state.addProduct) : T('Qoder / WorkBuddy / ZCode / mirasim / 妙手 / Trae / MiniMax');
       const alt = state.addProduct === 'zcode' || state.addProduct === 'mirasim' || state.addProduct === 'catpaw' ? '' : T('，或改用「浏览器登录」「粘贴 Token」');
       html += T('<div class="hint">未发现已登录的 ') + where + T(' 账号。请先在客户端登录') + alt + T('。<br>已检查：Qoder / Qoder CN 客户端数据目录、WorkBuddy 凭据目录、ZCode 数据目录、mirasim 数据目录、妙手凭据目录、Trae 数据目录、MiniMax 数据目录')
-        + (r.scannedDirs && r.scannedDirs.length ? T('、') + r.scannedDirs.map(esc).join(T('、')) : '') + '</div>';
+        + (r.scannedDirs && r.scannedDirs.length ? T('、') + r.scannedDirs.map(esc).join(T('、')) : '') + '</div>'
+        + '<div class="hint">' + T('客户端装在非常规位置导致扫不到？') + clientDirsEntry(state.addProduct && CLIENT_DIR_PROVIDER_PREFIX[state.addProduct] ? state.addProduct : 'zcode') + '</div>';
     }
     box.innerHTML = html;
     box.querySelectorAll('button[data-cid]').forEach((b) => b.addEventListener('click', async () => {
@@ -7432,20 +7488,21 @@ $('set-tabs').addEventListener('click', (e) => {
   document.querySelectorAll('#set-tabs .tab').forEach((x) => x.classList.toggle('active', x === b));
   document.querySelectorAll('#m-settings .pane[data-set-pane]').forEach((p) => p.classList.toggle('active', p.dataset.setPane === b.dataset.setTab));
 });
-$('btn-comp').addEventListener('click', async () => {
-  // 已打开再点齿轮 = 关闭（普通弹出层的开合直觉）
-  if ($('m-settings').classList.contains('show')) { closeModal('m-settings'); return; }
+// 打开设置弹层（齿轮与「自定义安装目录」入口共用）。opts.clientDirsFocus：
+// 展开安装目录区块并定位到该产品线（渐进披露的入口路径——检测失败那一刻才提示）。
+async function openSettingsModal(opts) {
   renderCompMenu();
   openModal('m-settings');
   // 每次打开都回到「通用」页签
   document.querySelectorAll('#set-tabs .tab').forEach((x) => x.classList.toggle('active', x.dataset.setTab === 'net'));
   document.querySelectorAll('#m-settings .pane[data-set-pane]').forEach((p) => p.classList.toggle('active', p.dataset.setPane === 'net'));
   await loadSettings();
+  if (opts && opts.clientDirsFocus) state.clientDirsHint = true;
   renderCompMenu();
   fillAutoCheckin();
   fillAcInviteDefault();
   fillUpdateSilent();
-  fillClientDirs();
+  fillClientDirs(opts && opts.clientDirsFocus ? { focus: opts.clientDirsFocus } : undefined);
   $('cfg-logs-display').value = logsDisplayDefault();
   // 网络出口（全局）：预填当前顺序与脱敏代理地址
   await loadZNet();
@@ -7453,6 +7510,17 @@ $('btn-comp').addEventListener('click', async () => {
   $('znet-url').value = '';
   $('znet-url').placeholder = state.zProxyUrl || (state.zHasEnvProxy ? T('跟随环境变量 HTTPS_PROXY') : 'http://192.168.31.101:7890');
   $('znet-state').textContent = '';
+}
+$('btn-comp').addEventListener('click', async () => {
+  // 已打开再点齿轮 = 关闭（普通弹出层的开合直觉）
+  if ($('m-settings').classList.contains('show')) { closeModal('m-settings'); return; }
+  await openSettingsModal();
+});
+// 入口按钮委托：notice 信息条（chip 挂处）与「添加账号」扫描空结果两处都可能渲染
+document.addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('[data-cd-entry]');
+  if (!b) return;
+  openSettingsModal({ clientDirsFocus: b.dataset.cdEntry });
 });
 $('comp-menu').addEventListener('click', (e) => {
   const toggle = e.target.closest && e.target.closest('[data-comp-toggle]');

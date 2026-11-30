@@ -2792,5 +2792,9 @@
   "保存中…": "Saving…",
   "已保存，但 {lines} 的目录里没找到客户端 exe（装好后即生效）": "Saved, but no client exe was found in the directories for {lines} (takes effect once installed)",
   "已保存，本机扫描立即按新目录生效": "Saved — local scanning now uses the new directories immediately",
-  "clientInstallDirs 必须是 {产品线: 目录} 对象": "clientInstallDirs must be a {product: directory} object"
+  "clientInstallDirs 必须是 {产品线: 目录} 对象": "clientInstallDirs must be a {product: directory} object",
+  "未检测到": "not detected",
+  "仅显示扫描不到的产品线": "Show only undetected lines",
+  "显示全部产品线": "Show all product lines",
+  "客户端装在非常规位置导致扫不到？": "Client installed in a non-standard location so scanning can't find it?"
 }

@@ -126,9 +126,21 @@ test('D 面板：区块/保存/回滚在场，线名清单与 clientDirs 在册�
   assert.match(p, /id="cfg-client-dirs"/, '安装目录区块没渲染容器');
   assert.match(p, /id="cfg-client-dirs-ok"/, '保存按钮丢了');
   assert.match(p, /state\.clientInstallDirs = d\.clientInstallDirs/, 'loadSettings 没灌 state');
-  assert.match(p, /fillClientDirs\(\);/, '打开设置弹窗没渲染清单');
+  assert.match(p, /fillClientDirs\(opts && opts\.clientDirsFocus \? \{ focus: opts\.clientDirsFocus \} : undefined\);/, '打开设置弹窗没按入口渲染清单');
   assert.match(p, /method: 'PUT', json: \{ clientInstallDirs: map \}/, '保存没发全量 map');
   assert.match(p, /fillClientDirs\(\);\s*\/\/ 存失败回滚/, '存失败没回滚输入框');
+  // 渐进披露（2026-11-30 用户口径「自动检测不到再提示才合理」）：
+  // 整块默认隐藏，只有已配置或点过入口才可见；入口挂在「未安装」chip 与扫描空结果处。
+  assert.match(p, /id="cfg-client-dirs-field" hidden/, '区块必须默认隐藏');
+  assert.match(p, /field\.hidden = !\(configured \|\| state\.clientDirsHint\)/,
+    '可见性规则丢了：已配置（可改可清）∪ 点过入口才显示');
+  assert.match(p, /function clientDirsEntry\(id\)/, '入口按钮辅助丢了');
+  assert.match(p, /data-cd-entry="/, '入口按钮标记丢了');
+  assert.match(p, /closest\('\[data-cd-entry\]'\)/, '入口点击委托丢了');
+  assert.match(p, /openSettingsModal\(\{ clientDirsFocus: b\.dataset\.cdEntry \}\)/, '入口没定位到设置里的该线');
+  assert.match(p, /clientDirsEntry\('workbuddy'\)|clientDirsEntry\('loomy'\)|clientDirsEntry\('catpaw'\)|clientDirsEntry\('mirasim'\)/,
+    '产品页「未安装」处没挂入口');
+  assert.match(p, /clientDirsEntry\(state\.addProduct/, '本机导入扫描空结果处没挂入口');
   // 交叉钉：面板线名清单 == clientDirs 在册产品线（新线漏进面板 = 静默不可配）
   const linesBlock = p.slice(p.indexOf('const CLIENT_DIR_LINES = ['));
   const ids = [...linesBlock.slice(0, linesBlock.indexOf('];')).matchAll(/\['([a-z]+)'/g)].map((m) => m[1]);
