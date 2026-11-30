@@ -2845,6 +2845,8 @@ async function handleApi(req, res, url) {
       panelKeyEnabled: panelKeyRequired(),
       locale: getLocale(),
       autoclawInviteDefault: typeof settings.autoclawInviteDefault === 'string' ? settings.autoclawInviteDefault : '',
+      // 后台静默下载更新开关（桌面壳每次检查更新前实时读；缺省 true = 维持静默下载现状）
+      updateSilentDownload: settings.updateSilentDownload !== false,
     });
   }
   if (p === '/api/settings' && method === 'PUT') {
@@ -2865,6 +2867,11 @@ async function handleApi(req, res, url) {
       resyncedCheckin = true;
     }
     if (resyncedCheckin) await resyncAutoCheckinScheduler();
+    // 后台静默下载最新版本（面板「设置 → 通用」）：桌面壳每次检查更新前实时读这份设置，
+    // 改完下次检查即生效，无需重启壳。缺省 true = 维持现状（检测到新版本后台静默下载、退出时安装）
+    if (typeof body?.updateSilentDownload === 'boolean') {
+      await saveSettings({ updateSilentDownload: body.updateSilentDownload });
+    }
     // AutoClaw 绑码弹窗的默认预填码（2026-11-29 用户要求「默认的邀请码可以预留一个我们自己的」）：
     // 空串 = 清空（退回无预填）。只做宽松形态校验（2-32 位码字符），不锁死位数——上游换码制时不至于存不进去。
     if (body?.autoclawInviteDefault !== undefined) {
@@ -2886,6 +2893,11 @@ async function handleApi(req, res, url) {
     // 「请求未携带任何设置字段」的红错（2026-11-29 验证实例实测，952e2583 漏了回包分支）
     if (body?.autoclawInviteDefault !== undefined) {
       return json(res, 200, { ok: true, panelKeyEnabled: panelKeyRequired(), locale: getLocale(), autoclawInviteDefault: String(body.autoclawInviteDefault ?? '').trim() });
+    }
+    // 只带更新开关的保存请求同样必须回 200（值在上面已落盘；落兜底 400 会让面板弹
+    // 「请求未携带任何设置字段」红错——952e2583 给预填码补分支的同款教训）
+    if (typeof body?.updateSilentDownload === 'boolean') {
+      return json(res, 200, { ok: true, panelKeyEnabled: panelKeyRequired(), locale: getLocale(), updateSilentDownload: body.updateSilentDownload });
     }
     return json(res, 400, { error: '请求未携带任何设置字段' });
   }

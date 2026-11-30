@@ -225,7 +225,8 @@ svg.ic { fill: currentColor; display: block; }
     if (st === 'checking') body = strings.checkingBody;
     else if (st === 'latest') body = strings.latestBody.replace('{current}', view.current || '');
     else if (st === 'available') {
-      body = (view.rebuild ? strings.rebuildBody : strings.availableBody)
+      // 静默下载关闭（silentDownload=false）：正文改为「点按钮才下载」的措辞
+      body = ((view.silentDownload === false ? strings.availableManualBody : (view.rebuild ? strings.rebuildBody : strings.availableBody)))
         .replace('{version}', view.version || '')
         .replace('{current}', view.current || '')
         + (view.sizeMB ? ' ' + strings.sizeSuffix.replace('{mb}', String(view.sizeMB)) : '');
@@ -266,12 +267,19 @@ svg.ic { fill: currentColor; display: block; }
       addBtn(strings.downloadInstall, 'primary', { primary: true, icon: 'i-download' });
       addBtn(strings.openReleases, 'open-releases', { icon: 'i-open-in-new' });
       addBtn(strings.later, 'close');
+    } else if (st === 'available' && view.via === 'updater' && view.silentDownload === false) {
+      // 主通道 + 静默关闭：后台没有在下载，主按钮「下载并安装」由主进程 downloadUpdate 真正处理
+      addBtn(strings.downloadInstall, 'primary', { primary: true, icon: 'i-download' });
+      addBtn(strings.openReleases, 'open-releases', { icon: 'i-open-in-new' });
+      addBtn(strings.later, 'close');
     } else if (st === 'available') {
       // updater 态：后台已在自动下载，只给「打开 Releases」作兜底，不给死按钮
       addBtn(strings.openReleases, 'open-releases', { icon: 'i-open-in-new' });
       addBtn(strings.later, 'close');
     } else if (st === 'downloading') {
-      addBtn(strings.cancel, 'close');
+      // GitHub 兜底通道可真中断（cancel）；主通道 downloadUpdate 无取消 API——
+      // 只能收进后台继续下，按钮措辞用「稍后」而不是「取消」（误语义：点了以为停了，其实在下）
+      addBtn(view.via === 'updater' ? strings.later : strings.cancel, 'close');
     } else if (st === 'downloaded') {
       addBtn(strings.installNow, 'primary', { primary: true });
       addBtn(strings.later, 'close');

@@ -43,6 +43,7 @@ let daemonInfo = { version: app.getVersion(), dataDir: '', homepage: DEFAULT_HOM
 let updateState = { available: null, downloaded: null, fallback: null };
 // available/downloaded: electron-updater 发现/已下载的版本号；fallback: { version, asset, installerPath? }
 // GitHub API 直查到的新版本（release 缺 latest.yml 导致 electron-updater 404 时的兜底通道）
+let updateSilentDownload = true;   // 后台静默下载更新开关（面板「设置→通用」；默认开=现状：检测到新版本后台静默下载，退出时安装）
 
 const serverRoot = app.isPackaged
   ? path.join(process.resourcesPath, 'creditdaddy')
@@ -180,8 +181,10 @@ async function boot() {
 }
 
 /**
- * 自动更新：启动 30 秒后和每 6 小时查一次 GitHub Releases，后台静默下载，
- * 退出时自动安装（autoInstallOnAppQuit）；托盘菜单可手动检查 / 立即重启更新。
+ * 自动更新：启动 30 秒后和每 6 小时查一次 GitHub Releases；
+ * 「后台静默下载最新版本」开关（面板设置→通用）开着时后台静默下载、退出时自动安装
+ * （autoInstallOnAppQuit）；关掉时仍检测新版本，但只在面板/托盘/更新窗提示，
+ * 用户在更新窗点「下载并安装」才真正下载。托盘菜单可手动检查 / 立即重启更新。
  * 主通道是 electron-updater（依赖 release 资产里的 latest.yml，v1.0.0 起的 release 忘传就会 404），
  * 失败时转 GitHub API 直查兜底（fetchLatestReleaseFromGitHub）。
  * Portable 版和开发模式没有自更新能力，直接跳过。
@@ -191,12 +194,26 @@ function setupAutoUpdate() {
   if (process.platform !== 'win32') return;          // macOS 构建未签名，Squirrel 装不上，先只做 Win 自更新
   if (process.env.PORTABLE_EXECUTABLE_DIR) return;   // portable 解压自包含，覆盖式更新会丢用户数据
   if (autoUpdater) {
-    autoUpdater.autoDownload = true;
     autoUpdater.autoInstallOnAppQuit = true;
-    autoUpdater.on('update-available', (info) => {
+    autoUpdater.on('update-available', async (info) => {
       // 电子更新器自己会挡降级，但挡不住「registry 与本地相同」的边缘态；双保险再比一次
       if (!isNewerVersion(info.version, app.getVersion())) return;
-      updateState.available = info.version; refreshTrayMenu(); pushUpdateUi({ phase: 'available', version: info.version, via: 'updater' });
+      // 开关在每次检查前实时读盘：面板改完下一轮检查即生效，无需重启壳。
+      // 关=仍检测但不动手下载；主通道的下载改由用户在更新窗点「下载并安装」显式触发。
+      updateSilentDownload = await readUpdateSilentSetting();
+      updateState.available = info.version; refreshTrayMenu();
+      pushUpdateUi({ phase: 'available', version: info.version, via: 'updater', silentDownload: updateSilentDownload });
+      if (!updateSilentDownload) {
+        try {
+          const n = new Notification({
+            title: Tt('CreditDaddy 有新版本'),
+            body: Tt('v{v} 已发布，可随时到托盘菜单「检查更新…」下载安装。', { v: info.version }),
+            silent: true,
+          });
+          n.on('click', () => openUpdateUi());
+          n.show();
+        } catch {}
+      }
     });
     autoUpdater.on('update-not-available', () => { updateState.available = null; refreshTrayMenu(); });
     autoUpdater.on('update-downloaded', (info) => {
@@ -216,7 +233,14 @@ function setupAutoUpdate() {
     });
     autoUpdater.on('error', () => {});   // 更新失败不影响主流程，托盘手动检查时会给出具体报错
   }
-  const check = () => {
+  const check = async () => {
+    // 每次检查前实时读开关：electron-updater 的 autoDownload 是检查时生效的状态位，
+    // 改完设置下一轮检查自动跟随，不用重启
+    try {
+      const silent = await readUpdateSilentSetting();
+      updateSilentDownload = silent;
+      if (autoUpdater) autoUpdater.autoDownload = silent;
+    } catch { /* 读不到按现状（true）走 */ }
     const p = autoUpdater
       ? autoUpdater.checkForUpdates().catch(() => checkFallbackSilently())
       : checkFallbackSilently();
@@ -224,6 +248,17 @@ function setupAutoUpdate() {
   };
   setTimeout(check, 30_000).unref?.();
   setInterval(check, 6 * 60 * 60 * 1000).unref?.();
+}
+
+/** 读面板设置里的「后台静默下载最新版本」开关（settings.json 的 updateSilentDownload）。
+ *  经 loadServerModule 走 daemon 同款 store.js——壳与 daemon 同进程，读的是同一份文件。
+ *  任何读不到/读坏的场景一律按 true（现状）回退：桌面壳更新行为不能因设置文件异常摆烂。 */
+async function readUpdateSilentSetting() {
+  try {
+    const store = await loadServerModule('src/store.js');
+    const s = await store.loadSettings();
+    return s.updateSilentDownload !== false;
+  } catch { return true; }
 }
 
 /** 版本号比较：semver 口径（预发布 < 正式版），实现在 src/buildInfo.js 可测——
@@ -374,6 +409,8 @@ function trayUpdateLabel() {
     if (updateState.fallback.rebuild) return Tt('下载同版本新构建…');
     return Tt('下载并安装新版本 v{v}…', { v: updateState.fallback.version });
   }
+  // 静默下载关闭时主通道发现的新版本不再自动下载：托盘菜单直接给出下载入口措辞
+  if (updateState.available && !updateSilentDownload) return Tt('下载并安装新版本 v{v}…', { v: updateState.available });
   return Tt('检查更新…');
 }
 
@@ -387,6 +424,7 @@ const UPDATE_HTML = path.join(__dirname, 'update-window.html');
 const UPDATE_PRELOAD = path.join(__dirname, 'preload-update.js');
 let updateWin = null;
 let updateDlCtrl = null;   // 下载中的 AbortController（关窗 → abort，不留半截文件）
+let updaterProgressHooked = false;   // download-progress 监听只挂一次（重复挂会叠加推送）
 
 let updateUi = { phase: 'idle' };   // idle | checking | latest | available | downloading | downloaded | unsupported | error
 function updateUiSupported() {
@@ -427,12 +465,15 @@ async function checkUpdateInteractiveUi() {
   if (updateState.fallback) { publishFallbackState(); return; }
   try {
     if (!autoUpdater) throw new Error(Tt('electron-updater 不可用'));
+    // 交互检查同样先实时读开关：静默关时不自动下载（autoDownload=false），改由用户点主按钮
+    updateSilentDownload = await readUpdateSilentSetting();
+    if (autoUpdater) autoUpdater.autoDownload = updateSilentDownload;
     const result = await autoUpdater.checkForUpdates();
     const v = result && result.updateInfo && result.updateInfo.version;
     if (updateState.downloaded) pushUpdateUi({ phase: 'downloaded', version: updateState.downloaded, via: 'updater' });
     // 必须「严格更新」才算新版本：checkForUpdates 的 updateInfo 只是 registry 上现有的版本，
     // 本地版本比它新（如未发布的本地构建 1.3.3 vs 已发布 1.3.2）时 !== 会误报「发现新版本」
-    else if (v && isNewerVersion(v, app.getVersion())) pushUpdateUi({ phase: 'available', version: v, via: 'updater' });
+    else if (v && isNewerVersion(v, app.getVersion())) pushUpdateUi({ phase: 'available', version: v, via: 'updater', silentDownload: updateSilentDownload });
     else pushUpdateUi({ phase: 'latest' });
   } catch {
     try {
@@ -455,7 +496,7 @@ async function checkUpdateInteractiveUi() {
     }
   }
 }
-/** 弹窗主按钮动作：available(github)→下载；downloaded→安装并退出 */
+/** 弹窗主按钮动作：available(updater, 静默关)→downloadUpdate 显式下载；available(github)→下载；downloaded→安装并退出 */
 async function updateUiPrimary() {
   if (updateUi.phase === 'downloaded') {
     if (updateState.downloaded) { quitting = true; autoUpdater.quitAndInstall(false, true); return; }
@@ -497,6 +538,34 @@ async function updateUiPrimary() {
     } finally {
       if (updateDlCtrl === myCtrl) updateDlCtrl = null;
     }
+    return;
+  }
+  // 主通道（electron-updater）+ 静默下载关闭：用户点「下载并安装」才触发下载。
+  // electron-updater 的 downloadUpdate 走它自己的进度事件，照抄官方更新窗的 percent/bytes 映射；
+  // 下载完成落 updateState.downloaded，安装复用 quitAndInstall 主路径
+  if (updateUi.phase === 'available' && updateUi.via === 'updater' && autoUpdater && updateSilentDownload === false) {
+    pushUpdateUi({ phase: 'downloading', version: updateUi.version, percent: null, mb: '0.0' });
+    try {
+      if (!updaterProgressHooked) {
+        updaterProgressHooked = true;
+        autoUpdater.on('download-progress', (prog) => {
+          if (updateUi.phase !== 'downloading' || updateUi.via !== 'updater') return;
+          pushUpdateUi({
+            phase: 'downloading', version: updateUi.version, via: 'updater',
+            percent: prog && Number.isFinite(prog.percent) ? Math.round(prog.percent) : null,
+            mb: ((prog && prog.transferred) || 0) / 1048576,
+          });
+        });
+      }
+      const item = await autoUpdater.downloadUpdate();
+      const ver = (item && item.version) || updateUi.version || updateState.available || '';
+      updateState.available = null;
+      updateState.downloaded = ver;
+      refreshTrayMenu();
+      pushUpdateUi({ phase: 'downloaded', version: ver, via: 'updater' });
+    } catch (e) {
+      pushUpdateUi({ phase: 'error', error: String((e && e.message) || e) });
+    }
   }
 }
 /** 更新窗文案（静态部分一次性下发；带参数的正文在页面上做占位符替换） */
@@ -509,6 +578,7 @@ function updateWindowStrings() {
     latestBody: Tt('当前 v{current} 已是最新版本。'),
     availableTitle: Tt('发现新版本'),
     availableBody: Tt('新版本 v{version}（当前 v{current}）可以下载安装。'),
+    availableManualBody: Tt('新版本 v{version}（当前 v{current}）已发现。已关闭后台自动下载，点下方「下载并安装」开始更新。'),
     rebuildTitle: Tt('发现同版本新构建'),
     rebuildBody: Tt('检测到 v{version} 的新构建，可能包含修复，可直接下载安装。'),
     downloadingTitle: Tt('正在下载更新'),
