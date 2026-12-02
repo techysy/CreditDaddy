@@ -238,6 +238,9 @@
   .ag-list .card > .meta .mi.right { display: none; }   /* 凭据状态并入标题行 pill，meta 只留一行小字 */
   .ag-list .card > .ag-grid { grid-area: quota; }
   .ag-list .card > .msg { grid-column: 1 / -1; margin-top: 6px; }
+  /* Antigravity 计划档位徽标：照官方客户端描边圆角小牌（Pro / Ultra），沿用面板字色与边框 */
+  .ag-tier { display: inline-flex; align-items: center; padding: 1px 6px; border: 1px solid var(--border); border-radius: 6px;
+    font-size: 10px; font-weight: 600; line-height: 1.35; color: var(--text-2); white-space: nowrap; }
   .ag-list .card .name { font-size: 14px; max-width: 150px; }
   .ag-list .card .ops { gap: 3px; }
   .ag-list .card .ops .icon-btn { width: 24px; height: 24px; padding: 3px; }
@@ -2650,6 +2653,8 @@ function cardHtml(a) {
     + '<div class="row1"><div class="name-group">'
     + T('<span class="name" data-act="rename" title="点击修改备注名">') + esc(maskName(a.name) || T('(未命名)')) + '</span>'
     + provBadges(a.provider, true, a.flavor)
+    // Antigravity 计划档位（Pro/Ultra）：照官方客户端在账号名旁画描边小徽标
+    + (a.agTier ? '<span class="ag-tier" title="' + esc(T('账号套餐档位：') + a.agTier) + '">' + esc(String(a.agTier).toUpperCase()) + '</span>' : '')
     + credDot
     // qwenwork 来源标记（2026-11-23 用户反馈）：按**凭据当前来源**区分，紧挨国内版/国际版
     // 徽章——凭据绑定了本机客户端快照路径（meta.qwenworkAuthFile，publicAccount 回布尔

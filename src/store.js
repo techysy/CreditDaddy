@@ -308,6 +308,9 @@ export function publicAccount(a) {
       ? (meta.qoderWebDead?.at || null)
       : null,
     codebuddyIdeFlavor: meta.codebuddyIdeFlavor || null,
+    // Antigravity 计划档位（Pro / Ultra 等，loadCodeAssist.currentTier，首次查额度时落 meta）：
+    // 面板照官方客户端在账号名旁画描边小徽标；未解析到就不下发，面板不渲染。
+    agTier: a.provider === 'antigravity' ? (meta.tier || null) : null,
     // qwenwork 凭据是否已绑定本机客户端快照路径（本机导入的账号、被 daemon RT 轮换同步
     // 归化的浏览器账号都有）：面板据此区分「客户端 / 浏览器」来源徽章——浏览器添加但
     // 凭据已归化到客户端的，不再标「浏览器」（2026-11-23 用户反馈）。只回布尔不回路径。

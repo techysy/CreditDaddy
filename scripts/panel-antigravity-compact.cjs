@@ -84,7 +84,7 @@ const shortNames = ['Gemini · 5h', 'Gemini · 每周', 'Claude · GPT · 5h', '
 const resetAt = ['2026-12-02T13:00:00.000Z', '2026-12-09T11:00:00.000Z', '2026-12-02T13:00:00.000Z', '2026-12-02T22:46:00.000Z'].map((x) => new Date(x).toISOString());
 for (const [id, name, pcts, partial] of accounts) {
   const parts = (partial ? names.slice(0, 2) : names).map((n, i) => ({ name: n, remainingPercentage: pcts[i], resetAt: resetAt[i], recurring: true }));
-  evalIn(`state.accounts.push({ id: '${id}', provider: 'antigravity', product: 'antigravity', name: '${name}', email: '${name}@gmail.com', token: '', meta: {} }); true`);
+  evalIn(`state.accounts.push({ id: '${id}', provider: 'antigravity', product: 'antigravity', name: '${name}', email: '${name}@gmail.com', token: '', meta: {}, agTier: ${JSON.stringify(id === 'ag-dev' ? 'Pro' : (id === 'ag-ai' ? 'Pro' : null))} }); true`);
   evalIn(`state.quotas[${JSON.stringify(id)}] = ${JSON.stringify({ parts, total: 0, remaining: 0, remainingPercentage: pcts[0] })}; true`);
 }
 evalIn(`state.status = { todayDone: {}, todayByProduct: {}, currentUid: {} };
@@ -121,6 +121,9 @@ for (const [idx, [id, name, pcts, partial]] of accounts.entries()) {
   if (id === 'ag-ai') check(card.includes('2 小时 后重置'), '.ai 的 5h 桶倒计时丢了');
   check(card.includes('data-act="quota"'), `${name} 的手动刷新按钮丢了`);
   check(card.includes('data-act="del"'), `${name} 的删除按钮丢了`);
+  // 00:24 反馈：官方客户端的 Pro 档位徽标——描边圆角小牌，名字旁边
+  if (id === 'ag-dev' || id === 'ag-ai') check(/class="ag-tier"[^>]*>PRO<\/span>/.test(card), `${name} 缺 Pro 档位徽标`);
+  if (id === 'ag-cn') check(!card.includes('ag-tier'), `${name} 无 tier 时不应渲染档位徽标`);
   // 00:14 反馈：凭据状态用呼吸灯小圆点（.dot.on.pulse），文字进 title
   check(/class="dot on( probe-warn)? pulse"/.test(card), `${name} 标题行缺凭据状态呼吸灯`);
   check(/class="dot on( probe-warn)? pulse" style="width:8px;height:8px" title="[^"]+"/.test(card), `${name} 凭据呼吸灯缺悬停说明`);
@@ -141,6 +144,7 @@ check(/\.ag-cell \.tr-q-val\s*\{[^}]*font-size:\s*21px[^}]*color:\s*var\(--ok\)/
 check(/\.ag-cell \.tr-q-val\.mid\s*\{[^}]*color:\s*var\(--warn\)/.test(html), '黄色档百分比样式不在样式表（用主题 --warn）');
 check(/\.ag-cell \.tr-q-val\.low\s*\{[^}]*color:\s*var\(--err\)/.test(html), '红色档百分比样式不在样式表');
 check(/\.ag-cell \.tr-meter\s*\{[^}]*height:\s*7px/.test(html), '7px 粗水位条样式不在样式表');
+check(/\.ag-tier\s*\{[^}]*border:\s*1px solid var\(--border\)[^}]*border-radius:\s*6px/.test(html), 'Pro 档位描边小徽标样式不在样式表');
 
 Date.now = origNow;
 if (fails.length) {
