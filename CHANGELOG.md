@@ -6,6 +6,8 @@
 
 ## [Unreleased]
 
+- **Antigravity 额度按独立窗口桶逐行展示**：产品卡此前把 5 小时/每周等多个桶压成一条「剩余 27%」和一条分段条，桶名只在悬停提示里，和 10Router 的分窗口卡对不上。现在反重力卡的每个桶单独一行（名称 + 剩余百分比 + 重置倒计时 + 三档水位条），零余额桶照样显示。
+
 - **Antigravity 图标换官方 A 标 + 额度组合桶修复**：图标改用 10R 现成的 Antigravity 官方蓝紫渐变 A 标（不是 Google G）。额度读不到（「项目 ID 读不到」）按 10R #98 修正：消费级账号 loadCodeAssist 本来就不返回 cloudaicompanionProject，固定用官方共享哨兵 `aicode-consumers` 作为 project，不再误报重登；daily-host 的 quota summary 只回 Claude/GPT 组时，从 `retrieveUserQuota` 把 gemini-* 逐模型桶按最保守剩余聚合成 Gemini Models 5h/每周两行（组合桶，10R 2026-12-01 口径）；额度请求统一走 fetchJsonRace（代理生效）。新增 2 用例钉住组合桶聚合与共享项目，专项 11/11 绿。
 
 - **Antigravity 粘贴回调兜底 + 换票走代理**：浏览器里授权成功但面板报「授权失败: fetch failed」的场景，根因是 CD 直连 `oauth2.googleapis.com` 换票失败（浏览器能通、守护进程直连不通）。现在 Google 换票 / userinfo 统一走 `fetchJsonRace`（面板代理配置或 `HTTPS_PROXY` 生效），并在浏览器登录窗加「粘贴授权回调地址」入口：把浏览器地址栏的 `localhost/callback?code=...&state=...` 整条粘回面板，服务端用同款 redirect_uri 换票并按 uid 去重入库；也支持只粘 code（state 校验在有多条存活会话时生效）。9 个专项用例全绿（含粘贴成功 / state 错配拒绝）。

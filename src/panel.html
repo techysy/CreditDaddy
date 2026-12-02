@@ -2397,6 +2397,19 @@ function creditHtml(a) {
   if (q.error) return '<div class="credit-line"><span class="dim" title="' + esc(T(q.error)) + '">' + T('积分读取失败：') + esc(q.error.slice(0, 40)) + '</span></div><div class="bar"></div>';
   if (q.empty) return T('<div class="credit-line"><span class="dim">无有效套餐（仅免费额度）</span></div><div class="bar"></div>');
 
+  // Antigravity（反重力）：额度是若干**独立窗口桶**（Gemini 5h/每周、Claude 与 GPT 5h/每周），
+  // 不能再压成一条「剩余 27%」——那会把不同模型的额度混成一个数。逐桶一行，
+  // 与 10Router 的额度窗口卡同口径：名称 + 剩余百分比 + 重置倒计时 + 水位条。
+  if (a.product === 'antigravity' && Array.isArray(q.parts) && q.parts.length) {
+    const rows = q.parts.map((p) => {
+      const pct = Number.isFinite(p.remainingPercentage) ? Math.max(0, Math.min(100, p.remainingPercentage))
+        : (p.total > 0 ? Math.max(0, Math.min(100, (p.remaining / p.total) * 100)) : 0);
+      const reset = p.resetAt ? T(' · ') + relResetHtml(p) : '';
+      return trLine(T(p.name), T('<span>剩 ') + fmtNum(pct) + '%</span>' + reset) + trMeter(pct);
+    }).join('');
+    return rows;
+  }
+
   // 妙手：Credits 钱包余额 + 当前版本（体验版 / 专业版），无「总量」口径，不画水位条
   if (a.product === 'catpaw') {
     const planBadge = q.plan ? '<span class="badge">' + esc(q.plan) + '</span>' : '';
