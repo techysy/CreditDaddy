@@ -6,6 +6,8 @@
 
 ## [Unreleased]
 
+- **Antigravity 公式 A アイコンとコンバインド クォータ バケット**：アイコンは 10R の公式 Antigravity 青紫グラデーション A マークに変更（Google G ではない）。「プロジェクト ID が読み取れない」额度失敗は 10R #98 に従って修正：Consumer アカウントは loadCodeAssist が cloudaicompanionProject を返さないのが正常なので、公式共有センチネル `aicode-consumers` を project として使い、再ログインを要求しません。daily-host の quota summary が Claude/GPT グループしか返さない場合、`retrieveUserQuota` の gemini-* バケットを最も保守的な残量で Gemini Models の 5 時間 / 週間行に集約します（10R 2026-12-01 のコンバインド バケット）。额度リクエストは fetchJsonRace 経由でプロキシが効きます。新規 2 ケースで集約と共有プロジェクトを固定、専門 11/11 green。
+
 - **Antigravity コールバック貼り付けフォールバックとプロキシ対応のトークン交換**：ブラウザーでは認証成功なのにパネルが「認証失敗: fetch failed」を出す場合、原因は CD から `oauth2.googleapis.com` への直接接続失敗（ブラウザーは Google に到達できるがデーモンは到達できない）です。トークン交換と userinfo は `fetchJsonRace`（パネルのプロキシ設定 / `HTTPS_PROXY` が有効）経由になり、ブラウザー ログイン ペインに「認証コールバック URL を貼り付け」欄を追加。アドレス バーの `localhost/callback?code=...&state=...` 全体を貼り付けると同じ redirect_uri で交換し uid で重複排除して保存します。code だけの貼り付けも可（複数セッション生存時は state 検証が働きます）。専門 9 ケースすべて green（貼り付け成功 / state 不一致拒否を含む）。
 
 - **Antigravity ログインは常にシステム ブラウザーを使用**：Google アカウント ページは CreditDaddy の組み込みコンテナー ウィンドウの古い Chromium フィンガープリントを拒否します（「ブラウザーはサポートされていません」）。永続 Google セッション スロットも同じコンテナー ウィンドウなので、スロットを切り替えても解決しません。この回線はシステム ブラウザーだけを使い、セッション スロット選択を隠し、理由を明示します。認証リンクの再クリックもシステム ブラウザーで開きます。

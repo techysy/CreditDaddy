@@ -6,6 +6,8 @@
 
 ## [Unreleased]
 
+- **Antigravity 공식 A 아이콘 및 결합 할당량 버킷**: 아이콘은 10R의 공식 Antigravity 청보라 그라데이션 A 마크로 변경(Google G 아님). "프로젝트 ID를 읽을 수 없음" 할당량 오류는 10R #98에 따라 수정: 소비자 계정은 loadCodeAssist가 cloudaicompanionProject를 반환하지 않는 것이 정상이므로 공식 공유 센티넬 `aicode-consumers`를 project로 사용하고 재로그인을 요구하지 않습니다. daily-host 요약이 Claude/GPT 그룹만 반환하면 `retrieveUserQuota`의 gemini-* 버킷을 가장 보수적인 잔여량으로 Gemini Models 5시간/주간 행으로 집계합니다(10R 2026-12-01 결합 버킷). 할당량 요청은 fetchJsonRace를 거쳐 프록시가 적용됩니다. 새 2케이스로 집계와 공유 프로젝트를 고정, 전용 11/11 통과.
+
 - **Antigravity 콜백 붙여넣기 폴백 및 프록시 지원 토큰 교환**: 브라우저에서는 인증이 성공했는데 패널에 "인증 실패: fetch failed"가 표시되는 경우, 원인은 CD가 `oauth2.googleapis.com`에 직접 연결하지 못하는 반면 브라우저는 Google에 연결되는 것입니다. 토큰 교환과 userinfo는 이제 `fetchJsonRace`(패널 프록시 설정 / `HTTPS_PROXY` 적용)를 거치며, 브라우저 로그인 창에 "인증 콜백 URL 붙여넣기" 입력란이 추가되었습니다. 주소 표시줄의 `localhost/callback?code=...&state=...` 전체를 붙여넣으면 동일한 redirect_uri로 교환하고 uid로 중복을 제거해 저장합니다. code만 붙여넣기도 가능합니다(여러 세션이 살아있을 때 state 검증 적용). 전용 9케이스 모두 통과(붙여넣기 성공/state 불일치 거부 포함).
 
 - **Antigravity 로그인은 항상 시스템 브라우저 사용**: Google 계정 페이지는 CreditDaddy 내장 컨테이너 창의 오래된 Chromium 지문을 거부합니다("브라우저가 더 이상 지원되지 않음"). 영구 Google 세션 슬롯도 동일한 컨테이너 창이므로 슬롯을 바꿔도 해결되지 않습니다. 이 라인은 시스템 브라우저만 사용하고 세션 슬롯 선택을 숨기며 이유를 명시합니다. 인증 링크 재클릭도 시스템 브라우저로 열립니다.

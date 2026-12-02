@@ -12,7 +12,7 @@ import {
   buildAuthorizeUrl, parseCallbackQuery,
   startAntigravityLogin, pollAntigravityLogin, completeAntigravityFromCallback, _resetForTests,
 } from '../src/antigravityAuth.js';
-import { parseQuotaSummary, parseModelQuotas, fetchAntigravityQuota } from '../src/antigravityClient.js';
+import { parseQuotaSummary, parseGeminiQuota, parseModelQuotas, fetchAntigravityQuota } from '../src/antigravityClient.js';
 import { productImpl } from '../src/providers.js';
 import { productOf } from '../src/constants.js';
 import { mapProviderId } from '../src/tenrouterAccounts.js';
@@ -232,6 +232,48 @@ test('粘贴回调：完整 localhost URL 换票成功，state 错配被拒', as
     _setViaProxyForTests(null);
     _resetForTests();
   }
+});
+
+test('组合桶：Gemini 逐模型桶按最保守剩余聚合成 5h / 每周两行', () => {
+  const now = Date.now();
+  const parts = parseGeminiQuota({
+    buckets: [
+      { modelId: 'gemini-3.1-pro-high', remainingFraction: 0.8, resetTime: new Date(now + 2 * 3600_000).toISOString() },
+      { modelId: 'gemini-3.8-flash-high', remainingFraction: 0.4, resetTime: new Date(now + 2 * 3600_000).toISOString() },
+      { modelId: 'gemini-3.8-flash-medium', remainingFraction: 0.9, resetTime: new Date(now + 20 * 3600_000).toISOString() },
+      { modelId: 'claude-sonnet-5-5', remainingFraction: 0.05 },
+    ],
+  }, now);
+  assert.equal(parts.length, 2);
+  assert.equal(parts[0].name, 'Gemini Models · 5 小时窗口');
+  assert.equal(parts[0].remainingPercentage, 40, '同窗口取最保守剩余');
+  assert.equal(parts[1].name, 'Gemini Models · 每周窗口');
+  assert.equal(parts[1].remainingPercentage, 90);
+});
+
+test('消费级共享项目：loadCodeAssist 无 project 时用 aicode-consumers 仍能取额度', async () => {
+  let sawProject = '';
+  const ctx = {
+    fetchImpl: async (url, opts) => {
+      const body = opts?.body || '';
+      if (url.includes('loadCodeAssist')) return { ok: true, status: 200, json: async () => ({ allowedTiers: [{ isDefault: true, id: 'standard-tier' }] }) };
+      if (url.includes('/token')) return { ok: true, status: 200, body: { access_token: 'new', expires_in: 1800 } };
+      if (url.includes('retrieveUserQuotaSummary')) {
+        sawProject = JSON.parse(body).project;
+        return { ok: true, status: 200, json: async () => ({ groups: [{ displayName: 'Claude and GPT models', buckets: [{ bucketId: '5h', remainingFraction: 0.7 }] }] }) };
+      }
+      if (url.includes('retrieveUserQuota')) {
+        return { ok: true, status: 200, json: async () => ({ buckets: [{ modelId: 'gemini-3.1-pro-high', remainingFraction: 0.5, resetTime: new Date(Date.now() + 2 * 3600_000).toISOString() }] }) };
+      }
+      return { ok: false, status: 404 };
+    },
+    onMeta: async (m) => { ctx.meta = m; },
+  };
+  const q = await fetchAntigravityQuota({ provider: 'antigravity', token: 'tok', refreshToken: null, meta: {} }, ctx);
+  assert.equal(sawProject, 'aicode-consumers');
+  assert.equal(ctx.meta.consumerFallback, true);
+  assert.equal(q.parts.length, 2, 'Claude 组 + Gemini 组合桶都在');
+  assert.ok(q.parts.some((p) => p.name === 'Gemini Models · 5 小时窗口' && p.remainingPercentage === 50));
 });
 
 test('隔离红线：antigravity 独立产品线、不签到、绝不进 10Router 同步映射', () => {

@@ -14,6 +14,7 @@
 import { FETCH_TIMEOUT_MS } from './constants.js';
 import { t } from './i18n.js';
 import { refreshAccessToken } from './antigravityAuth.js';
+import { fetchJsonRace } from './zcodeClient.js';
 
 const IDE_BASE = 'https://daily-cloudcode-pa.googleapis.com';
 const LOAD_PROJECT_URL = 'https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist';
@@ -23,6 +24,12 @@ const SUMMARY_URLS = [
   'https://cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary',
 ];
 const MODELS_URL = `${IDE_BASE}/v1internal:fetchAvailableModels`;
+const GEMINI_QUOTA_URL = `${IDE_BASE}/v1internal:retrieveUserQuota`;
+// 10R #98：消费级/免费档 Antigravity 账号的 loadCodeAssist 不返回
+// cloudaicompanionProject，onboardUser 对这类账号也只回 done:true；
+// 官方消费级共享哨兵项目才是这些账号的正确 project，三个 quota RPC 都认它。
+const CONSUMER_PROJECT_ID = 'aicode-consumers';
+const GEMINI_WINDOW_MS = 6 * 60 * 60 * 1000;
 const USER_AGENT = 'antigravity/ide/2.32.1 darwin/arm64';
 const CLIENT_METADATA = { ideType: 9, platform: 5, pluginType: 2 };   // platform=5=Windows（本机口径）
 
@@ -30,7 +37,17 @@ function authError(message) {
   return Object.assign(new Error(message), { auth: true });
 }
 
-async function req(url, { method = 'GET', headers = {}, body, fetchImpl = fetch } = {}) {
+async function req(url, { method = 'GET', headers = {}, body, fetchImpl = null } = {}) {
+  // 生产默认走 fetchJsonRace：CD 直连 Google 在用户网络里会 fetch failed，
+  // 面板代理配置 / HTTPS_PROXY 经这条才生效（与换票/登录统一）。
+  if (fetchImpl === null) {
+    return fetchJsonRace(url, {
+      method,
+      headers: { Accept: 'application/json', ...headers },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+      timeoutMs: FETCH_TIMEOUT_MS,
+    });
+  }
   return fetchImpl(url, {
     method,
     headers: { Accept: 'application/json', ...headers },
@@ -41,7 +58,7 @@ async function req(url, { method = 'GET', headers = {}, body, fetchImpl = fetch 
 
 /** 带一次 refresh 重试的请求；新 token 对通过 ctx.onRefresh 回写账号库 */
 async function withAuth(account, ctx, fn) {
-  const doFetch = (token, extra = {}) => fn(token, ctx.fetchImpl || fetch, extra);
+  const doFetch = (token, extra = {}) => fn(token, ctx.fetchImpl || null, extra);
   let r = await doFetch(account.token);
   if (r.status !== 401 && r.status !== 403) return r;
   if (!account.refreshToken) throw authError(t('Antigravity 凭据已过期，请重新浏览器登录'));
@@ -56,7 +73,7 @@ async function withAuth(account, ctx, fn) {
 }
 
 /** loadCodeAssist → projectId / tier；失败返回 null（额度接口可自己带 project 兜底） */
-export async function loadCodeAssist(token, { fetchImpl = fetch } = {}) {
+export async function loadCodeAssist(token, { fetchImpl = null } = {}) {
   try {
     const res = await req(LOAD_PROJECT_URL, {
       method: 'POST',
@@ -140,6 +157,41 @@ export function parseQuotaSummary(data) {
 }
 
 /** fetchAvailableModels 兜底：逐模型配额（同样百分比口径） */
+/**
+ * 10R 2026-12-01 组合桶：daily-host 的 retrieveUserQuotaSummary 只回 Claude/GPT 组时，
+ * retrieveUserQuota 里的 gemini-* 逐模型桶要按「剩余比例取最保守值」聚合成
+ * Gemini Models 的 5h / 每周两行（reset 超过 6h 判 weekly）。
+ */
+export function parseGeminiQuota(data, now = Date.now()) {
+  const buckets = Array.isArray(data?.buckets) ? data.buckets : [];
+  const best = {};
+  for (const b of buckets) {
+    if (!/^gemini/i.test(String(b?.modelId || ''))) continue;
+    if (b?.disabled === true) continue;
+    const f = fraction(b);
+    if (f === null || f < 0) continue;
+    const remaining = Math.min(1, f);
+    const resetMs = Date.parse(String(b?.resetTime ?? ''));
+    const validReset = Number.isFinite(resetMs);
+    const w = validReset && resetMs - now > GEMINI_WINDOW_MS ? 'weekly' : '5h';
+    const resetAt = validReset ? new Date(resetMs).toISOString() : null;
+    const prev = best[w];
+    // 最保守：剩余少的赢；一样低则取更早重置（真正卡住额度的那条）
+    if (!prev || remaining < prev.remaining ||
+      (remaining === prev.remaining && resetAt && (!prev.resetAt || resetAt < prev.resetAt))) {
+      best[w] = { remaining, resetAt };
+    }
+  }
+  return Object.entries(best).map(([w, v]) => ({
+    name: `Gemini Models · ${w === '5h' ? t('5 小时窗口') : t('每周窗口')}`,
+    total: 0, used: 0, remaining: 0,
+    remainingPercentage: Math.max(0, Math.min(100, Math.round(v.remaining * 10000) / 100)),
+    percentScale: true, recurring: true,
+    resetAt: v.resetAt,
+    unlimited: !v.resetAt && v.remaining >= 1,
+  }));
+}
+
 export function parseModelQuotas(data, { importantModels = null } = {}) {
   const models = data?.models;
   if (!models || typeof models !== 'object') return [];
@@ -174,14 +226,15 @@ export async function fetchAntigravityQuota(account, ctx = {}) {
     'X-Client-Name': 'antigravity',
     'X-Client-Version': '2.32.1',
   });
-  // 1) projectId：库里有就用，没现成的实时 loadCodeAssist 解析并回写 meta
+  // 1) projectId：库里有就用，没现成的实时 loadCodeAssist 解析并回写 meta。
+  // 10R #98：消费级账号 loadCodeAssist 没有 cloudaicompanionProject，
+  // 正确项目就是官方共享哨兵 aicode-consumers——绝不用它判断「额度读不到」。
   let projectId = account.meta?.projectId || null;
   if (!projectId) {
     const sub = await loadCodeAssist(account.token, { fetchImpl });
-    projectId = sub?.projectId || null;
-    if (projectId) await ctx.onMeta?.({ projectId, tier: sub?.tier || null });
+    projectId = sub?.projectId || CONSUMER_PROJECT_ID;
+    await ctx.onMeta?.({ projectId, tier: sub?.tier || null, consumerFallback: !sub?.projectId });
   }
-  if (!projectId) throw new Error(t('Antigravity 项目 ID 读不到（loadCodeAssist 无返回），请重新浏览器登录'));
 
   // 2) summary 三主机依次尝试，第一份带可用 groups 的胜出（10R daily-first 口径）
   let lastStatus = 0;
@@ -195,7 +248,17 @@ export async function fetchAntigravityQuota(account, ctx = {}) {
     if (parts.length) break;
   }
 
-  // 3) summary 全挂 → fetchAvailableModels 兜底
+  // 3) 组合桶（10R 2026-12-01）：daily summary 只回 Claude/GPT 组时，
+  // retrieveUserQuota 的 gemini-* 桶按最保守剩余聚合成 Gemini Models 5h/每周两行。
+  if (!parts.some((p) => p.name.startsWith('Gemini Models'))) {
+    const r = await withAuth(account, ctx, (token, f) => req(GEMINI_QUOTA_URL, { method: 'POST', fetchImpl: f, headers: headers(token), body: { project: projectId } }));
+    if (r.ok) {
+      const raw = await r.json().catch(() => null);
+      parts.push(...parseGeminiQuota(raw));
+    }
+  }
+
+  // 4) summary + 组合桶全挂 → fetchAvailableModels 兜底
   if (!parts.length) {
     const r = await withAuth(account, ctx, (token, f) => req(MODELS_URL, { method: 'POST', fetchImpl: f, headers: headers(token), body: { project: projectId } }));
     if (r.status === 401 || r.status === 403) throw authError(t('Antigravity 凭据已过期，请重新浏览器登录'));
