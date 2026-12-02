@@ -119,6 +119,10 @@ for (const [idx, [id, name, pcts]] of accounts.entries()) {
   check(card.includes('data-act="quota"'), `${name} 的手动刷新按钮丢了`);
   check(card.includes('data-act="del"'), `${name} 的删除按钮丢了`);
   check(card.includes('凭据状态') || card.includes('有效期至'), `${name} 的凭据状态行丢了`);
+  // 21:12 反馈：左边篇幅太大——左列压窄（128px 起）+ 凭据状态收成标题行小 pill
+  check(/grid-template-columns:\s*minmax\(128px,\s*1fr\)\s*minmax\(520px/.test(html), '左列 128px 起的压窄规则不在样式表');
+  check(/\.ag-list \.card > \.meta \.mi\.right\s*\{\s*display:\s*none/.test(html), 'meta 右列（凭据状态行）未在极简行隐藏');
+
 }
 
 evalIn(`state.view = 'qoder'; state.accounts = [{ id: 'q1', provider: 'qoder', product: 'qoder', name: 'Q', token: '', meta: {} }];
@@ -127,9 +131,9 @@ check(!elemFor('list').classList.contains('ag-list'), '切到 Qoder 页后 ag-li
 check(!elemFor('list')._innerHTML.includes('ag-grid'), 'Qoder 页混进了反重力额度卡');
 
 // CSS 门钉：浅灰圆角小卡 + 21px 大字 + 7px 粗条 + 三档配色必须真在样式表里
-check(/\.ag-cell\s*\{[^}]*border-radius:\s*10px[^}]*background:\s*var\(--hover\)/.test(html), 'ag-cell 的浅灰圆角小卡样式不在样式表');
+check(/\.ag-cell\s*\{[^}]*border-radius:\s*10px[^}]*background:\s*var\(--tertiary\)/.test(html), 'ag-cell 的浅灰圆角小卡样式不在样式表（底色用面板 --tertiary）');
 check(/\.ag-cell \.tr-q-val\s*\{[^}]*font-size:\s*21px[^}]*color:\s*var\(--ok\)/.test(html), '大字绿色百分比样式不在样式表');
-check(/\.ag-cell \.tr-q-val\.mid\s*\{[^}]*color:\s*#d97706/.test(html), '黄色档百分比样式不在样式表');
+check(/\.ag-cell \.tr-q-val\.mid\s*\{[^}]*color:\s*var\(--warn\)/.test(html), '黄色档百分比样式不在样式表（用主题 --warn）');
 check(/\.ag-cell \.tr-q-val\.low\s*\{[^}]*color:\s*var\(--err\)/.test(html), '红色档百分比样式不在样式表');
 check(/\.ag-cell \.tr-meter\s*\{[^}]*height:\s*7px/.test(html), '7px 粗水位条样式不在样式表');
 

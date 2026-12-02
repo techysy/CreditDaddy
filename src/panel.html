@@ -229,16 +229,19 @@
   /* 反重力额度卡（按批准的示意图复刻）：一个账号一张大卡，左侧账号名/凭据，
      右侧四个独立的浅灰圆角小卡横排——大字百分比 + 粗水位条 + 倒计时，一屏看完。 */
   .list.ag-list { grid-template-columns: minmax(0, 1fr); gap: 10px; }
-  .ag-list .card { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(460px, 3fr);
-    grid-template-areas: "head quota" "meta quota"; align-items: center; column-gap: 16px;
-    padding: 12px 16px; border-radius: 13px; }
-  .ag-list .card > .row1 { grid-area: head; margin-bottom: 4px; min-height: 24px; }
-  .ag-list .card > .meta { grid-area: meta; margin-bottom: 0; }
+  .ag-list .card { display: grid; grid-template-columns: minmax(128px, 1fr) minmax(520px, 4fr);
+    grid-template-areas: "head quota" "meta quota"; align-items: center; column-gap: 12px;
+    padding: 10px 14px; border-radius: 13px; }
+  .ag-list .card > .row1 { grid-area: head; margin-bottom: 2px; min-height: 24px; flex-wrap: nowrap; }
+  .ag-list .card > .meta { grid-area: meta; margin-bottom: 0; display: block; }
+  .ag-list .card > .meta .mi { white-space: nowrap; }
+  .ag-list .card > .meta .mi.right { display: none; }   /* 凭据状态并入标题行 pill，meta 只留一行小字 */
   .ag-list .card > .ag-grid { grid-area: quota; }
   .ag-list .card > .msg { grid-column: 1 / -1; margin-top: 6px; }
-  .ag-list .card .name { font-size: 15px; }
-  .ag-list .card .ops .icon-btn { width: 26px; height: 26px; }
-  @media (max-width: 900px) { .ag-list .card { grid-template-columns: 1fr; grid-template-areas: "head" "meta" "quota"; } }
+  .ag-list .card .name { font-size: 14px; max-width: 150px; }
+  .ag-list .card .ops { gap: 3px; }
+  .ag-list .card .ops .icon-btn { width: 24px; height: 24px; padding: 3px; }
+  @media (max-width: 900px) { .ag-list .card { grid-template-columns: 1fr; grid-template-areas: "head" "meta" "quota"; } .ag-list .card > .meta .mi.right { display: flex; } }
   .card { position: relative; padding: 11px 12px 12px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border-subtle); transition: background .12s, border-color .12s; min-width: 0; }
   .card:hover { background: var(--hover); border-color: var(--border-strong); }
   .row1 { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 28px; margin-bottom: 7px; }
@@ -545,18 +548,20 @@
   .tr-line { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: 12px; margin-top: 6px; }
   .card .tr-line { margin-top: 6px; font-size: 11.5px; }
   .card .tr-meter { margin-top: 2px; }
-  /* 反重力额度小卡：四桶横排，每桶一块浅灰圆角卡——名称 + 大字百分比（绿/黄/红）
-     + 粗水位条 + 重置倒计时；完整桶名进 title。 */
+  /* 反重力额度小卡：四桶横排，每桶一块小卡——名称 + 大字百分比（绿/黄/红，取主题
+     现行的 --ok/--warn/--err）+ 粗水位条 + 重置倒计时；完整桶名进 title。
+     底色/圆角/边框全用面板既有变量（--tertiary 底、--border-subtle 边），暗色与
+     狂野派主题走同一套变量，不另起配色。 */
   .ag-grid { display: flex; gap: 8px; margin-top: 0; }
   .ag-cell { flex: 1 1 0; min-width: 0; padding: 8px 10px 9px; border-radius: 10px;
-    background: var(--hover); border: 1px solid var(--border-subtle); }
-  html[data-theme="dark"] .ag-cell, html[data-theme="brutal"] .ag-cell { background: rgba(255,255,255,.06); }
+    background: var(--tertiary); border: 1px solid var(--border-subtle); }
   .ag-cell .tr-line { display: block; margin: 0; font-size: 11px; line-height: 1.2; }
   .ag-cell .tr-q-name { display: block; font-size: 11px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .ag-cell .tr-q-val { display: block; font-size: 21px; font-weight: 700; line-height: 1.15; margin-top: 1px; color: var(--ok); }
-  .ag-cell .tr-q-val.mid { color: #d97706; }
+  .ag-cell .tr-q-val.mid { color: var(--warn); }
   .ag-cell .tr-q-val.low { color: var(--err); }
   .ag-cell .tr-reset { display: block; font-size: 11px; margin-top: 5px; white-space: nowrap; }
+  .ag-cell .tr-reset.soon { color: var(--err); font-weight: 600; }
   .ag-cell .tr-meter { height: 7px; margin-top: 5px; border-radius: 4px; }
   .ag-cell .tr-meter span { border-radius: 4px; }
   .card .mirasim-windows { margin-top: 4px; padding-top: 4px; border-top: 1px dashed var(--border-subtle); }
@@ -2626,6 +2631,10 @@ function cardHtml(a) {
   const st = statusOf(a);
   const ex = expiryCell(a);
   const ident = a.email || maskPhone(a.phone) || (a.uid ? 'UID ' + a.uid.slice(0, 8) : a.tokenMasked);
+  // 反重力极简行：凭据状态收成标题行的小 pill（示意图口径「● 凭据有效」），meta 的右列不再占宽
+  const credPill = a.product === 'antigravity'
+    ? '<span class="pill' + (ex.warn ? ' fail' : '') + '" title="' + esc(ex.title || (ex.isPlan ? T('套餐到期') : ex.isAuto ? T('凭据状态') : T('有效期至')) + '：' + ex.label) + '">' + esc(ex.label) + '</span>'
+    : '';
   const isCurrent = isClientCurrent(a);
   const canCheckin = CHECKIN_PRODUCTS.has(a.product);
   const credit = creditHtml(a);
@@ -2633,6 +2642,7 @@ function cardHtml(a) {
     + '<div class="row1"><div class="name-group">'
     + T('<span class="name" data-act="rename" title="点击修改备注名">') + esc(maskName(a.name) || T('(未命名)')) + '</span>'
     + provBadges(a.provider, true, a.flavor)
+    + credPill
     // qwenwork 来源标记（2026-11-23 用户反馈）：按**凭据当前来源**区分，紧挨国内版/国际版
     // 徽章——凭据绑定了本机客户端快照路径（meta.qwenworkAuthFile，publicAccount 回布尔
     // qwenworkAuthFile）就标「客户端」：本机导入的账号、浏览器添加后被 RT 轮换同步归化的

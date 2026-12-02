@@ -20,7 +20,7 @@ function runStub() {
   });
 }
 
-test('面板反重力示意图复刻：三个账号一行四块小卡，大字三档配色+粗条+倒计时齐全', async () => {
+test('面板反重力额度卡：一行四块小卡 + 左列压窄（凭据状态收成标题行 pill）', async () => {
   const out = await runStub();
   assert.equal(out.code, 0, 'DOM 桩未通过：\n' + (out.stdout + out.stderr).slice(-2000));
   assert.match(out.stdout, /ANTIGRAVITY COMPACT OK/);
