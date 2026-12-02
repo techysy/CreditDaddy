@@ -226,9 +226,14 @@
 
   /* cards */
   .list { display: grid; grid-template-columns: repeat(auto-fill, minmax(440px, 1fr)); gap: 10px; padding: 10px; }
-  /* 反重力额度：每桶一行太占纵向（3 个账号就铺满首屏）。同视图压窄最小卡宽，
-     让两张卡并排；额度收进 2×2 紧凑格，四个桶的百分比 / 倒计时 / 条一条不丢。 */
-  .list.ag-list { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
+  /* 反重力额度：照 mira 账号页的极简口径——一个账号一行，右侧只留 5h / 7d 两列，
+     整屏一页放得下。完整桶名与逐桶数值进 title，悬停可看。 */
+  .list.ag-list { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .ag-list .card { padding: 7px 12px; border-radius: 9px; }
+  .ag-list .card .row1 { margin-bottom: 2px; min-height: 22px; }
+  .ag-list .card .meta { margin-bottom: 6px; }
+  .ag-list .card .name { font-size: 13px; }
+  .ag-list .card .ops .icon-btn { width: 24px; height: 24px; padding: 3px; }
   .card { position: relative; padding: 11px 12px 12px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border-subtle); transition: background .12s, border-color .12s; min-width: 0; }
   .card:hover { background: var(--hover); border-color: var(--border-strong); }
   .row1 { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 28px; margin-bottom: 7px; }
@@ -535,14 +540,15 @@
   .tr-line { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: 12px; margin-top: 6px; }
   .card .tr-line { margin-top: 6px; font-size: 11.5px; }
   .card .tr-meter { margin-top: 2px; }
-  /* 反重力额度格：一行放两个窗口桶，四个桶只占两行；条贴数值下方，悬停看完整名称 */
-  .ag-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 12px; margin-top: 4px; }
-  .ag-cell { min-width: 0; }
-  .ag-cell .tr-line { display: block; margin: 0; font-size: 11px; line-height: 1.35; }
-  .ag-cell .tr-q-name { display: block; font-size: 10px; color: var(--text-3); letter-spacing: -.15px; }
-  .ag-cell .tr-q-val { display: block; font-size: 11px; }
-  .ag-cell .tr-reset { font-size: 10.5px; margin-top: 0; }
-  .ag-cell .tr-meter { height: 4px; margin-top: 2px; }
+  /* 反重力极简额度行：账号名在左，右侧 5h / 7d 两列百分比 + 细条 + 倒计时；
+     四个原生桶（Gemini/Claude × 5h/周）按窗口聚合成一列，逐桶明细进 title。 */
+  .ag-grid { display: flex; gap: 0; margin-top: 3px; }
+  .ag-cell { flex: 0 0 96px; min-width: 0; text-align: center; }
+  .ag-cell .tr-line { display: block; margin: 0; font-size: 11px; line-height: 1.25; }
+  .ag-cell .tr-q-name { display: block; font-size: 10px; color: var(--text-3); }
+  .ag-cell .tr-q-val { display: block; font-size: 11px; font-weight: 600; }
+  .ag-cell .tr-reset { display: block; font-size: 10px; margin-top: 0; }
+  .ag-cell .tr-meter { height: 3px; margin-top: 2px; }
   .card .mirasim-windows { margin-top: 4px; padding-top: 4px; border-top: 1px dashed var(--border-subtle); }
   .tr-summary { display: flex; align-items: baseline; gap: 6px; font-size: 12px; margin-top: 6px; }
   .tr-sum-txt { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -2408,15 +2414,28 @@ function creditHtml(a) {
   if (q.error) return '<div class="credit-line"><span class="dim" title="' + esc(T(q.error)) + '">' + T('积分读取失败：') + esc(q.error.slice(0, 40)) + '</span></div><div class="bar"></div>';
   if (q.empty) return T('<div class="credit-line"><span class="dim">无有效套餐（仅免费额度）</span></div><div class="bar"></div>');
 
-  // Antigravity（反重力）：额度是若干**独立窗口桶**（Gemini 5h/每周、Claude 与 GPT 5h/每周），
-  // 不能再压成一条「剩余 27%」——那会把不同模型的额度混成一个数。空间优先：四桶排 2×2 格，
-  // 每格仍保留完整窗口名、剩余百分比、重置倒计时与水位条，4 行压成 2 行。
+  // Antigravity（反重力）：照 mira 账号页极简口径——账号一行，右侧只留 5h / 7d 两列。
+  // 原生四桶（Gemini / Claude × 5h / 周）按窗口聚合：取最保守的剩余百分比与最早的
+  // 重置时间（和 10R 组合桶同口径），逐桶完整名称/数值/倒计时进 title 悬停可见。
   if (a.product === 'antigravity' && Array.isArray(q.parts) && q.parts.length) {
-    const cells = q.parts.map((p) => {
-      const pct = Number.isFinite(p.remainingPercentage) ? Math.max(0, Math.min(100, p.remainingPercentage))
-        : (p.total > 0 ? Math.max(0, Math.min(100, (p.remaining / p.total) * 100)) : 0);
-      const reset = p.resetAt ? ' · ' + relResetHtml(p) : '';
-      return '<div class="ag-cell">' + trLine(T(p.name), T('<span>剩 ') + fmtNum(pct) + '%</span>' + reset, p.name) + trMeter(pct) + '</div>';
+    const pctOf = (p) => Number.isFinite(p.remainingPercentage) ? Math.max(0, Math.min(100, p.remainingPercentage))
+      : (p.total > 0 ? Math.max(0, Math.min(100, (p.remaining / p.total) * 100)) : 0);
+    const shortWindow = (p) => /每周|week/i.test(p.name || '') ? '7d' : '5h';
+    const buckets = new Map();
+    for (const p of q.parts) {
+      const k = shortWindow(p);
+      const cur = buckets.get(k) || { pct: 100, resetAt: null, parts: [] };
+      cur.pct = Math.min(cur.pct, pctOf(p));
+      if (p.resetAt && (!cur.resetAt || String(p.resetAt) < String(cur.resetAt))) cur.resetAt = p.resetAt;
+      cur.parts.push(p);
+      buckets.set(k, cur);
+    }
+    const cells = [...buckets.entries()].map(([k, b]) => {
+      const detail = b.parts.map((p) => T(p.name) + T(' · ') + T('剩 ') + fmtNum(pctOf(p)) + '%'
+        + (p.resetAt ? T('，') + (relReset(p)?.text || '') : '')).join('\n');
+      return '<div class="ag-cell">'
+        + trLine(k, '<span>' + fmtNum(b.pct) + '%</span>' + (b.resetAt ? ' · ' + relResetHtml({ resetAt: b.resetAt, recurring: true }) : ''), detail)
+        + trMeter(b.pct) + '</div>';
     }).join('');
     return '<div class="ag-grid">' + cells + '</div>';
   }
@@ -2853,7 +2872,7 @@ function renderProd() {
     list.innerHTML = '<div class="empty">' + emptyTxt + '</div>';
   }
   else list.innerHTML = sortedAccounts(prod, acc).map(cardHtml).join('');
-  // 反重力页三张以上的大卡把首屏占满，列表容器压窄最小卡宽让两张并排（与 .ag-grid 一起压缩纵向）
+  // 反重力页照 mira 极简口径：一个账号一行，列表容器切换成窄行样式
   list.classList.toggle('ag-list', prod === 'antigravity');
   const canCheckin = CHECKIN_PRODUCTS.has(prod);
   $('s-count').textContent = (!acc.length && !all.length && state.loadErrors.accounts) ? '!' : acc.length;

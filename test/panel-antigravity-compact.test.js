@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// 空间优先 UI：面板反重力页的 2×2 额度格与窄卡布局。断言走真实 panel.html 的 DOM 桩
+// 空间优先 UI：面板反重力页的 5h/7d 极简两列与单列窄行布局。断言走真实 panel.html 的 DOM 桩
 // （scripts/panel-antigravity-compact.cjs），而不是静态读源码——三个账号的渲染由真实函数出。
 const here = path.dirname(fileURLToPath(import.meta.url));
 const script = path.join(here, '..', 'scripts', 'panel-antigravity-compact.cjs');
@@ -20,7 +20,7 @@ function runStub() {
   });
 }
 
-test('面板反重力空间优先布局：三个账号四桶都保留，2×2 收纳且列表压窄', async () => {
+test('面板反重力空间优先布局：三个账号极简 5h/7d 两列，逐桶明细进 title', async () => {
   const out = await runStub();
   assert.equal(out.code, 0, 'DOM 桩未通过：\n' + (out.stdout + out.stderr).slice(-2000));
   assert.match(out.stdout, /ANTIGRAVITY COMPACT OK/);

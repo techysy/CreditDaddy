@@ -2,8 +2,8 @@
 /**
  * 反重力「空间优先」布局 DOM 桩（零依赖）：
  * 从 src/panel.html 抽真实内联脚本，在 vm 里跑三个账号的真实 renderProd / creditHtml，
- * 核对每个账号 4 个窗口桶的百分比、重置倒计时、三档水位条都在，且布局收成 2×2 格；
- * 再核对列表容器拿到 ag-list（最小卡宽 320px，两张并排），非反重力页不受影响。
+ * 核对每个账号只显示 5h / 7d 两列（按窗口取最保守剩余、最早重置，逐桶明细进 title），
+ * 列表容器拿到 ag-list（单列窄行），非反重力页不受影响。
  *
  * 出口码 0 + stdout 含 ANTIGRAVITY COMPACT OK 表示全部断言通过。
  */
@@ -67,8 +67,7 @@ const sandbox = {
   matchMedia: undefined, URL, Blob, Event, CustomEvent: Event, AbortController, AbortSignal: globalThis.AbortSignal,
   NodeFilter: { SHOW_TEXT: 4, SHOW_ELEMENT: 1 }, FormData: class {}, requestAnimationFrame: (fn) => setTimeout(fn, 16), cancelAnimationFrame: clearTimeout,
   getComputedStyle: () => ({ getPropertyValue() { return ''; } }), setTimeout, clearTimeout,
-  // 只给一次性的短定时器，禁止面板启动链里的 30s/2min 轮询把桩进程挂住
-  setInterval: () => 0, clearInterval: () => {},
+  setInterval: () => 0, clearInterval: () => {},  // 禁止面板启动链里的常驻轮询挂住桩进程
   queueMicrotask, performance: { now: () => Date.now() }, crypto: globalThis.crypto, structuredClone, TextEncoder, TextDecoder,
   addEventListener() {}, removeEventListener() {}, dispatchEvent() { return true; },
 };
@@ -85,21 +84,18 @@ const accounts = [
 ];
 const names = ['Gemini Models · 5 小时窗口', 'Gemini Models · 每周窗口', 'Claude and GPT models · 5 小时窗口', 'Claude and GPT models · 每周窗口'];
 const resetAt = ['2026-12-02T13:00:00.000Z', '2026-12-09T11:00:00.000Z', '2026-12-02T13:00:00.000Z', '2026-12-02T22:46:00.000Z'].map((x) => new Date(x).toISOString());
-const setup = accounts.map(([id, name, pcts]) => {
+for (const [id, name, pcts] of accounts) {
   const parts = names.map((n, i) => ({ name: n, remainingPercentage: pcts[i], resetAt: resetAt[i], recurring: true }));
-  return `{ id: '${id}', provider: 'antigravity', product: 'antigravity', name: '${name}', email: '${name}@gmail.com', token: '', meta: {} }`;
-});
-evalIn(`state.accounts = [${setup.join(',')}]; state.status = { todayDone: {}, todayByProduct: {}, currentUid: {} };
-  state.view = 'antigravity'; state.region = ''; state.busy = {}; state.loadErrors = {};`);
-for (const [id, , pcts] of accounts) {
-  const parts = names.map((n, i) => ({ name: n, remainingPercentage: pcts[i], resetAt: resetAt[i], recurring: true }));
+  evalIn(`state.accounts.push({ id: '${id}', provider: 'antigravity', product: 'antigravity', name: '${name}', email: '${name}@gmail.com', token: '', meta: {} }); true`);
   evalIn(`state.quotas[${JSON.stringify(id)}] = ${JSON.stringify({ parts, total: 0, remaining: 0, remainingPercentage: pcts[0] })}; true`);
 }
+evalIn(`state.status = { todayDone: {}, todayByProduct: {}, currentUid: {} };
+  state.view = 'antigravity'; state.region = ''; state.busy = {}; state.loadErrors = {};`);
 
 // 反重力页真实渲染（renderProd → cardHtml → creditHtml）
 evalIn('render(); true');
 const listHtml = elemFor('list')._innerHTML;
-check(elemFor('list').classList.contains('ag-list'), '反重力列表容器没拿到 ag-list（两张并排的窄卡布局没生效）');
+check(elemFor('list').classList.contains('ag-list'), '反重力列表容器没拿到 ag-list（极简窄行布局没生效）');
 const cards = listHtml.split('<div class="card"').slice(1);
 check(cards.length === 3, `反重力页应渲染 3 张卡，实际 ${cards.length} 张`);
 
@@ -107,22 +103,20 @@ for (const [idx, [id, name, pcts]] of accounts.entries()) {
   const card = cards[idx] || '';
   check(card.includes(`data-id="${id}"`), `第 ${idx + 1} 张卡不是 ${id}`);
   check(card.includes(`>${name}<`) || card.includes(name), `${name} 账号名未渲染`);
-  // 空间优先的核心：四桶收进一个 2×2 格，每桶一个 .ag-cell
-  check(card.includes('<div class="ag-grid">'), `${name} 未使用 ag-grid 紧凑格`);
-  check((card.match(/class="ag-cell"/g) || []).length === 4, `${name} 的 ag-cell 不是 4 个`);
-  for (let i = 0; i < pcts.length; i++) {
-    const n = names[i], p = pcts[i];
-    check(card.includes(n), `${name} 缺第 ${i + 1} 桶名称：${n}`);
-    const pctText = Number.isInteger(p) ? String(p) : String(p);
-    check(new RegExp(`剩\\s*${pctText.replace('.', '\\.')}%`).test(card), `${name} 缺第 ${i + 1} 桶剩余百分比 ${pctText}%`);
-    const meter = new RegExp(`class="tr-meter"><span class="(hi|mid|low)" style="width:${p.toFixed(1)}%"`);
-    check(meter.test(card), `${name} 第 ${i + 1} 桶三档水位条不对（期望 ${p.toFixed(1)}%）`);
+  check(card.includes('<div class="ag-grid">'), `${name} 未使用 ag-grid 极简行`);
+  check((card.match(/class="ag-cell"/g) || []).length === 2, `${name} 的 ag-cell 不是 2 个（5h/7d）`);
+  for (const k of ['5h', '7d']) check(card.includes(`>${k}<`), `${name} 缺 ${k} 列`);
+  // 聚合：每列取四桶里最保守的剩余百分比，最早重置时间
+  const min5h = Math.min(pcts[0], pcts[2]), min7d = Math.min(pcts[1], pcts[3]);
+  for (const [k, p] of [['5h', min5h], ['7d', min7d]]) {
+    check(new RegExp('>' + String(p).replace('.', '\\.') + '%</span>').test(card), `${name} 的 ${k} 聚合值应为 ${p}%`);
+    check(new RegExp('tr-meter"><span class="(hi|mid|low)" style="width:' + p.toFixed(1) + '%"').test(card), `${name} 的 ${k} 水位条不对`);
   }
-  // 倒计时：5 小时桶 1 小时、7 天桶 7 天、0% 桶 11 小时 46 分
-  check(card.includes('2 小时 后重置'), `${name} 缺 5 小时桶倒计时`);
-  check(card.includes('7 天 后重置'), `${name} 缺每周桶倒计时`);
-  if (id === 'ag-ai') check(card.includes('11 小时46 分 后重置'), '.ai 的 0% 桶倒计时丢了');
-  // 凭据状态 / 刷新按钮 / 删除按钮不能在紧凑化里丢掉
+  // 逐桶明细进 title：四个原生桶名都还在，悬停可见
+  for (const n of names) check(card.includes(n), `${name} 的 title 缺逐桶明细：${n}`);
+  check(card.includes('2 小时 后重置'), `${name} 缺 5h 倒计时`);
+  check(card.includes('7 天 后重置'), `${name} 缺 7d 倒计时`);
+  // 凭据状态 / 刷新按钮 / 删除按钮不能在极简里丢掉
   check(card.includes('data-act="quota"'), `${name} 的手动刷新按钮丢了`);
   check(card.includes('data-act="del"'), `${name} 的删除按钮丢了`);
   check(card.includes('凭据状态') || card.includes('有效期至'), `${name} 的凭据状态行丢了`);
@@ -132,16 +126,16 @@ for (const [idx, [id, name, pcts]] of accounts.entries()) {
 evalIn(`state.view = 'qoder'; state.accounts = [{ id: 'q1', provider: 'qoder', product: 'qoder', name: 'Q', token: '', meta: {} }];
   state.quotas.q1 = { total: 100, used: 30, remaining: 70, remainingPercentage: 70, parts: [] }; render(); true`);
 check(!elemFor('list').classList.contains('ag-list'), '切到 Qoder 页后 ag-list 没摘掉');
-check(!elemFor('list')._innerHTML.includes('ag-grid'), 'Qoder 页混进了反重力额度格');
+check(!elemFor('list')._innerHTML.includes('ag-grid'), 'Qoder 页混进了反重力额度行');
 
-// CSS 门钉：窄卡最小宽度 + 两列格必须真在样式表里（DOM 桩不执行 CSS，只能核文本）
-check(/\.list\.ag-list\s*\{[^}]*grid-template-columns:\s*repeat\(auto-fill,\s*minmax\(320px,\s*1fr\)\)/.test(html), 'ag-list 的 320px 窄卡规则不在样式表');
-check(/\.ag-grid\s*\{[^}]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/.test(html), 'ag-grid 的两列规则不在样式表');
+// CSS 门钉：单列窄行 + 右对齐两列必须真在样式表里（DOM 桩不执行 CSS，只能核文本）
+check(/\.list\.ag-list\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/.test(html), 'ag-list 的单列窄行规则不在样式表');
+check(/\.ag-grid\s*\{[^}]*display:\s*flex/.test(html), 'ag-grid 的两列极简行规则不在样式表');
 
 Date.now = origNow;
 if (fails.length) {
   console.error('COMPACT FAIL:\n- ' + fails.join('\n- '));
   process.exit(1);
 }
-console.log('ANTIGRAVITY COMPACT OK: 3 账号 × 4 桶百分比/倒计时/水位条齐全，2×2 格 + 窄卡布局到位');
+console.log('ANTIGRAVITY COMPACT OK: 3 账号均为 5h/7d 极简两列，聚合值与 title 明细齐全');
 process.exit(0);  // 面板脚本注册了常驻轮询，断言结束即退出（不靠事件循环自然清空）
