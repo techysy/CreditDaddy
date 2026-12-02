@@ -38,6 +38,8 @@ const LOGIN_TIMEOUT_MS = 5 * 60_000;
 
 /** 单次登录会话（进程内；sessionId 只在 start/poll 之间传递） */
 const sessions = new Map();
+// 已成功换票的 code 短表：自动回调/手动粘贴重复到达时不再二次打 Google token 端点。
+const completedCodes = new Set();
 
 function gcSessions() {
   const now = Date.now();
@@ -314,13 +316,19 @@ export async function pollAntigravityLogin(data) {
   }
 
   const params = session.result;
+  // 同一 code 已被粘贴路径换过票时，直接给成功终态，避免第二次打 Google 换票端点报 invalid_grant。
+  if (completedCodes.has(params.code)) {
+    sessions.delete(id);
+    closeSession(session);
+    return { status: 'ok', input: { provider: 'antigravity', codeAlreadyUsed: true } };
+  }
   sessions.delete(id);
   closeSession(session);
   if (params.error) throw new Error(t('Antigravity 授权被拒绝：{err}', { err: params.error_description || params.error }));
   if (!params.code) throw new Error(t('回调里没有授权码（code），请重新发起'));
   if (params.state !== session.state) throw new Error(t('回调 state 与本次登录不匹配（CSRF 防护），请重新发起'));
-
   const tokens = await exchangeCode(params.code, session.redirectUri, { fetchImpl: session.fetchImpl || null });
+  completedCodes.add(params.code);
   const ui = await fetchUserInfo(tokens.access_token, { fetchImpl: session.userinfoFetchImpl || null });
   return antigravityLoginInput(tokens, ui);
 }
@@ -387,11 +395,9 @@ export async function completeAntigravityFromCallback(raw) {
   if (session && state && state !== session.state) {
     throw new Error(t('回调 state 与本次登录不匹配（CSRF 防护），请重新发起'));
   }
-  if (session) {
-    sessions.delete([...sessions].find(([, s]) => s === session)?.[0]);
-    closeSession(session);
-  }
+  if (completedCodes.has(code)) return { status: 'ok', input: { provider: 'antigravity', codeAlreadyUsed: true } };
   const tokens = await exchangeCode(code, session?.redirectUri || redirectUri || 'http://localhost:52778/callback');
+  completedCodes.add(code);
   const ui = await fetchUserInfo(tokens.access_token, { fetchImpl: session?.userinfoFetchImpl || null });
   return antigravityLoginInput(tokens, ui);
 }
@@ -400,4 +406,5 @@ export async function completeAntigravityFromCallback(raw) {
 export function _resetForTests() {
   for (const [, s] of sessions) closeSession(s);
   sessions.clear();
+  completedCodes.clear();
 }

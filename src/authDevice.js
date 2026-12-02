@@ -246,6 +246,7 @@ export async function completeLoginFromCallback(provider, raw) {
     return { status: 'failed', error: e.message };
   }
   if (result.status !== 'ok' || !result.input) return result;
+  if (result.input.codeAlreadyUsed) return { status: 'ok', codeAlreadyUsed: true };
   let added;
   try {
     added = await addAccount(result.input, { trusted: true });

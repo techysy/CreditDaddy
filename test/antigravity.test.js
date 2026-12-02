@@ -323,6 +323,57 @@ test('消费级共享项目：loadCodeAssist 无 project 时用 aicode-consumers
   assert.ok(q.parts.some((p) => p.name === 'Gemini Models · 5 小时窗口' && p.remainingPercentage === 50));
 });
 
+test('重复消费：粘贴回调先换票后，自动回调不再拿同一 code 报 invalid_grant', async () => {
+  let exchangeCalls = 0;
+  const start = await startAntigravityLogin({ ports: [0], stateHint: 'st-paste-then-auto' });
+  const u = new URL(start.url);
+  const port = new URL(u.searchParams.get('redirect_uri')).port;
+  const { _setViaProxyForTests } = await import('../src/zcodeClient.js');
+  _setViaProxyForTests(async (url) => {
+    if (String(url).includes('/token')) exchangeCalls++;
+    return new Response(JSON.stringify({ access_token: 'ya29.pasted', refresh_token: 'rt-paste', expires_in: 3600 }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  });
+  try {
+    await completeAntigravityFromCallback(`http://localhost:${port}/callback?code=ac-reused`);
+    assert.equal(exchangeCalls, 1);
+    await new Promise((resolve) => {
+      const check = () => fetch(`http://127.0.0.1:${port}/callback?ping=1`).then(async r => { await r.arrayBuffer(); resolve(); }).catch(() => setTimeout(check, 20));
+      check();
+    });
+    const cb = await fetch(`http://127.0.0.1:${port}/callback?code=ac-reused&state=st-paste-then-auto`);
+    await cb.arrayBuffer();
+    const result = await pollAntigravityLogin(start.data);
+    assert.equal(result.status, 'ok');
+    assert.equal(result.input.codeAlreadyUsed, true);
+    assert.equal(exchangeCalls, 1, '同一 code 第二次换票不该打给 Google（否则必报 invalid_grant）');
+  } finally {
+    _setViaProxyForTests(null);
+    _resetForTests();
+  }
+});
+
+test('面板挂点：反重力导航用官方 A 图标，不是手写占位星形', () => {
+  const root = process.cwd();
+  const panel = fs.readFileSync(path.join(root, 'src/panel.html'), 'utf8');
+  const icons = JSON.parse(fs.readFileSync(path.join(root, 'src/prodIcons.json'), 'utf8'));
+  const nav = panel.match(/data-view="antigravity"[^>]*><img src="([^"]+)"/);
+  assert.ok(nav, '导航反重力按钮应该用 <img> 官方图标，而不是 <svg> 占位星');
+  assert.equal(nav[1], icons.antigravity, '导航图标与 prodIcons.json 官方 A 标逐字不一致');
+  const inline = panel.match(/const PROD_ICONS = ({.*?});/s);
+  assert.ok(inline && JSON.parse(inline[1]).antigravity === icons.antigravity, 'PROD_ICONS 缺同一图标');
+});
+
+test('面板状态：重新授权/粘贴回调时清掉上一次的失败提示', () => {
+  const root = process.cwd();
+  const s = fs.readFileSync(path.join(root, 'src/panel.html'), 'utf8');
+  const start = s.indexOf('async function deviceLogin()');
+  const poll = s.indexOf('async function pollDevice(', start);
+  const paste = s.indexOf("$('btn-dev-callback').onclick", poll);
+  assert.ok(start >= 0 && poll > start && paste > poll, '登录段顺序异常');
+  assert.ok(s.slice(start, poll).includes("$('dev-status').textContent = '';"), '发起新授权没清旧报错');
+  assert.ok(s.slice(poll, paste + 900).includes("$('dev-status').textContent = '';"), '粘贴回调没清旧报错');
+});
+
 test('隔离红线：antigravity 独立产品线、不签到、绝不进 10Router 同步映射', () => {
   assert.equal(productOf('antigravity'), 'antigravity');
   assert.equal(mapProviderId('antigravity'), null);
