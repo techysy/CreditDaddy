@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// 空间优先 UI：面板反重力页的折中布局——账号一行、四个窗口桶横排。断言走真实 panel.html 的 DOM 桩
+// 空间优先 UI：面板反重力页按批准示意图复刻——账号一行、四块浅灰小卡横排、大字三档配色。断言走真实 panel.html 的 DOM 桩
 // （scripts/panel-antigravity-compact.cjs），而不是静态读源码——三个账号的渲染由真实函数出。
 const here = path.dirname(fileURLToPath(import.meta.url));
 const script = path.join(here, '..', 'scripts', 'panel-antigravity-compact.cjs');
@@ -20,7 +20,7 @@ function runStub() {
   });
 }
 
-test('面板反重力折中布局：三个账号一行四桶横排，每桶百分比/条/倒计时齐全', async () => {
+test('面板反重力示意图复刻：三个账号一行四块小卡，大字三档配色+粗条+倒计时齐全', async () => {
   const out = await runStub();
   assert.equal(out.code, 0, 'DOM 桩未通过：\n' + (out.stdout + out.stderr).slice(-2000));
   assert.match(out.stdout, /ANTIGRAVITY COMPACT OK/);

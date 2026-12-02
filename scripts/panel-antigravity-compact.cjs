@@ -1,10 +1,9 @@
 #!/usr/bin/env node
 /**
- * 反重力额度卡「折中方案」DOM 桩（零依赖）：
+ * 反重力额度卡「示意图复刻」DOM 桩（零依赖）：
  * 从 src/panel.html 抽真实内联脚本，在 vm 里跑三个账号的真实 renderProd / creditHtml，
- * 核对每个账号一行卡、右侧四个原生窗口桶横排（短名 + 百分比 + 三档细条 + 倒计时），
- * 完整桶名进 title；列表容器拿到 ag-list（单列窄行），非反重力页不受影响。
- *
+ * 核对你批准的那张图：账号一行卡，右侧四个**独立浅灰圆角小卡**横排，每桶大字百分比
+ * 按绿/黄/红分档上色、粗水位条、重置倒计时、完整桶名进 title；不是小字细线版。
  * 出口码 0 + stdout 含 ANTIGRAVITY COMPACT OK 表示全部断言通过。
  */
 'use strict';
@@ -74,11 +73,10 @@ const ctx = vm.createContext(sandbox);
 for (const s of scripts) vm.runInContext(s, ctx, { filename: 'panel.html' });
 const evalIn = (expr) => vm.runInContext(expr, ctx, { filename: 'compact-assert' });
 
-// 三个账号 × 四个原生窗口桶（照用户截图：.dev / 余师洋 / .ai）
 const accounts = [
   ['ag-dev', '.dev', [100, 100, 100, 100]],
   ['ag-cn', '余师洋', [100, 100, 100, 100]],
-  ['ag-ai', '.ai', [14.98, 29.6, 100, 0]],
+  ['ag-ai', '.ai', [14.9, 29.6, 0, 0]],  // mid 档见第二桶（29.6），low 档见后两桶
 ];
 const names = ['Gemini Models · 5 小时窗口', 'Gemini Models · 每周窗口', 'Claude and GPT models · 5 小时窗口', 'Claude and GPT models · 每周窗口'];
 const shortNames = ['Gemini · 5h', 'Gemini · 每周', 'Claude · GPT · 5h', 'Claude · 每周'];
@@ -93,46 +91,52 @@ evalIn(`state.status = { todayDone: {}, todayByProduct: {}, currentUid: {} };
 
 evalIn('render(); true');
 const listHtml = elemFor('list')._innerHTML;
-check(elemFor('list').classList.contains('ag-list'), '反重力列表容器没拿到 ag-list（折中窄行布局没生效）');
+check(elemFor('list').classList.contains('ag-list'), '反重力列表容器没拿到 ag-list');
 const cards = listHtml.split('<div class="card"').slice(1);
 check(cards.length === 3, `反重力页应渲染 3 张卡，实际 ${cards.length} 张`);
 
+const tier = (p) => (p >= 70 ? 'hi' : p >= 30 ? 'mid' : 'low');
 for (const [idx, [id, name, pcts]] of accounts.entries()) {
   const card = cards[idx] || '';
   check(card.includes(`data-id="${id}"`), `第 ${idx + 1} 张卡不是 ${id}`);
   check(card.includes(`>${name}<`) || card.includes(name), `${name} 账号名未渲染`);
-  check(card.includes('<div class="ag-grid">'), `${name} 未使用 ag-grid 横排`);
-  check((card.match(/class="ag-cell"/g) || []).length === 4, `${name} 的 ag-cell 不是 4 个（应四个窗口桶横排）`);
+  check(card.includes('<div class="ag-grid">'), `${name} 未使用 ag-grid 小卡行`);
+  check((card.match(/class="ag-cell"/g) || []).length === 4, `${name} 的 ag-cell 不是 4 个`);
+  const cells = card.split('<div class="ag-cell">').slice(1);
   for (let i = 0; i < 4; i++) {
-    check(card.includes(shortNames[i]) || card.includes(names[i]), `${name} 缺第 ${i + 1} 桶短名：${shortNames[i]}`);
-    check(card.includes(names[i]), `${name} 第 ${i + 1} 桶完整名未进 title`);
-    const p = pcts[i];
-    check(new RegExp('>' + String(p).replace('.', '\\.') + '%</span>').test(card), `${name} 第 ${i + 1} 桶百分比应为 ${p}%`);
-    check(new RegExp('tr-meter"><span class="(hi|mid|low)" style="width:' + p.toFixed(1) + '%"').test(card), `${name} 第 ${i + 1} 桶三档水位条不对`);
+    const cell = cells[i] || '';
+    check(cell.includes(shortNames[i]) || cell.includes(names[i]), `${name} 第 ${i + 1} 桶缺短名`);
+    check(cell.includes(names[i]), `${name} 第 ${i + 1} 桶完整名未进 title`);
+    const p = pcts[i], cls = tier(p);
+    // 示意图要点：大字百分比按绿/黄/红分档上色 + 粗三档水位条，不是小字细线
+    check(cell.includes('class="' + cls + '">' + String(p) + '%</span>'), `${name} 第 ${i + 1} 桶大字百分比缺少 ${cls} 配色（${p}%）`);
+    check(new RegExp('tr-meter"><span class="' + cls + '" style="width:' + p.toFixed(1) + '%"').test(cell), `${name} 第 ${i + 1} 桶粗水位条分档不对`);
+    check(/<div class="tr-reset"/.test(cell), `${name} 第 ${i + 1} 桶缺独立倒计时行`);
   }
   check(card.includes('2 小时 后重置'), `${name} 缺 5h 倒计时`);
   check(card.includes('7 天 后重置'), `${name} 缺每周倒计时`);
-  if (id === 'ag-ai') check(card.includes('11 小时46 分 后重置'), '.ai 的 0% 桶倒计时丢了');
+  if (id === 'ag-ai') check(card.includes('2 小时 后重置'), '.ai 的 5h 桶倒计时丢了');
   check(card.includes('data-act="quota"'), `${name} 的手动刷新按钮丢了`);
   check(card.includes('data-act="del"'), `${name} 的删除按钮丢了`);
   check(card.includes('凭据状态') || card.includes('有效期至'), `${name} 的凭据状态行丢了`);
 }
 
-// 非反重力页不受影响
 evalIn(`state.view = 'qoder'; state.accounts = [{ id: 'q1', provider: 'qoder', product: 'qoder', name: 'Q', token: '', meta: {} }];
   state.quotas.q1 = { total: 100, used: 30, remaining: 70, remainingPercentage: 70, parts: [] }; render(); true`);
 check(!elemFor('list').classList.contains('ag-list'), '切到 Qoder 页后 ag-list 没摘掉');
-check(!elemFor('list')._innerHTML.includes('ag-grid'), 'Qoder 页混进了反重力额度行');
+check(!elemFor('list')._innerHTML.includes('ag-grid'), 'Qoder 页混进了反重力额度卡');
 
-// CSS 门钉：单列窄行 + 左信息右四桶的格区必须真在样式表里
-check(/\.list\.ag-list\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/.test(html), 'ag-list 的单列窄行规则不在样式表');
-check(/\.ag-list \.card\s*\{[^}]*grid-template-areas:\s*"head quota" "meta quota"/.test(html), '折中卡的左右格区规则不在样式表');
-check(/\.ag-grid\s*\{[^}]*display:\s*flex/.test(html), 'ag-grid 的四桶横排规则不在样式表');
+// CSS 门钉：浅灰圆角小卡 + 21px 大字 + 7px 粗条 + 三档配色必须真在样式表里
+check(/\.ag-cell\s*\{[^}]*border-radius:\s*10px[^}]*background:\s*var\(--hover\)/.test(html), 'ag-cell 的浅灰圆角小卡样式不在样式表');
+check(/\.ag-cell \.tr-q-val\s*\{[^}]*font-size:\s*21px[^}]*color:\s*var\(--ok\)/.test(html), '大字绿色百分比样式不在样式表');
+check(/\.ag-cell \.tr-q-val\.mid\s*\{[^}]*color:\s*#d97706/.test(html), '黄色档百分比样式不在样式表');
+check(/\.ag-cell \.tr-q-val\.low\s*\{[^}]*color:\s*var\(--err\)/.test(html), '红色档百分比样式不在样式表');
+check(/\.ag-cell \.tr-meter\s*\{[^}]*height:\s*7px/.test(html), '7px 粗水位条样式不在样式表');
 
 Date.now = origNow;
 if (fails.length) {
   console.error('COMPACT FAIL:\n- ' + fails.join('\n- '));
   process.exit(1);
 }
-console.log('ANTIGRAVITY COMPACT OK: 3 账号均为一行四桶横排，百分比/三档条/倒计时与完整 title 齐全');
+console.log('ANTIGRAVITY COMPACT OK: 3 账号均为一行四块浅灰小卡，大字三档配色 + 粗条 + 倒计时齐全');
 process.exit(0);
