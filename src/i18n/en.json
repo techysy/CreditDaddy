@@ -2826,5 +2826,6 @@
   "粘贴授权回调地址（CD 直连 Google 失败时用）": "Paste authorization callback URL (use when CD cannot reach Google directly)",
   "浏览器显示「授权成功」但面板没加上账号时，复制浏览器地址栏整条地址粘到这里；也支持只粘贴 code。": "If the browser shows 'Authorization successful' but no account was added in the panel, copy the full address from the browser address bar and paste it here; pasting just the code also works.",
   "用回调地址完成登录": "Sign in with callback URL",
-  "该授权码已完成登录": "This authorization code has already been used to sign in"
+  "该授权码已完成登录": "This authorization code has already been used to sign in",
+  "该窗口暂无额度数据": "No quota data for this window"
 }

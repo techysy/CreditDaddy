@@ -20,7 +20,7 @@ function runStub() {
   });
 }
 
-test('面板反重力额度卡：一行四块小卡 + 左列压窄（凭据状态收成标题行 pill）', async () => {
+test('面板反重力额度卡：呼吸灯凭据 + 缺桶补 0% + 一行四块小卡', async () => {
   const out = await runStub();
   assert.equal(out.code, 0, 'DOM 桩未通过：\n' + (out.stdout + out.stderr).slice(-2000));
   assert.match(out.stdout, /ANTIGRAVITY COMPACT OK/);

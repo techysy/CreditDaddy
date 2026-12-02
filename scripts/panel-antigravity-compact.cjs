@@ -77,12 +77,13 @@ const accounts = [
   ['ag-dev', '.dev', [100, 100, 100, 100]],
   ['ag-cn', '余师洋', [100, 100, 100, 100]],
   ['ag-ai', '.ai', [14.9, 29.6, 0, 0]],  // mid 档见第二桶（29.6），low 档见后两桶
+  ['ag-partial', '.partial', [100, 26.57], true],  // 只回 2 桶，另 2 桶应补 0% 占位
 ];
 const names = ['Gemini Models · 5 小时窗口', 'Gemini Models · 每周窗口', 'Claude and GPT models · 5 小时窗口', 'Claude and GPT models · 每周窗口'];
 const shortNames = ['Gemini · 5h', 'Gemini · 每周', 'Claude · GPT · 5h', 'Claude · 每周'];
 const resetAt = ['2026-12-02T13:00:00.000Z', '2026-12-09T11:00:00.000Z', '2026-12-02T13:00:00.000Z', '2026-12-02T22:46:00.000Z'].map((x) => new Date(x).toISOString());
-for (const [id, name, pcts] of accounts) {
-  const parts = names.map((n, i) => ({ name: n, remainingPercentage: pcts[i], resetAt: resetAt[i], recurring: true }));
+for (const [id, name, pcts, partial] of accounts) {
+  const parts = (partial ? names.slice(0, 2) : names).map((n, i) => ({ name: n, remainingPercentage: pcts[i], resetAt: resetAt[i], recurring: true }));
   evalIn(`state.accounts.push({ id: '${id}', provider: 'antigravity', product: 'antigravity', name: '${name}', email: '${name}@gmail.com', token: '', meta: {} }); true`);
   evalIn(`state.quotas[${JSON.stringify(id)}] = ${JSON.stringify({ parts, total: 0, remaining: 0, remainingPercentage: pcts[0] })}; true`);
 }
@@ -93,10 +94,10 @@ evalIn('render(); true');
 const listHtml = elemFor('list')._innerHTML;
 check(elemFor('list').classList.contains('ag-list'), '反重力列表容器没拿到 ag-list');
 const cards = listHtml.split('<div class="card"').slice(1);
-check(cards.length === 3, `反重力页应渲染 3 张卡，实际 ${cards.length} 张`);
+check(cards.length === 4, `反重力页应渲染 4 张卡，实际 ${cards.length} 张`);
 
 const tier = (p) => (p >= 70 ? 'hi' : p >= 30 ? 'mid' : 'low');
-for (const [idx, [id, name, pcts]] of accounts.entries()) {
+for (const [idx, [id, name, pcts, partial]] of accounts.entries()) {
   const card = cards[idx] || '';
   check(card.includes(`data-id="${id}"`), `第 ${idx + 1} 张卡不是 ${id}`);
   check(card.includes(`>${name}<`) || card.includes(name), `${name} 账号名未渲染`);
@@ -106,19 +107,23 @@ for (const [idx, [id, name, pcts]] of accounts.entries()) {
   for (let i = 0; i < 4; i++) {
     const cell = cells[i] || '';
     check(cell.includes(shortNames[i]) || cell.includes(names[i]), `${name} 第 ${i + 1} 桶缺短名`);
-    check(cell.includes(names[i]), `${name} 第 ${i + 1} 桶完整名未进 title`);
-    const p = pcts[i], cls = tier(p);
+    if (partial && i >= 2) {
+      check(cell.includes('该窗口暂无额度数据'), `${name} 第 ${i + 1} 个缺桶未标「暂无额度数据」`);
+    } else check(cell.includes(names[i]), `${name} 第 ${i + 1} 桶完整名未进 title`);
+    const p = pcts[i] ?? 0, cls = tier(p);
     // 示意图要点：大字百分比按绿/黄/红分档上色 + 粗三档水位条，不是小字细线
     check(cell.includes('class="' + cls + '">' + String(p) + '%</span>'), `${name} 第 ${i + 1} 桶大字百分比缺少 ${cls} 配色（${p}%）`);
     check(new RegExp('tr-meter"><span class="' + cls + '" style="width:' + p.toFixed(1) + '%"').test(cell), `${name} 第 ${i + 1} 桶粗水位条分档不对`);
-    check(/<div class="tr-reset"/.test(cell), `${name} 第 ${i + 1} 桶缺独立倒计时行`);
+    if (!partial || i < 2) check(/<div class="tr-reset"/.test(cell), `${name} 第 ${i + 1} 桶缺独立倒计时行`);
   }
   check(card.includes('2 小时 后重置'), `${name} 缺 5h 倒计时`);
-  check(card.includes('7 天 后重置'), `${name} 缺每周倒计时`);
+  if (!partial) check(card.includes('7 天 后重置'), `${name} 缺每周倒计时`);
   if (id === 'ag-ai') check(card.includes('2 小时 后重置'), '.ai 的 5h 桶倒计时丢了');
   check(card.includes('data-act="quota"'), `${name} 的手动刷新按钮丢了`);
   check(card.includes('data-act="del"'), `${name} 的删除按钮丢了`);
-  check(card.includes('凭据状态') || card.includes('有效期至'), `${name} 的凭据状态行丢了`);
+  // 00:14 反馈：凭据状态用呼吸灯小圆点（.dot.on.pulse），文字进 title
+  check(/class="dot on( probe-warn)? pulse"/.test(card), `${name} 标题行缺凭据状态呼吸灯`);
+  check(/class="dot on( probe-warn)? pulse" style="width:8px;height:8px" title="[^"]+"/.test(card), `${name} 凭据呼吸灯缺悬停说明`);
   // 21:12 反馈：左边篇幅太大——左列压窄（128px 起）+ 凭据状态收成标题行小 pill
   check(/grid-template-columns:\s*minmax\(128px,\s*1fr\)\s*minmax\(520px/.test(html), '左列 128px 起的压窄规则不在样式表');
   check(/\.ag-list \.card > \.meta \.mi\.right\s*\{\s*display:\s*none/.test(html), 'meta 右列（凭据状态行）未在极简行隐藏');
@@ -142,5 +147,5 @@ if (fails.length) {
   console.error('COMPACT FAIL:\n- ' + fails.join('\n- '));
   process.exit(1);
 }
-console.log('ANTIGRAVITY COMPACT OK: 3 账号均为一行四块浅灰小卡，大字三档配色 + 粗条 + 倒计时齐全');
+console.log('ANTIGRAVITY COMPACT OK: 4 账号均为一行四块浅灰小卡，呼吸灯 + 大字三档配色 + 粗条 + 倒计时齐全，缺桶补 0%');
 process.exit(0);
