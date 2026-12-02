@@ -90,7 +90,7 @@ import { detectQuwork, quworkLiveAccount, quworkCurrentUid } from './quworkLocal
 import { umidInfo, installUmid } from './qoderUmid.js';
 import * as tenrouter from './tenrouter.js';
 import * as zcodeGateway from './zcodeGateway.js';
-import { startDeviceFlow, pollDeviceFlow, LOGIN_KINDS } from './authDevice.js';
+import { startDeviceFlow, pollDeviceFlow, completeLoginFromCallback, LOGIN_KINDS } from './authDevice.js';
 import { detectInstalls, scanLocalTokens, putCandidate, peekCandidate } from './localDetect.js';
 import { PROVIDER_LABEL, APP_VERSION, PROVIDERS, PROJECT_URL } from './constants.js';
 import { getLocale, setLocale, normalizeLocale, loadDict, t as tr } from './i18n.js';
@@ -1616,6 +1616,16 @@ async function handleApi(req, res, url) {
     if (!body?.sessionId) return json(res, 400, { error: '缺少 sessionId' });
     try {
       return json(res, 200, await pollDeviceFlow(body.sessionId));
+    } catch (e) { return json(res, 500, { error: e.message }); }
+  }
+  // 粘贴回调 URL / code 完成登录：授权已在浏览器完成、但 CD 直连 Google 换票失败时的兜底。
+  // 换票走 fetchJsonRace（代理兜底），入库与设备码登录同款（trusted + 按 uid 去重）。
+  if (p === '/api/auth/device/callback' && method === 'POST') {
+    const body = await readBody(req).catch(() => ({}));
+    if (!body?.raw) return json(res, 400, { error: '请粘贴回调地址或授权码' });
+    try {
+      const r = await completeLoginFromCallback(body.provider || 'antigravity', body.raw);
+      return json(res, r.status === 'failed' ? 400 : 200, r);
     } catch (e) { return json(res, 500, { error: e.message }); }
   }
 

@@ -20,6 +20,7 @@ import crypto from 'node:crypto';
 import http from 'node:http';
 import { FETCH_TIMEOUT_MS } from './constants.js';
 import { t } from './i18n.js';
+import { fetchJsonRace } from './zcodeClient.js';
 
 const AUTHORIZE_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
@@ -173,7 +174,30 @@ async function postForm(url, fields) {
 }
 
 /** 授权码 → token 对 */
-export async function exchangeCode(code, redirectUri, { fetchImpl = postForm } = {}) {
+export async function exchangeCode(code, redirectUri, { fetchImpl = null } = {}) {
+  // 生产默认走 fetchJsonRace：CD 直连 Google 换票端点在用户网络里会 fetch failed，
+  // 但浏览器能通——面板配了代理/HTTPS_PROXY 时这条会走代理兜底（浏览器授权 URL 本身
+  // 在系统浏览器里打开，不受 CD 直连影响）。测试注入 fetchImpl 时保持原形状。
+  if (!fetchImpl) {
+    const res = await fetchJsonRace(TOKEN_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+      body: new URLSearchParams({
+        grant_type: 'authorization_code',
+        client_id: CLIENT_ID,
+        client_secret: CLIENT_SECRET,
+        code,
+        redirect_uri: redirectUri,
+      }).toString(),
+      timeoutMs: FETCH_TIMEOUT_MS,
+    });
+    const text = await res.text().catch(() => '');
+    let body = null;
+    try { body = text ? JSON.parse(text) : null; } catch {}
+    if (!res.ok) throw new Error(t('Antigravity 换票失败（HTTP {status}）：{err}', { status: res.status, err: text.slice(0, 200) }));
+    if (!body?.access_token) throw new Error(t('Antigravity 换票返回里没有 access_token'));
+    return body;
+  }
   const r = await fetchImpl(TOKEN_URL, {
     grant_type: 'authorization_code',
     client_id: CLIENT_ID,
@@ -204,7 +228,17 @@ export async function refreshAccessToken(refreshToken, { fetchImpl = postForm } 
 }
 
 /** userinfo（best-effort；失败不阻断登录） */
-export async function fetchUserInfo(accessToken, { fetchImpl = fetch } = {}) {
+export async function fetchUserInfo(accessToken, { fetchImpl = null } = {}) {
+  if (fetchImpl === null) {
+    try {
+      const res = await fetchJsonRace(USERINFO_URL, {
+        headers: { Authorization: `Bearer ${accessToken}`, Accept: 'application/json', 'x-request-source': 'local' },
+        timeoutMs: FETCH_TIMEOUT_MS,
+      });
+      if (!res.ok) return {};
+      return await res.json();
+    } catch { return {}; }
+  }
   try {
     const res = await fetchImpl(USERINFO_URL, {
       headers: { Authorization: `Bearer ${accessToken}`, Accept: 'application/json', 'x-request-source': 'local' },
@@ -274,8 +308,13 @@ export async function pollAntigravityLogin(data) {
   if (!params.code) throw new Error(t('回调里没有授权码（code），请重新发起'));
   if (params.state !== session.state) throw new Error(t('回调 state 与本次登录不匹配（CSRF 防护），请重新发起'));
 
-  const tokens = await exchangeCode(params.code, session.redirectUri, { fetchImpl: session.fetchImpl });
-  const ui = await fetchUserInfo(tokens.access_token, { fetchImpl: session.userinfoFetchImpl });
+  const tokens = await exchangeCode(params.code, session.redirectUri, { fetchImpl: session.fetchImpl || null });
+  const ui = await fetchUserInfo(tokens.access_token, { fetchImpl: session.userinfoFetchImpl || null });
+  return antigravityLoginInput(tokens, ui);
+}
+
+/** 换票结果 → 统一账号输入（回调自动 / 粘贴回调共用同一条路径） */
+function antigravityLoginInput(tokens, ui) {
   const expiresIn = Number(tokens.expires_in);
   return {
     status: 'ok',
@@ -295,6 +334,54 @@ export async function pollAntigravityLogin(data) {
       },
     },
   };
+}
+
+/**
+ * 粘贴回调 URL / code 完成登录（前端兜底入口）。
+ *
+ * 为什么要这条：CD 直连 Google 换票端点在某些网络里 fetch failed（浏览器却能通），
+ * 回调即使打到了本机监听、CD 也会在换票那步失败；用户把浏览器地址栏的
+ * `http://localhost:<port>/callback?code=...&state=...` 原样粘回来，服务端用同款
+ * redirect_uri 换票（走 fetchJsonRace 的代理兜底），再按 authDevice 同款入库。
+ *
+ * state 校验：粘贴路径没有会话对象可比，但可以比对最近一次发起的登录 state
+ *（session.state），防止把别的浏览器窗口的 code 粘进来。会话过期则拒绝。
+ */
+export async function completeAntigravityFromCallback(raw) {
+  const text = String(raw || '').trim();
+  if (!text) throw new Error(t('请粘贴回调地址或授权码'));
+  let code = null;
+  let state = null;
+  let redirectUri = null;
+  if (/^https?:\/\//i.test(text)) {
+    let u;
+    try { u = new URL(text); } catch { throw new Error(t('回调地址格式不对，请粘贴完整的 localhost 回调地址')); }
+    const q = parseCallbackQuery(u.search);
+    if (q.error) throw new Error(t('回调里带错误：{err}', { err: q.error_description || q.error }));
+    code = q.code || null;
+    state = q.state || null;
+    redirectUri = `${u.origin}${u.pathname}`;
+  } else {
+    code = text;
+  }
+  if (!code) throw new Error(t('回调里没有授权码（code），请重新发起'));
+
+  // 找最近一条未过期会话做 state 绑定；没有会话时仍允许换票（可能是重启后补贴），
+  // 但明确记 loginVia，方便日志区分。
+  let session = null;
+  for (const s of sessions.values()) {
+    if (!s.result && Date.now() <= s.deadline) { session = s; break; }
+  }
+  if (session && state && state !== session.state) {
+    throw new Error(t('回调 state 与本次登录不匹配（CSRF 防护），请重新发起'));
+  }
+  if (session) {
+    sessions.delete([...sessions].find(([, s]) => s === session)?.[0]);
+    closeSession(session);
+  }
+  const tokens = await exchangeCode(code, session?.redirectUri || redirectUri || 'http://localhost:52778/callback');
+  const ui = await fetchUserInfo(tokens.access_token, { fetchImpl: session?.userinfoFetchImpl || null });
+  return antigravityLoginInput(tokens, ui);
 }
 
 /** 测试辅助：清空进程内会话（含关闭监听） */

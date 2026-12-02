@@ -34,7 +34,7 @@ import { startWorkbuddyLogin, pollWorkbuddyLogin } from './workbuddyAuth.js';
 import { startZcodeLogin, pollZcodeLogin } from './zcodeAuth.js';
 import { startMiniMaxLogin, pollMiniMaxLogin } from './minimaxAuth.js';
 import { startTraeLogin, pollTraeLogin } from './traeAuth.js';
-import { startAntigravityLogin, pollAntigravityLogin } from './antigravityAuth.js';
+import { startAntigravityLogin, pollAntigravityLogin, completeAntigravityFromCallback } from './antigravityAuth.js';
 import { buildAuthSnapshot } from './qwenworkApp.js';
 import { fetchUserinfo as fetchQwenworkProfile } from './qwenworkClient.js';
 
@@ -232,6 +232,30 @@ const FLOWS = {
   antigravity: { start: startAntigravityLogin, poll: pollAntigravityLogin },
 };
 export const LOGIN_KINDS = Object.keys(FLOWS);
+
+/**
+ * 粘贴回调 URL 完成登录（当前只有 Antigravity 需要；CD 直连 Google 换票失败时的兜底）。
+ * 与pollDeviceFlow 同款入库路径（trusted + 去重），返回 { status:'ok', account, already }。
+ */
+export async function completeLoginFromCallback(provider, raw) {
+  if (provider !== 'antigravity') throw new Error(t('该产品线暂不支持粘贴回调完成登录'));
+  let result;
+  try {
+    result = await completeAntigravityFromCallback(raw);
+  } catch (e) {
+    return { status: 'failed', error: e.message };
+  }
+  if (result.status !== 'ok' || !result.input) return result;
+  let added;
+  try {
+    added = await addAccount(result.input, { trusted: true });
+  } catch (e) {
+    return { status: 'failed', error: e.message };
+  }
+  const { account, duplicate } = added;
+  logger.info('DEVICE', t('{kind} 粘贴回调登录成功:{name}', { kind: labelOf(provider), name: account.name || account.id }));
+  return { status: 'ok', account: publicAccount(account), already: duplicate };
+}
 const KIND_LABEL = {
   'zcode-bigmodel': 'ZCode（BigModel）',
   'zcode-zai': 'ZCode（Z.ai 国际）',

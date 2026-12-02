@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import {
   buildAuthorizeUrl, parseCallbackQuery,
-  startAntigravityLogin, pollAntigravityLogin, _resetForTests,
+  startAntigravityLogin, pollAntigravityLogin, completeAntigravityFromCallback, _resetForTests,
 } from '../src/antigravityAuth.js';
 import { parseQuotaSummary, parseModelQuotas, fetchAntigravityQuota } from '../src/antigravityClient.js';
 import { productImpl } from '../src/providers.js';
@@ -202,6 +202,36 @@ test('额度查询：401 → refresh → 重试成功，onRefresh 回写新 toke
   const q = await fetchAntigravityQuota(account, ctx);
   assert.equal(q.parts[0].remainingPercentage, 80);
   assert.equal(ctx.refreshed.token, 'ya29.new');
+});
+
+test('粘贴回调：完整 localhost URL 换票成功，state 错配被拒', async () => {
+  const startOk = await startAntigravityLogin({ ports: [0], stateHint: 'state-ok', userinfoFetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ sub: 'u-paste', email: 'paste@example.com' }) }) });
+  const u = new URL(startOk.url);
+  const redirect = u.searchParams.get('redirect_uri');
+  // 错配用例要有另一个存活会话：否则没有 session 可比，粘贴路径会按「重启后补贴」放行
+  await startAntigravityLogin({ ports: [0], stateHint: 'state-wrong' });
+  // 生产路径走 fetchJsonRace（代理兜底）；测试注入可替换 fetchJsonRace 的底层代理实现
+  const { _setViaProxyForTests } = await import('../src/zcodeClient.js');
+  let exchangeBody = '';
+  _setViaProxyForTests(async (url, opts) => {
+    exchangeBody = opts.body || '';
+    return new Response(JSON.stringify({ access_token: 'ya29.pasted', refresh_token: 'rt-paste', expires_in: 3600 }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  });
+  try {
+    const result = await completeAntigravityFromCallback(`${redirect}?code=ac-paste&state=state-ok`);
+    assert.equal(result.status, 'ok');
+    assert.equal(result.input.token, 'ya29.pasted');
+    assert.equal(result.input.uid, 'u-paste');
+    assert.match(exchangeBody, /redirect_uri=/);
+    assert.match(exchangeBody, /grant_type=authorization_code/);
+    await assert.rejects(
+      () => completeAntigravityFromCallback(`${redirect}?code=ac-paste&state=wrong`),
+      /state/,
+    );
+  } finally {
+    _setViaProxyForTests(null);
+    _resetForTests();
+  }
 });
 
 test('隔离红线：antigravity 独立产品线、不签到、绝不进 10Router 同步映射', () => {

@@ -6,6 +6,7 @@
 
 ## [Unreleased]
 
+- **Antigravity 粘贴回调兜底 + 换票走代理**：浏览器里授权成功但面板报「授权失败: fetch failed」的场景，根因是 CD 直连 `oauth2.googleapis.com` 换票失败（浏览器能通、守护进程直连不通）。现在 Google 换票 / userinfo 统一走 `fetchJsonRace`（面板代理配置或 `HTTPS_PROXY` 生效），并在浏览器登录窗加「粘贴授权回调地址」入口：把浏览器地址栏的 `localhost/callback?code=...&state=...` 整条粘回面板，服务端用同款 redirect_uri 换票并按 uid 去重入库；也支持只粘 code（state 校验在有多条存活会话时生效）。9 个专项用例全绿（含粘贴成功 / state 错配拒绝）。
 - **Antigravity 浏览器登录修正**：Google 账号页拒绝 CreditDaddy 内置容器窗的旧版 Chromium 指纹（「系统不再支持您的浏览器」），且持久化会话槽仍是同一容器窗、换槽也无效。此线固定走系统浏览器，隐藏 Google 会话槽选择，并把提示文案改为「系统浏览器打开 / 内置容器窗会被 Google 拒绝」；登录链接二次点击同样强制系统浏览器。
 - **Antigravity（反重力）独立登录查额度**：新增独立产品线，面板「添加账号 → 浏览器登录 → Antigravity」走 Google 官方 OAuth 授权码流（复用 10Router 的公开客户端 ID 与 scope，本机回环回调 + state 绑定），只把凭据存进 CreditDaddy 本机账号库；额度读 `retrieveUserQuotaSummary`（daily → sandbox → prod，10R 同款顺序）的 5 小时 / 每周双窗口百分比，summary 不可用时回落逐模型配额，401 自动 refresh 并回写。不签到、不切客户端、**不进 10Router 同步映射**，专门用来查看你自己的号，完全避开 10R 登录测试导致封号的风险。回归 8 用例（授权 URL / 回调 CSRF / 双窗口解析 / 401 续期 / 10R 隔离红线）全绿，四语词典 + 面板冒烟通过。
 

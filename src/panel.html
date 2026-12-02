@@ -965,6 +965,14 @@
         <div class="hint" id="dev-status"></div>
         <div class="hint" style="margin-top:6px"><a id="dev-link" href="#" target="_blank" rel="noopener"></a></div>
       </div>
+      <!-- 粘贴回调（反重力专用兜底）：浏览器已授权但 CD 换票失败时，把地址栏里的
+           localhost 回调 URL 原样粘回来，服务端用同款 redirect_uri 重试换票（走代理兜底）。 -->
+      <div class="field" id="dev-callback-field" style="display:none;margin-top:10px">
+        <label data-i18n="粘贴授权回调地址（CD 直连 Google 失败时用）">粘贴授权回调地址（CD 直连 Google 失败时用）</label>
+        <input class="input mono" id="dev-callback" placeholder="http://localhost:52778/callback?code=...&state=...">
+        <div class="hint" style="margin-top:4px" data-i18n="浏览器显示「授权成功」但面板没加上账号时，复制浏览器地址栏整条地址粘到这里；也支持只粘贴 code。">浏览器显示「授权成功」但面板没加上账号时，复制浏览器地址栏整条地址粘到这里；也支持只粘贴 code。</div>
+        <div class="row" style="margin-top:6px"><button class="btn" id="btn-dev-callback" data-i18n="用回调地址完成登录">用回调地址完成登录</button></div>
+      </div>
     </div>
 
     <div class="pane" data-pane="token">
@@ -7663,6 +7671,22 @@ $('btn-pass-ok').onclick = () => submitImport($('pass-input').value);
 $('pass-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') submitImport($('pass-input').value); });
 $('btn-scan').onclick = localScan;
 $('btn-device').onclick = deviceLogin;
+/** 粘贴回调 URL / code 完成反重力登录：CD 直连换票失败时的兜底入口 */
+$('btn-dev-callback').onclick = async () => {
+  const raw = $('dev-callback').value.trim();
+  if (!raw) return toast(T('请粘贴回调地址或授权码'), false);
+  const btn = $('btn-dev-callback'); btn.disabled = true;
+  try {
+    const r = await api('/api/auth/device/callback', { json: { provider: $('dev-provider').value, raw } });
+    if (r.status === 'failed') throw new Error(r.error || T('授权失败：'));
+    deviceStop(T('✓ 登录成功：') + (r.account.name || r.account.id) + (r.already ? T('（账号已存在，已更新登录凭据）') : ''));
+    $('dev-callback').value = '';
+    toast(r.already ? T('已更新「') + (r.account.name || r.account.id) + T('」的登录凭据') : T('已添加：') + (r.account.name || r.account.id));
+    delete state.quotas[r.account.id];
+    await loadStatus(); await loadAccounts();
+  } catch (e) { toast(T('授权失败：') + e.message, false); }
+  btn.disabled = false;
+};
 $('dev-cancel').onclick = () => deviceStop(T('已取消'));
 $('dev-link').addEventListener('click', (e) => { e.preventDefault(); openAuth($('dev-link').href); });
 $('btn-add-token').onclick = addToken;
@@ -7738,6 +7762,7 @@ $('dev-provider').addEventListener('change', () => {
   const v = $('dev-provider').value;
   const field = $('dev-google-slot-field');
   const seg = $('dev-google-slot');
+  $('dev-callback-field').style.display = v === 'antigravity' ? '' : 'none';
   if (v === 'antigravity') {
     // Google 不认容器窗指纹，连持久化槽也是同一个容器窗——整块隐藏，别误导用户去选槽
     field.style.display = 'none';
