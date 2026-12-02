@@ -182,6 +182,18 @@ export function refreshContext(account, log) {
         } catch (e) { log?.('同步到 WorkBuddy 客户端失败：' + e.message); }
       }
     },
+    // 产品元信息补写（Antigravity 首次查额度时解析出的 projectId/tier）：
+    // 只合并增量、不覆盖已有键；下次查询直接用库里的 projectId，不用每次 loadCodeAssist
+    onMeta: async (meta) => {
+      if (!meta || typeof meta !== 'object') return;
+      await withAccounts((accounts) => {
+        const cur = accounts.find((a) => a.id === account.id);
+        if (!cur) return;
+        cur.meta = { ...(cur.meta || {}), ...meta };
+        cur.updatedAt = new Date().toISOString();
+      });
+      Object.assign(account.meta || (account.meta = {}), meta);
+    },
     // Cookie 罐补齐/heal 的回写（dumate 等网页会话线）：完整罐回写账号 token 与
     // cookieSiteSession——heal 出的新罐不落库的话，每次领取都得现补一轮
     persistCookieJar: async (cookieHeader) => {

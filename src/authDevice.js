@@ -34,6 +34,7 @@ import { startWorkbuddyLogin, pollWorkbuddyLogin } from './workbuddyAuth.js';
 import { startZcodeLogin, pollZcodeLogin } from './zcodeAuth.js';
 import { startMiniMaxLogin, pollMiniMaxLogin } from './minimaxAuth.js';
 import { startTraeLogin, pollTraeLogin } from './traeAuth.js';
+import { startAntigravityLogin, pollAntigravityLogin } from './antigravityAuth.js';
 import { buildAuthSnapshot } from './qwenworkApp.js';
 import { fetchUserinfo as fetchQwenworkProfile } from './qwenworkClient.js';
 
@@ -227,6 +228,8 @@ const FLOWS = {
   // trae-intl 走国际站（www.trae.ai，同协议同 client_id，#99 10R 侧全链验证）
   trae: { start: startTraeLogin, poll: pollTraeLogin },
   'trae-intl': { start: startTraeLogin, poll: pollTraeLogin },
+  // Antigravity（反重力）：Google 官方授权码 + 本机回环回调，凭据只进 CD 不进 10R。
+  antigravity: { start: startAntigravityLogin, poll: pollAntigravityLogin },
 };
 export const LOGIN_KINDS = Object.keys(FLOWS);
 const KIND_LABEL = {

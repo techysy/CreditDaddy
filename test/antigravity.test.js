@@ -1,0 +1,214 @@
+/**
+ * Antigravity（反重力）独立线回归：
+ *   1. 登录闭环：Google 授权 URL / state 校验 / 回调换票 / 账号落库形态；
+ *   2. 额度解析：summary 双窗口（5h + 每周）百分比、fetchAvailableModels 兜底；
+ *   3. 隔离红线：不进 10Router 映射、产品归属独立、无签到。
+ */
+
+import { test, beforeEach, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import {
+  buildAuthorizeUrl, parseCallbackQuery,
+  startAntigravityLogin, pollAntigravityLogin, _resetForTests,
+} from '../src/antigravityAuth.js';
+import { parseQuotaSummary, parseModelQuotas, fetchAntigravityQuota } from '../src/antigravityClient.js';
+import { productImpl } from '../src/providers.js';
+import { productOf } from '../src/constants.js';
+import { mapProviderId } from '../src/tenrouterAccounts.js';
+
+test('授权 URL：Google OAuth 授权码流，含 offline + consent + state', () => {
+  const url = buildAuthorizeUrl({ redirectUri: 'http://localhost:52778/callback', state: 'st-1' });
+  const u = new URL(url);
+  assert.equal(u.origin + u.pathname, 'https://accounts.google.com/o/oauth2/v2/auth');
+  assert.equal(u.searchParams.get('client_id'), '1071006060591-tmhssin2h21lcre235vtolojh4g403ep.apps.googleusercontent.com');
+  assert.equal(u.searchParams.get('response_type'), 'code');
+  assert.equal(u.searchParams.get('redirect_uri'), 'http://localhost:52778/callback');
+  assert.equal(u.searchParams.get('access_type'), 'offline');
+  assert.equal(u.searchParams.get('prompt'), 'consent');
+  assert.equal(u.searchParams.get('state'), 'st-1');
+  assert.match(u.searchParams.get('scope'), /cloud-platform/);
+  assert.match(u.searchParams.get('scope'), /userinfo\.email/);
+});
+
+test('回调解析：code 含 = 不被截断、state 二次编码可还原', () => {
+  const q = parseCallbackQuery('/callback?code=ac%3D1%3D&state=st%252D1&error=');
+  assert.equal(q.code, 'ac=1=');
+  assert.equal(q.state, 'st-1');
+  assert.equal(q.error, '');
+});
+
+test('额度解析：summary 按模型族出 5h + 每周百分比行，resetTime 归一', () => {
+  const parts = parseQuotaSummary({
+    quotaSummary: {
+      groups: [{
+        displayName: 'Gemini Models',
+        buckets: [
+          { bucketId: 'weekly', remainingFraction: 0.25, resetTime: 1760000000 },
+          { bucketId: '5h', remainingFraction: { remainingFraction: 0.6 }, resetTime: 1760000000 },
+        ],
+      }, {
+        displayName: 'Claude and GPT models',
+        buckets: [{ window: 'weekly', remainingFraction: 1 }],
+      }],
+    },
+  });
+  assert.equal(parts.length, 3);
+  assert.equal(parts[0].name, 'Gemini Models · 5 小时窗口');
+  assert.equal(parts[0].remainingPercentage, 60);
+  assert.equal(parts[0].percentScale, true);
+  assert.equal(parts[0].recurring, true);
+  assert.equal(parts[0].resetAt, new Date(1760000000000).toISOString());
+  assert.equal(parts[1].remainingPercentage, 25);
+  assert.equal(parts[2].name, 'Claude and GPT models · 每周窗口');
+  assert.equal(parts[2].unlimited, true);
+});
+
+test('额度解析：fetchAvailableModels 逐模型兜底', () => {
+  const parts = parseModelQuotas({
+    models: {
+      'gemini-3.1-pro-high': { displayName: 'Gemini 3.1 Pro', quotaInfo: { remainingFraction: 0.4, resetTime: 1760000000 } },
+      other: { quotaInfo: {} },
+    },
+  }, { importantModels: ['gemini-3.1-pro-high'] });
+  assert.equal(parts.length, 1);
+  assert.equal(parts[0].name, 'Gemini 3.1 Pro');
+  assert.equal(parts[0].remainingPercentage, 40);
+});
+
+// ── 全链路：本地 mock Google 回调 + 换票端点 + userinfo，验证 state 绑定与入库形态 ──
+
+let mockGoogle;
+let baseUrl;
+let calls;
+
+beforeEach(async () => {
+  _resetForTests();
+  calls = [];
+  mockGoogle = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', (c) => { body += c; });
+    req.on('end', () => {
+      calls.push({ url: req.url, body });
+      if (req.url.startsWith('/token')) {
+        const f = new URLSearchParams(body);
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ access_token: 'ya29.test', refresh_token: '1//rt', expires_in: 3600, grant_type: f.get('grant_type') }));
+      } else if (req.url.startsWith('/userinfo')) {
+        if (req.headers.authorization !== 'Bearer ya29.test') {
+          res.writeHead(401); res.end(); return;
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ sub: '1234567890', name: 'Tester', email: 'tester@example.com' }));
+      } else {
+        res.writeHead(404); res.end();
+      }
+    });
+  });
+  await new Promise((resolve) => mockGoogle.listen(0, '127.0.0.1', resolve));
+  baseUrl = `http://127.0.0.1:${mockGoogle.address().port}`;
+});
+
+afterEach(() => {
+  _resetForTests();
+  mockGoogle.closeAllConnections?.();
+  mockGoogle.close();
+});
+
+test('登录闭环：state 核验 + 换票 + userinfo → 账号输入只进 CD', async () => {
+  const start = await startAntigravityLogin({
+    ports: [52778, 52779, 52780],
+    portHint: null,
+    stateHint: 'st-test-1',
+    userinfoFetchImpl: async (url, opts) => {
+      const res = await fetch(baseUrl + '/userinfo', { headers: opts.headers });
+      return { ok: res.ok, status: res.status, json: async () => res.json() };
+    },
+    fetchImpl: async (url, fields) => {
+      const res = await fetch(baseUrl + '/token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams(fields),
+      });
+      return { ok: res.ok, status: res.status, body: await res.json(), text: '' };
+    },
+  });
+  const u = new URL(start.url);
+  assert.equal(u.searchParams.get('redirect_uri'), 'http://localhost:52778/callback');
+  const state = u.searchParams.get('state');
+  const port = new URL(u.searchParams.get('redirect_uri')).port;
+  // 绑定 127.0.0.1 但 URL 是 localhost（Google 回环口径），测试里用 127.0.0.1 等价直连
+  await new Promise((resolve) => {
+    const check = () => fetch(`http://127.0.0.1:${port}/callback?ping=1`).then(() => resolve()).catch(() => setTimeout(check, 20));
+    check();
+  });
+  const fire = (q) => fetch(`http://127.0.0.1:${port}/callback?${q}`);
+
+  assert.equal((await pollAntigravityLogin(start.data)).status, 'pending');
+  const probe = await fire('foo=bar');
+  assert.equal(probe.status, 200);
+  assert.equal(await probe.text(), 'ok');
+
+  const callback = await fire(`code=ac-1&state=${encodeURIComponent(state)}`);
+  await callback.text();
+  const result = await pollAntigravityLogin(start.data);
+  assert.equal(result.status, 'ok');
+  assert.equal(result.input.provider, 'antigravity');
+  assert.equal(result.input.token, 'ya29.test');
+  assert.equal(result.input.refreshToken, '1//rt');
+  assert.equal(result.input.uid, '1234567890');
+  assert.equal(result.input.email, 'tester@example.com');
+  assert.equal(result.input.source, 'browser');
+  assert.equal(result.input.meta.loginVia, 'oauth-authcode');
+  const exchange = calls.find((c) => c.url === '/token');
+  assert.equal(new URLSearchParams(exchange.body).get('grant_type'), 'authorization_code');
+});
+
+test('登录安全：state 不匹配时拒绝换票', async () => {
+  let exchangeCalls = 0;
+  const start = await startAntigravityLogin({
+    ports: [52778, 52779, 52780],
+    portHint: null,
+    stateHint: 'st-test-2',
+    fetchImpl: async () => { exchangeCalls++; return { ok: true, status: 200, body: { access_token: 'x' }, text: '' }; },
+  });
+  const u = new URL(start.url);
+  const port = new URL(u.searchParams.get('redirect_uri')).port;
+  await new Promise((resolve) => {
+    const check = () => fetch(`http://127.0.0.1:${port}/callback?ping=1`)
+      .then(async (r) => { await r.arrayBuffer(); resolve(); })
+      .catch(() => setTimeout(check, 20));
+    check();
+  });
+  const bad = await fetch(`http://127.0.0.1:${port}/callback?code=ac-1&state=wrong`);
+  await bad.arrayBuffer();
+  await assert.rejects(() => pollAntigravityLogin(start.data), /state/);
+  assert.equal(exchangeCalls, 0);
+});
+
+test('额度查询：401 → refresh → 重试成功，onRefresh 回写新 token', async () => {
+  let step = 0;
+  const ctx = {
+    fetchImpl: async (url) => {
+      step++;
+      if (url.includes('loadCodeAssist')) return { ok: true, status: 200, json: async () => ({ cloudaicompanionProject: { id: 'proj-1' } }) };
+      if (url.includes('/token')) return { ok: true, status: 200, body: { access_token: 'ya29.new', expires_in: 1800 } };
+      if (step <= 2) return { ok: false, status: 401, json: async () => ({}) };
+      return { ok: true, status: 200, json: async () => ({ groups: [{ displayName: 'Gemini Models', buckets: [{ bucketId: '5h', remainingFraction: 0.8 }] }] }) };
+    },
+    onRefresh: async (creds) => { ctx.refreshed = creds; },
+  };
+  const account = { provider: 'antigravity', token: 'old', refreshToken: 'rt', meta: { projectId: 'proj-1' } };
+  const q = await fetchAntigravityQuota(account, ctx);
+  assert.equal(q.parts[0].remainingPercentage, 80);
+  assert.equal(ctx.refreshed.token, 'ya29.new');
+});
+
+test('隔离红线：antigravity 独立产品线、不签到、绝不进 10Router 同步映射', () => {
+  assert.equal(productOf('antigravity'), 'antigravity');
+  assert.equal(mapProviderId('antigravity'), null);
+  const impl = productImpl('antigravity');
+  assert.equal(typeof impl.quota, 'function');
+  assert.equal(typeof impl.verify, 'function');
+  assert.equal(impl.checkin, undefined);
+});

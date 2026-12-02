@@ -6,6 +6,8 @@
 
 ## [Unreleased]
 
+- **Antigravity（反重力）独立登录查额度**：新增独立产品线，面板「添加账号 → 浏览器登录 → Antigravity」走 Google 官方 OAuth 授权码流（复用 10Router 的公开客户端 ID 与 scope，本机回环回调 + state 绑定），只把凭据存进 CreditDaddy 本机账号库；额度读 `retrieveUserQuotaSummary`（daily → sandbox → prod，10R 同款顺序）的 5 小时 / 每周双窗口百分比，summary 不可用时回落逐模型配额，401 自动 refresh 并回写。不签到、不切客户端、**不进 10Router 同步映射**，专门用来查看你自己的号，完全避开 10R 登录测试导致封号的风险。回归 8 用例（授权 URL / 回调 CSRF / 双窗口解析 / 401 续期 / 10R 隔离红线）全绿，四语词典 + 面板冒烟通过。
+
 ## [1.8.6] (2026-11-30)
 
 本版主题:**ZCode 账号接入 10Router 连接同步（三渠道分流：国内 plan JWT → zcode-cn / 国际 coding-plan API key → glm / bigmodel 明确跳过不硬推，凭据罐绝不随载荷出本机）+ AutoClaw 额度卡补齐逐包到期 + AutoClaw 邀请码推荐池填码上线（推荐只对国内版账号）+ npm dual-use 双用途声明随每版必带 + CI 矩阵升 Node 22（quwork/tenrouter 沙盒用例要 node:sqlite）+ 更新静默下载开关（桌面版可选关）+ ZCode OS Keyring 同步 spawn 卡死修复 + 邀请池追加第三码并排除本账号自码**.

@@ -6,6 +6,8 @@ English changelog — recent releases translated. For the full history in Chines
 
 ## [Unreleased]
 
+- **Antigravity standalone sign-in for quota viewing**: a new standalone product line. "Add account → Browser login → Antigravity" runs Google's official OAuth authorization-code flow (reusing 10Router's public client ID and scopes, with a local loopback callback and state binding); the credentials are stored only in CreditDaddy's local account store. Quota is read from `retrieveUserQuotaSummary` (daily → sandbox → prod, same order as 10R) as per-family 5-hour / weekly percentages, falling back to per-model quota when the summary is unavailable; 401 responses trigger a token refresh that is written back. No check-in, no client switching, and **no 10Router sync mapping** — dedicated to checking your own account without any 10R login testing or ban risk. 8 regression cases (auth URL, callback CSRF, dual-window parsing, 401 refresh, 10R isolation) pass; four-language dictionary and panel boot smoke pass.
+
 ## [1.8.6] (2026-11-30)
 
 Theme: **Opt-in silent update download (desktop) + the ZCode enc:v2:os keyring synchronous-spawn freeze fixed (2026-11-30 incident) + AutoClaw quota card per-batch expiry + AutoClaw invite-code recommendation pool (CN accounts only; a third code joins 2026-11-30, and each account's own code is now excluded from its recommendation)**.

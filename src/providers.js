@@ -28,6 +28,7 @@ import { checkinAutoclaw, fetchAutoclawQuotaForAccount, verifyAutoclawAccount } 
 import { fetchLoomyQuota, verifyLoomyAccount } from './loomyClient.js';
 import { fetchUserinfo as fetchQwenworkUserinfo, fetchQuotaUsage as fetchQwenworkQuota } from './qwenworkClient.js';
 import { checkinQuwork, fetchQuworkQuota, verifyQuworkAccount } from './quworkClient.js';
+import { fetchAntigravityQuota, verifyAntigravityAccount } from './antigravityClient.js';
 /** 从 userinfo 响应中挑一个可读的显示名 */
 export function displayNameFrom(ui) {
   const pick = [ui?.nickname, ui?.name, ui?.username, ui?.email]
@@ -367,6 +368,13 @@ const PRODUCTS = {
     checkin: (account, ctx) => checkinAutoclaw(account, ctx),
     quota: (account, ctx) => fetchAutoclawQuotaForAccount(account, ctx),
     verify: (account) => verifyAutoclawAccount(account),
+  },
+  // Antigravity（反重力）：独立 Google OAuth 登录，只读额度（5 小时/每周双窗口百分比），
+  // 不签到、不切客户端、不推 10Router——用独立号避开 10R 登录测试导致的封号风险。
+  antigravity: {
+    label: 'Antigravity',
+    quota: (account, ctx) => fetchAntigravityQuota(account, ctx),
+    verify: (account) => verifyAntigravityAccount(account),
   },
   // 码道 CodeArts（issue #40）已于 2026-10-30 撤下：华为云控制台会话受闲置超时 +
   // WAF 指印绑定，本机无法续期，实测当日内即失效，无法支撑每日定时签到。详见
