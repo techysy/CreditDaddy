@@ -230,7 +230,10 @@ export async function startAntigravityLogin({ ports = [52778, 52779, 52780], fet
     try { session.server.close(); } catch {}
     throw e;
   }
-  session.port = portHint || port;
+  // ports 传 [0] 时（测试/动态端口）listen 实际端口由系统分配，必须读回真实值——
+  // 直接把 0 写进 redirect_uri 会让回调永远打不到监听上。
+  const boundPort = session.server.address()?.port || port;
+  session.port = portHint || boundPort;
   session.redirectUri = `http://localhost:${session.port}/callback`;
   session.state = stateHint || crypto.randomBytes(32).toString('base64url');
   session.fetchImpl = fetchImpl;

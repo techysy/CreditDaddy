@@ -6658,7 +6658,8 @@ function openAdd(product) {
   //（此前只在用户真实 change 时才刷新，程序改值后槽位区还挂着上一次的状态）
   try { syncGoogleSlotTitles(); } catch {}
   $('dev-provider').dispatchEvent(new Event('change'));
-  $('dev-hint').textContent = (hasIncognito() ? T('在内置隐私窗口里登录（不带出系统浏览器已登录的账号），') : T('在浏览器里登录并授权，'))
+  $('dev-hint').textContent = (product === 'antigravity' ? T('此线在系统浏览器里打开 Google 授权页（内置容器窗会被 Google 拒绝），')
+    : hasIncognito() ? T('在内置隐私窗口里登录（不带出系统浏览器已登录的账号），') : T('在浏览器里登录并授权，'))
     + T('完成后账号自动添加。') + (product === 'qoder' ? '' : T('WorkBuddy / ZCode / Trae 用浏览器登录的账号同样可以一键切换客户端。'));
   openModal('m-add');
   if (product === 'antigravity') switchTab('device');
@@ -6724,6 +6725,14 @@ let devTimer = null;
 let devGen = 0;   // 每次发起/取消授权递增，丢弃过期会话的在途轮询结果
 // 打开授权/登录页：桌面版用内置隐私（无痕）窗口，避免带出系统浏览器里已登录的账号；否则退回系统浏览器
 async function openAuth(url, googleSlotKey) {
+  // Antigravity（反重力）：Google 账号页明确拒绝 CreditDaddy 内置窗的旧版 Chromium
+  // 指纹（「系统不再支持您的浏览器」），而且持久化 Google 会话槽仍是同一个容器窗，
+  // 换槽也救不了。所以这条线**只走系统浏览器**，不碰 openAuthWindow。
+  // 判断放在 openAuth 里，登录链接（dev-link）二次点击也同样强制系统浏览器。
+  if ($('dev-provider').value === 'antigravity') {
+    window.open(url, '_blank');
+    return false;
+  }
   if (window.creditdaddy && window.creditdaddy.openAuthWindow) {
     // googleSlotKey 为空 = 无痕（不带 persistKey，关窗即清）；'google'/'google-sN' 造
     // 'cookie-site-…' 形状过 IPC 白名单（四条 Google SSO 线共享的持久分区池）
@@ -6778,7 +6787,8 @@ async function deviceLogin() {
     const flow = await api('/api/auth/device/start', { json: { provider } });
     $('device-box').style.display = '';
     $('dev-cancel').style.display = '';
-    const where = hasIncognito() ? T('已在隐私窗口打开登录页') : T('请在浏览器打开下方链接');
+    const where = provider === 'antigravity' ? T('已在系统浏览器打开 Google 授权页（此线不能用内置容器窗）')
+      : hasIncognito() ? T('已在隐私窗口打开登录页') : T('请在浏览器打开下方链接');
     $('dev-status').textContent = where + T('，登录并授权（') + Math.floor(flow.expiresIn / 60) + T(' 分钟内有效）');
     $('dev-link').href = flow.url;
     $('dev-link').textContent = flow.url;
@@ -7728,7 +7738,10 @@ $('dev-provider').addEventListener('change', () => {
   const v = $('dev-provider').value;
   const field = $('dev-google-slot-field');
   const seg = $('dev-google-slot');
-  if (GOOGLE_SSO_PROVIDERS.has(v)) {
+  if (v === 'antigravity') {
+    // Google 不认容器窗指纹，连持久化槽也是同一个容器窗——整块隐藏，别误导用户去选槽
+    field.style.display = 'none';
+  } else if (GOOGLE_SSO_PROVIDERS.has(v)) {
     field.style.display = '';
     seg.disabled = false;
     seg.style.opacity = '';

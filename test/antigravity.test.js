@@ -117,7 +117,7 @@ afterEach(() => {
 
 test('登录闭环：state 核验 + 换票 + userinfo → 账号输入只进 CD', async () => {
   const start = await startAntigravityLogin({
-    ports: [52778, 52779, 52780],
+    ports: [0],
     portHint: null,
     stateHint: 'st-test-1',
     userinfoFetchImpl: async (url, opts) => {
@@ -134,7 +134,7 @@ test('登录闭环：state 核验 + 换票 + userinfo → 账号输入只进 CD'
     },
   });
   const u = new URL(start.url);
-  assert.equal(u.searchParams.get('redirect_uri'), 'http://localhost:52778/callback');
+  assert.match(u.searchParams.get('redirect_uri'), /^http:\/\/localhost:\d+\/callback$/);
   const state = u.searchParams.get('state');
   const port = new URL(u.searchParams.get('redirect_uri')).port;
   // 绑定 127.0.0.1 但 URL 是 localhost（Google 回环口径），测试里用 127.0.0.1 等价直连
@@ -167,7 +167,7 @@ test('登录闭环：state 核验 + 换票 + userinfo → 账号输入只进 CD'
 test('登录安全：state 不匹配时拒绝换票', async () => {
   let exchangeCalls = 0;
   const start = await startAntigravityLogin({
-    ports: [52778, 52779, 52780],
+    ports: [0],
     portHint: null,
     stateHint: 'st-test-2',
     fetchImpl: async () => { exchangeCalls++; return { ok: true, status: 200, body: { access_token: 'x' }, text: '' }; },

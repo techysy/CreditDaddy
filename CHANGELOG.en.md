@@ -6,6 +6,7 @@ English changelog — recent releases translated. For the full history in Chines
 
 ## [Unreleased]
 
+- **Antigravity sign-in now always uses the system browser**: Google's account page rejects CreditDaddy's embedded container window with an old-Chromium fingerprint ("browser no longer supported"), and the persistent Google session slots are the same container window — switching slots cannot help. This line now always opens the system browser, hides the session-slot picker, and tells the user why; clicking the authorization link again also opens the system browser.
 - **Antigravity standalone sign-in for quota viewing**: a new standalone product line. "Add account → Browser login → Antigravity" runs Google's official OAuth authorization-code flow (reusing 10Router's public client ID and scopes, with a local loopback callback and state binding); the credentials are stored only in CreditDaddy's local account store. Quota is read from `retrieveUserQuotaSummary` (daily → sandbox → prod, same order as 10R) as per-family 5-hour / weekly percentages, falling back to per-model quota when the summary is unavailable; 401 responses trigger a token refresh that is written back. No check-in, no client switching, and **no 10Router sync mapping** — dedicated to checking your own account without any 10R login testing or ban risk. 8 regression cases (auth URL, callback CSRF, dual-window parsing, 401 refresh, 10R isolation) pass; four-language dictionary and panel boot smoke pass.
 
 ## [1.8.6] (2026-11-30)
