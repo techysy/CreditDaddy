@@ -160,19 +160,6 @@ async function bindCallbackServer(session, ports) {
   throw new Error(t('Antigravity 回调端口都被占用（{ports}）——请关掉占用程序后重试', { ports: errors.join('、') }));
 }
 
-async function postForm(url, fields) {
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
-    body: new URLSearchParams(fields),
-    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-  });
-  const text = await res.text().catch(() => '');
-  let body = null;
-  try { body = text ? JSON.parse(text) : null; } catch {}
-  return { ok: res.ok, status: res.status, body, text };
-}
-
 /** 授权码 → token 对 */
 export async function exchangeCode(code, redirectUri, { fetchImpl = null } = {}) {
   // 生产默认走 fetchJsonRace：CD 直连 Google 换票端点在用户网络里会 fetch failed，
@@ -211,13 +198,38 @@ export async function exchangeCode(code, redirectUri, { fetchImpl = null } = {})
 }
 
 /** refresh token 续期（Google 标准 refresh，非单次轮换；CD 独占，不同步 10R） */
-export async function refreshAccessToken(refreshToken, { fetchImpl = postForm } = {}) {
-  const r = await fetchImpl(TOKEN_URL, {
-    grant_type: 'refresh_token',
-    refresh_token: refreshToken,
-    client_id: CLIENT_ID,
-    client_secret: CLIENT_SECRET,
-  });
+/**
+ * 生产换票出口统一走 fetchJsonRace（直连 + 面板代理/HTTPS_PROXY 兜底）。
+ * 2026-12-02 的「授权成功但 CD 面板 fetch failed」就是自动回调路径把 postForm
+ * 当默认 fetchImpl 传进 exchangeCode，绕开了 ca6b3d99 加的代理兜底；粘贴路径
+ * 不传才走代理，所以只有粘贴能成功。所有生产换票/续期入口统一走代理兜底。
+ */
+export async function refreshAccessToken(refreshToken, { fetchImpl = null } = {}) {
+  let r;
+  if (fetchImpl) {
+    r = await fetchImpl(TOKEN_URL, {
+      grant_type: 'refresh_token',
+      refresh_token: refreshToken,
+      client_id: CLIENT_ID,
+      client_secret: CLIENT_SECRET,
+    });
+  } else {
+    const res = await fetchJsonRace(TOKEN_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+      body: new URLSearchParams({
+        grant_type: 'refresh_token',
+        refresh_token: refreshToken,
+        client_id: CLIENT_ID,
+        client_secret: CLIENT_SECRET,
+      }).toString(),
+      timeoutMs: FETCH_TIMEOUT_MS,
+    });
+    const text = await res.text().catch(() => '');
+    let body = null;
+    try { body = text ? JSON.parse(text) : null; } catch {}
+    r = { ok: res.ok, status: res.status, body, text };
+  }
   if (!r.ok) {
     const e = new Error(t('Antigravity token 续期失败（HTTP {status}）', { status: r.status }));
     e.auth = true;
@@ -250,7 +262,7 @@ export async function fetchUserInfo(accessToken, { fetchImpl = null } = {}) {
 }
 
 /** 发起浏览器授权。authDevice 骨架：返回 { url, expiresInMs, intervalMs, data } */
-export async function startAntigravityLogin({ ports = [52778, 52779, 52780], fetchImpl = postForm, userinfoFetchImpl = fetch, portHint = null, stateHint = null } = {}) {
+export async function startAntigravityLogin({ ports = [52778, 52779, 52780], fetchImpl = null, userinfoFetchImpl = null, portHint = null, stateHint = null } = {}) {
   gcSessions();
   const session = {
     result: null, error: null, settledAt: 0,

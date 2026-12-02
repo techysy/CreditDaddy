@@ -7,7 +7,10 @@
 
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
 import {
   buildAuthorizeUrl, parseCallbackQuery,
   startAntigravityLogin, pollAntigravityLogin, completeAntigravityFromCallback, _resetForTests,
@@ -202,6 +205,50 @@ test('额度查询：401 → refresh → 重试成功，onRefresh 回写新 toke
   const q = await fetchAntigravityQuota(account, ctx);
   assert.equal(q.parts[0].remainingPercentage, 80);
   assert.equal(ctx.refreshed.token, 'ya29.new');
+});
+
+test('自动回调：生产默认换票走代理兜底（直连失败也能入库）', async () => {
+  // 复现 2026-12-02 的故障：浏览器授权成功、回调已打到本机，但 CD 直接 fetch
+  // oauth2.googleapis.com 失败（fetch failed）。旧代码自动路径把 postForm 当默认
+  // fetchImpl 传进 exchangeCode，代理永不出场；粘贴路径不传才走 fetchJsonRace。
+  const zc = await import('../src/zcodeClient.js');
+  const { _setViaProxyForTests } = zc;
+  let exchangeBody = '';
+  let proxyHits = 0;
+  const originalHome = process.env.CREDITDADDY_HOME;
+  const originalProxy = process.env.HTTPS_PROXY;
+  process.env.CREDITDADDY_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'creditdaddy-ag-'));
+  process.env.HTTPS_PROXY = 'http://127.0.0.1:9';
+  zc.setProxyFirst(true);
+  _setViaProxyForTests(async (url, opts) => {
+    proxyHits++;
+    if (String(url).includes('oauth2.googleapis.com/token')) exchangeBody = String(opts.body || '');
+    return new Response(JSON.stringify({ access_token: 'ya29.proxy', refresh_token: 'rt-proxy', expires_in: 3600 }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  });
+  try {
+    const start = await startAntigravityLogin({ ports: [0], stateHint: 'st-auto-proxy' });
+    const u = new URL(start.url);
+    const port = new URL(u.searchParams.get('redirect_uri')).port;
+    await new Promise((resolve) => {
+      const check = () => fetch(`http://127.0.0.1:${port}/callback?ping=1`)
+        .then(async (r) => { await r.arrayBuffer(); resolve(); })
+        .catch(() => setTimeout(check, 20));
+      check();
+    });
+    const cb = await fetch(`http://127.0.0.1:${port}/callback?code=ac-auto&state=${encodeURIComponent('st-auto-proxy')}`);
+    await cb.arrayBuffer();
+    const result = await pollAntigravityLogin(start.data);
+    assert.equal(result.status, 'ok');
+    assert.equal(result.input.token, 'ya29.proxy');
+    assert.equal(result.input.refreshToken, 'rt-proxy');
+    assert.match(exchangeBody, /grant_type=authorization_code/, '回调路径必须走代理通道换票，而不是直连 postForm');
+    assert.ok(proxyHits > 0, '代理通道确实被调用');
+  } finally {
+    _setViaProxyForTests(null);
+    if (originalProxy === undefined) delete process.env.HTTPS_PROXY; else process.env.HTTPS_PROXY = originalProxy;
+    if (originalHome === undefined) delete process.env.CREDITDADDY_HOME; else process.env.CREDITDADDY_HOME = originalHome;
+    _resetForTests();
+  }
 });
 
 test('粘贴回调：完整 localhost URL 换票成功，state 错配被拒', async () => {

@@ -6,6 +6,8 @@
 
 ## [Unreleased]
 
+- **Antigravity 自动回调换票也走代理兜底**：此前只有「粘贴回调」用 `fetchJsonRace`（直连 + 面板代理 / `HTTPS_PROXY`），浏览器自动回调路径却把旧的直连 `postForm` 当默认 `fetchImpl` 传进 `exchangeCode`，代理永不出场——浏览器显示「授权成功」、回调也确实打到本机，但 CD 换票仍报 `fetch failed`，面板账号计数停在 0。现在自动回调、粘贴回调、token 续期三条路径统一走代理兜底；新增一条「直连失败也能换票入库」的回归用例，反向验证去掉修复必红。本地测试包 1.8.7-test.4。
+
 - **Antigravity 额度按独立窗口桶逐行展示**：产品卡此前把 5 小时/每周等多个桶压成一条「剩余 27%」和一条分段条，桶名只在悬停提示里，和 10Router 的分窗口卡对不上。现在反重力卡的每个桶单独一行（名称 + 剩余百分比 + 重置倒计时 + 三档水位条），零余额桶照样显示。
 
 - **Antigravity 图标换官方 A 标 + 额度组合桶修复**：图标改用 10R 现成的 Antigravity 官方蓝紫渐变 A 标（不是 Google G）。额度读不到（「项目 ID 读不到」）按 10R #98 修正：消费级账号 loadCodeAssist 本来就不返回 cloudaicompanionProject，固定用官方共享哨兵 `aicode-consumers` 作为 project，不再误报重登；daily-host 的 quota summary 只回 Claude/GPT 组时，从 `retrieveUserQuota` 把 gemini-* 逐模型桶按最保守剩余聚合成 Gemini Models 5h/每周两行（组合桶，10R 2026-12-01 口径）；额度请求统一走 fetchJsonRace（代理生效）。新增 2 用例钉住组合桶聚合与共享项目，专项 11/11 绿。

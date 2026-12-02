@@ -6,6 +6,8 @@
 
 ## [Unreleased]
 
+- **Antigravity 자동 콜백 토큰 교환도 프록시 폴백 사용**: 이전에는 "콜백 붙여넣기"만 `fetchJsonRace`(직결 + 패널 프록시 / `HTTPS_PROXY`)를 거쳤고, 브라우저 자동 콜백 경로는 기존 직결 전용 `postForm`을 기본 `fetchImpl`로 `exchangeCode`에 전달해 프록시가 전혀 적용되지 않았습니다. 브라우저에는 "인증 성공"이 표시되고 콜백도 로컬 리스너에 도착했지만, CD의 토큰 교환은 여전히 `fetch failed`여서 계정 수가 0으로 남았습니다. 자동 콜백, 붙여넣기 콜백, 토큰 갱신 세 경로를 모두 프록시 대응 경로로 통일했습니다. "직결이 실패해도 교환 후 저장되는" 회귀 케이스를 추가했으며 수정을 제거하면 반드시 실패합니다. 로컬 테스트 빌드 1.8.7-test.4.
+
 - **Antigravity 할당량을 독립 창 버킷별로 표시**: 제품 카드가 5시간/주간 버킷을 "남은 27%" 한 줄로 합치고 버킷 이름은 호버 툴팁에만 표시해 10Router의 창별 카드와 달랐습니다. 이제 Antigravity는 각 버킷을 한 줄씩(이름 + 남은 비율 + 재설정 카운트다운 + 3단계 미터) 표시하며 0% 버킷도 숨기지 않습니다.
 
 - **Antigravity 공식 A 아이콘 및 결합 할당량 버킷**: 아이콘은 10R의 공식 Antigravity 청보라 그라데이션 A 마크로 변경(Google G 아님). "프로젝트 ID를 읽을 수 없음" 할당량 오류는 10R #98에 따라 수정: 소비자 계정은 loadCodeAssist가 cloudaicompanionProject를 반환하지 않는 것이 정상이므로 공식 공유 센티넬 `aicode-consumers`를 project로 사용하고 재로그인을 요구하지 않습니다. daily-host 요약이 Claude/GPT 그룹만 반환하면 `retrieveUserQuota`의 gemini-* 버킷을 가장 보수적인 잔여량으로 Gemini Models 5시간/주간 행으로 집계합니다(10R 2026-12-01 결합 버킷). 할당량 요청은 fetchJsonRace를 거쳐 프록시가 적용됩니다. 새 2케이스로 집계와 공유 프로젝트를 고정, 전용 11/11 통과.
