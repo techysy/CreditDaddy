@@ -226,6 +226,9 @@
 
   /* cards */
   .list { display: grid; grid-template-columns: repeat(auto-fill, minmax(440px, 1fr)); gap: 10px; padding: 10px; }
+  /* 反重力额度：每桶一行太占纵向（3 个账号就铺满首屏）。同视图压窄最小卡宽，
+     让两张卡并排；额度收进 2×2 紧凑格，四个桶的百分比 / 倒计时 / 条一条不丢。 */
+  .list.ag-list { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
   .card { position: relative; padding: 11px 12px 12px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border-subtle); transition: background .12s, border-color .12s; min-width: 0; }
   .card:hover { background: var(--hover); border-color: var(--border-strong); }
   .row1 { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 28px; margin-bottom: 7px; }
@@ -532,6 +535,14 @@
   .tr-line { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: 12px; margin-top: 6px; }
   .card .tr-line { margin-top: 6px; font-size: 11.5px; }
   .card .tr-meter { margin-top: 2px; }
+  /* 反重力额度格：一行放两个窗口桶，四个桶只占两行；条贴数值下方，悬停看完整名称 */
+  .ag-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 12px; margin-top: 4px; }
+  .ag-cell { min-width: 0; }
+  .ag-cell .tr-line { display: block; margin: 0; font-size: 11px; line-height: 1.35; }
+  .ag-cell .tr-q-name { display: block; font-size: 10px; color: var(--text-3); letter-spacing: -.15px; }
+  .ag-cell .tr-q-val { display: block; font-size: 11px; }
+  .ag-cell .tr-reset { font-size: 10.5px; margin-top: 0; }
+  .ag-cell .tr-meter { height: 4px; margin-top: 2px; }
   .card .mirasim-windows { margin-top: 4px; padding-top: 4px; border-top: 1px dashed var(--border-subtle); }
   .tr-summary { display: flex; align-items: baseline; gap: 6px; font-size: 12px; margin-top: 6px; }
   .tr-sum-txt { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -2388,7 +2399,7 @@ function trMeter(pct) {
   return '<div class="tr-meter"><span class="' + meterCls(pct) + '" style="width:' + w + '%"></span></div>';
 }
 function trLine(name, valHtml, title) {
-  return '<div class="tr-line"><span class="tr-q-name"' + (title ? ' title="' + esc(title) + '"' : '') + '>' + esc(name) + '</span><span class="tr-q-val">' + valHtml + '</span></div>';
+  return '<div class="tr-line"' + (title ? ' title="' + esc(title) + '"' : '') + '><span class="tr-q-name">' + esc(name) + '</span><span class="tr-q-val">' + valHtml + '</span></div>';
 }
 
 function creditHtml(a) {
@@ -2398,16 +2409,16 @@ function creditHtml(a) {
   if (q.empty) return T('<div class="credit-line"><span class="dim">无有效套餐（仅免费额度）</span></div><div class="bar"></div>');
 
   // Antigravity（反重力）：额度是若干**独立窗口桶**（Gemini 5h/每周、Claude 与 GPT 5h/每周），
-  // 不能再压成一条「剩余 27%」——那会把不同模型的额度混成一个数。逐桶一行，
-  // 与 10Router 的额度窗口卡同口径：名称 + 剩余百分比 + 重置倒计时 + 水位条。
+  // 不能再压成一条「剩余 27%」——那会把不同模型的额度混成一个数。空间优先：四桶排 2×2 格，
+  // 每格仍保留完整窗口名、剩余百分比、重置倒计时与水位条，4 行压成 2 行。
   if (a.product === 'antigravity' && Array.isArray(q.parts) && q.parts.length) {
-    const rows = q.parts.map((p) => {
+    const cells = q.parts.map((p) => {
       const pct = Number.isFinite(p.remainingPercentage) ? Math.max(0, Math.min(100, p.remainingPercentage))
         : (p.total > 0 ? Math.max(0, Math.min(100, (p.remaining / p.total) * 100)) : 0);
-      const reset = p.resetAt ? T(' · ') + relResetHtml(p) : '';
-      return trLine(T(p.name), T('<span>剩 ') + fmtNum(pct) + '%</span>' + reset) + trMeter(pct);
+      const reset = p.resetAt ? ' · ' + relResetHtml(p) : '';
+      return '<div class="ag-cell">' + trLine(T(p.name), T('<span>剩 ') + fmtNum(pct) + '%</span>' + reset, p.name) + trMeter(pct) + '</div>';
     }).join('');
-    return rows;
+    return '<div class="ag-grid">' + cells + '</div>';
   }
 
   // 妙手：Credits 钱包余额 + 当前版本（体验版 / 专业版），无「总量」口径，不画水位条
@@ -2842,6 +2853,8 @@ function renderProd() {
     list.innerHTML = '<div class="empty">' + emptyTxt + '</div>';
   }
   else list.innerHTML = sortedAccounts(prod, acc).map(cardHtml).join('');
+  // 反重力页三张以上的大卡把首屏占满，列表容器压窄最小卡宽让两张并排（与 .ag-grid 一起压缩纵向）
+  list.classList.toggle('ag-list', prod === 'antigravity');
   const canCheckin = CHECKIN_PRODUCTS.has(prod);
   $('s-count').textContent = (!acc.length && !all.length && state.loadErrors.accounts) ? '!' : acc.length;
   $('s-done-wrap').style.display = canCheckin ? 'contents' : 'none';
