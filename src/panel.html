@@ -226,25 +226,22 @@
 
   /* cards */
   .list { display: grid; grid-template-columns: repeat(auto-fill, minmax(440px, 1fr)); gap: 10px; padding: 10px; }
-  /* 反重力额度卡（按批准的示意图复刻）：一个账号一张大卡，左侧账号名/凭据，
-     右侧四个独立的浅灰圆角小卡横排——大字百分比 + 粗水位条 + 倒计时，一屏看完。 */
-  .list.ag-list { grid-template-columns: minmax(0, 1fr); gap: 10px; }
-  .ag-list .card { display: grid; grid-template-columns: minmax(128px, 1fr) minmax(520px, 4fr);
-    grid-template-areas: "head quota" "meta quota"; align-items: center; column-gap: 12px;
-    padding: 10px 14px; border-radius: 13px; }
-  .ag-list .card > .row1 { grid-area: head; margin-bottom: 2px; min-height: 24px; flex-wrap: nowrap; }
-  .ag-list .card > .meta { grid-area: meta; margin-bottom: 0; display: block; }
+  /* 反重力额度卡（2026-12-03 用户定稿 2×2）：账号卡两列并排；每张卡上半是账号名/
+     凭据呼吸灯/Pro 标/操作，下半四个桶按 2×2 排列——同系列 5h + 每周同排。 */
+  .list.ag-list { grid-template-columns: repeat(auto-fill, minmax(560px, 1fr)); gap: 10px; }
+  .ag-list .card { display: block; padding: 12px 14px; border-radius: 13px; }
+  .ag-list .card > .row1 { margin-bottom: 3px; min-height: 24px; flex-wrap: nowrap; }
+  .ag-list .card > .meta { margin-bottom: 6px; display: flex; }
   .ag-list .card > .meta .mi { white-space: nowrap; }
-  .ag-list .card > .meta .mi.right { display: none; }   /* 凭据状态并入标题行 pill，meta 只留一行小字 */
-  .ag-list .card > .ag-grid { grid-area: quota; }
-  .ag-list .card > .msg { grid-column: 1 / -1; margin-top: 6px; }
+  .ag-list .card > .meta .mi.right { display: none; }   /* 凭据状态用标题行呼吸灯，meta 只留一行小字 */
+  .ag-list .card > .msg { margin-top: 6px; }
   /* Antigravity 计划档位徽标：照官方客户端描边圆角小牌（Pro / Ultra），沿用面板字色与边框 */
   .ag-tier { display: inline-flex; align-items: center; padding: 1px 6px; border: 1px solid var(--border); border-radius: 6px;
     font-size: 10px; font-weight: 600; line-height: 1.35; color: var(--text-2); white-space: nowrap; }
   .ag-list .card .name { font-size: 14px; max-width: 150px; }
   .ag-list .card .ops { gap: 3px; }
   .ag-list .card .ops .icon-btn { width: 24px; height: 24px; padding: 3px; }
-  @media (max-width: 900px) { .ag-list .card { grid-template-columns: 1fr; grid-template-areas: "head" "meta" "quota"; } .ag-list .card > .meta .mi.right { display: flex; } }
+  @media (max-width: 900px) { .list.ag-list { grid-template-columns: 1fr; } .ag-list .card > .meta .mi.right { display: flex; } }
   .card { position: relative; padding: 11px 12px 12px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border-subtle); transition: background .12s, border-color .12s; min-width: 0; }
   .card:hover { background: var(--hover); border-color: var(--border-strong); }
   .row1 { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 28px; margin-bottom: 7px; }
@@ -555,7 +552,7 @@
      现行的 --ok/--warn/--err）+ 粗水位条 + 重置倒计时；完整桶名进 title。
      底色/圆角/边框全用面板既有变量（--tertiary 底、--border-subtle 边），暗色与
      狂野派主题走同一套变量，不另起配色。 */
-  .ag-grid { display: flex; gap: 8px; margin-top: 0; }
+  .ag-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 0; }
   .ag-cell { flex: 1 1 0; min-width: 0; padding: 8px 10px 9px; border-radius: 10px;
     background: var(--tertiary); border: 1px solid var(--border-subtle); }
   .ag-cell .tr-line { display: block; margin: 0; font-size: 11px; line-height: 1.2; }

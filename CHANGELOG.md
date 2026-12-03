@@ -6,6 +6,8 @@
 
 ## [Unreleased]
 
+- **Antigravity 额度卡定稿 2×2 布局（test.12）**：按用户实测反馈改回 2×2——账号卡两列并排（560px 起），每张卡内四个桶也排 2×2，同系列的 5h + 每周同排（Gemini 一行、Claude·GPT 一行）；呼吸灯凭据、Pro 档位牌、绿/黄/红大字与粗条、缺桶补 0% 全部保留。DOM 桩钉账号两列与桶 2×2 规则。
+
 - **Antigravity 账号行补 Pro 档位徽标（test.11）**：官方客户端账号名旁有描边圆角的「Pro」档位牌，CD 照此补上——额度查询首次从 loadCodeAssist 解析出的 tier 已落账号 meta，这次只在 publicAccount 对 antigravity 下发 `agTier`（其余 meta 不外泄），面板按官方样式画描边小徽标，未解析到就不显示。DOM 桩钉 Pro 有/无两态，smoke 用例钉 publicAccount 的产品线门禁。
 
 - **Antigravity 凭据状态改呼吸灯 + 缺桶补 0%（test.10）**：test.9 的「凭据有效 · 自动续期」静态徽标改成面板既有的 `.dot.on.pulse` 呼吸灯小圆点（告警时按主题琥珀/红色脉冲，完整说明进悬停），沿用现有动画不另起样式。额度窗口若上游没返回（截图里 .ai 缺 Claude·GPT·5h），按四个固定窗口槽位补 0% 占位小卡，保持每行四块齐整；DOM 桩加缺桶账号验证 0% 占位与呼吸灯分支，四语补一条占位提示词条。

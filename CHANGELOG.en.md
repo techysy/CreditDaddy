@@ -6,6 +6,8 @@ English changelog — recent releases translated. For the full history in Chines
 
 ## [Unreleased]
 
+- **Antigravity quota cards settle on a 2×2 layout (test.12)**: per user feedback, account cards now sit two per row (560px+) and each card's four buckets form a 2×2 grid with the same model family on one row (Gemini 5h + weekly; Claude·GPT 5h + weekly). Breathing-light credential, Pro badge, tier-colored large numbers and thick meters, and 0% placeholders for missing buckets all remain. The DOM stub pins both the two-column card row and the 2×2 bucket grid.
+
 - **Antigravity account rows gain a Pro tier badge (test.11)**: the official client shows an outlined rounded "Pro" badge beside the account name. The tier already resolved from loadCodeAssist on first quota read is now exposed as `agTier` only for antigravity accounts in publicAccount (no other meta leaks), and the panel renders the outlined badge in the same style; no badge when tier is unknown. The DOM stub pins both Pro and no-tier states, and a smoke test pins the publicAccount product gate.
 
 - **Antigravity credential status becomes a breathing light + 0% fallback for missing buckets (test.10)**: the static "credential valid · auto-renew" pill becomes the panel's existing `.dot.on.pulse` breathing dot (amber/red pulse on warnings, full text on hover), reusing the existing animation. When upstream omits a quota window (the screenshot's .ai lacked Claude·GPT·5h), a 0% placeholder card fills the slot so every row keeps four cards. The DOM stub adds a partial-data account to check 0% fallback and the breathing-light branch; one new placeholder string was added to all four dictionaries.
