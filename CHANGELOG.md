@@ -6,6 +6,8 @@
 
 ## [Unreleased]
 
+- **Antigravity 账号卡恢复双列（test.13）**：test.12 桶内已是 2×2，但账号卡最小宽 560px 在面板 1120px 内容区里放不下两张（还要算 padding/gap），实测仍是单列竖排。把账号卡最小宽压到 540px，两张卡稳稳并排一行，桶内 2×2 与呼吸灯/Pro/三档配色、缺桶补 0% 全不变。
+
 - **Antigravity 额度卡定稿 2×2 布局（test.12）**：按用户实测反馈改回 2×2——账号卡两列并排（560px 起），每张卡内四个桶也排 2×2，同系列的 5h + 每周同排（Gemini 一行、Claude·GPT 一行）；呼吸灯凭据、Pro 档位牌、绿/黄/红大字与粗条、缺桶补 0% 全部保留。DOM 桩钉账号两列与桶 2×2 规则。
 
 - **Antigravity 账号行补 Pro 档位徽标（test.11）**：官方客户端账号名旁有描边圆角的「Pro」档位牌，CD 照此补上——额度查询首次从 loadCodeAssist 解析出的 tier 已落账号 meta，这次只在 publicAccount 对 antigravity 下发 `agTier`（其余 meta 不外泄），面板按官方样式画描边小徽标，未解析到就不显示。DOM 桩钉 Pro 有/无两态，smoke 用例钉 publicAccount 的产品线门禁。

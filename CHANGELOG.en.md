@@ -6,6 +6,8 @@ English changelog — recent releases translated. For the full history in Chines
 
 ## [Unreleased]
 
+- **Antigravity account cards restored to two columns (test.13)**: test.12 fixed the 2×2 buckets, but a 560px minimum card width could not fit two cards inside the panel's 1120px content area (padding/gap included), so accounts still stacked in one column. The minimum is now 540px so two cards sit side by side; the 2×2 buckets, breathing light, Pro badge, tier colors and 0% placeholders are unchanged. Local test build 1.8.7-test.13.
+
 - **Antigravity quota cards settle on a 2×2 layout (test.12)**: per user feedback, account cards now sit two per row (560px+) and each card's four buckets form a 2×2 grid with the same model family on one row (Gemini 5h + weekly; Claude·GPT 5h + weekly). Breathing-light credential, Pro badge, tier-colored large numbers and thick meters, and 0% placeholders for missing buckets all remain. The DOM stub pins both the two-column card row and the 2×2 bucket grid.
 
 - **Antigravity account rows gain a Pro tier badge (test.11)**: the official client shows an outlined rounded "Pro" badge beside the account name. The tier already resolved from loadCodeAssist on first quota read is now exposed as `agTier` only for antigravity accounts in publicAccount (no other meta leaks), and the panel renders the outlined badge in the same style; no badge when tier is unknown. The DOM stub pins both Pro and no-tier states, and a smoke test pins the publicAccount product gate.

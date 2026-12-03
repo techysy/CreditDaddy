@@ -128,7 +128,7 @@ for (const [idx, [id, name, pcts, partial]] of accounts.entries()) {
   check(/class="dot on( probe-warn)? pulse"/.test(card), `${name} 标题行缺凭据状态呼吸灯`);
   check(/class="dot on( probe-warn)? pulse" style="width:8px;height:8px" title="[^"]+"/.test(card), `${name} 凭据呼吸灯缺悬停说明`);
   // 12-03 定稿：账号卡两列并排（minmax(560px,1fr)）+ 凭据状态呼吸灯；meta 右列不占宽
-  check(/\.list\.ag-list\s*\{[^}]*grid-template-columns:\s*repeat\(auto-fill,\s*minmax\(560px,\s*1fr\)\)/.test(html), '账号卡 2 列并排（560px 起）不在样式表');
+  check(/\.list\.ag-list\s*\{[^}]*grid-template-columns:\s*repeat\(auto-fill,\s*minmax\(540px,\s*1fr\)\)/.test(html), '账号卡 2 列并排（540px 起）不在样式表');
   check(/\.ag-list \.card > \.meta \.mi\.right\s*\{\s*display:\s*none/.test(html), 'meta 右列（凭据状态行）未在极简行隐藏');
 
 }
@@ -151,5 +151,5 @@ if (fails.length) {
   console.error('COMPACT FAIL:\n- ' + fails.join('\n- '));
   process.exit(1);
 }
-console.log('ANTIGRAVITY COMPACT OK: 账号卡两列并排、桶卡 2×2（5h+每周同系列同排），呼吸灯/Pro/三档配色齐全，缺桶补 0%');
+console.log('ANTIGRAVITY COMPACT OK: 账号卡两列并排（540px 起，1120 容器内稳并两列）、桶卡 2×2（5h+每周同系列同排），呼吸灯/Pro/三档配色齐全，缺桶补 0%');
 process.exit(0);
