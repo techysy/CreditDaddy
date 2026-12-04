@@ -230,17 +230,17 @@
      凭据呼吸灯/Pro 标/操作，下半四个桶按 2×2 排列——同系列 5h + 每周同排。
      12-03 的 auto-fill minmax(540px) 在 1120 容器里数学上放不下两列（540×2+gap>可用宽），
      实际永远单列——12-04 用户「还是单行」后改为固定 2 列（≤900px 窄窗降级单列）。 */
-  .list.ag-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-  .ag-list .card { display: block; padding: 12px 14px; border-radius: 13px; }
-  .ag-list .card > .row1 { margin-bottom: 3px; min-height: 24px; flex-wrap: nowrap; }
-  .ag-list .card > .meta { margin-bottom: 6px; display: flex; }
+  .list.ag-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .ag-list .card { display: block; padding: 10px 12px; border-radius: 12px; }
+  .ag-list .card > .row1 { margin-bottom: 2px; min-height: 22px; flex-wrap: nowrap; }
+  .ag-list .card > .meta { margin-bottom: 4px; display: flex; }
   .ag-list .card > .meta .mi { white-space: nowrap; }
   .ag-list .card > .meta .mi.right { display: none; }   /* 凭据状态用标题行呼吸灯，meta 只留一行小字 */
   .ag-list .card > .msg { margin-top: 6px; }
   /* Antigravity 计划档位徽标：照官方客户端描边圆角小牌（Pro / Ultra），沿用面板字色与边框 */
   .ag-tier { display: inline-flex; align-items: center; padding: 1px 6px; border: 1px solid var(--border); border-radius: 6px;
     font-size: 10px; font-weight: 600; line-height: 1.35; color: var(--text-2); white-space: nowrap; }
-  .ag-list .card .name { font-size: 14px; max-width: 150px; }
+  .ag-list .card .name { font-size: 13px; max-width: 150px; }
   .ag-list .card .ops { gap: 3px; }
   .ag-list .card .ops .icon-btn { width: 24px; height: 24px; padding: 3px; }
   @media (max-width: 900px) { .list.ag-list { grid-template-columns: 1fr; } .ag-list .card > .meta .mi.right { display: flex; } }
@@ -551,22 +551,20 @@
   .tr-line { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: 12px; margin-top: 6px; }
   .card .tr-line { margin-top: 6px; font-size: 11.5px; }
   .card .tr-meter { margin-top: 2px; }
-  /* 反重力额度小卡：四桶横排，每桶一块小卡——名称 + 大字百分比（绿/黄/红，取主题
-     现行的 --ok/--warn/--err）+ 粗水位条 + 重置倒计时；完整桶名进 title。
+  /* 反重力额度小卡（2026-12-04 test.15 收紧）：名称 + 大字百分比统一正文黑（绿/黄/红
+     太多——颜色只留给水位条，数字本身不再上色）+ 细水位条 + 重置倒计时；完整桶名进 title。
      底色/圆角/边框全用面板既有变量（--tertiary 底、--border-subtle 边），暗色与
      狂野派主题走同一套变量，不另起配色。 */
-  .ag-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 0; }
-  .ag-cell { flex: 1 1 0; min-width: 0; padding: 8px 10px 9px; border-radius: 10px;
+  .ag-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 0; }
+  .ag-cell { flex: 1 1 0; min-width: 0; padding: 6px 8px 7px; border-radius: 9px;
     background: var(--tertiary); border: 1px solid var(--border-subtle); }
-  .ag-cell .tr-line { display: block; margin: 0; font-size: 11px; line-height: 1.2; }
-  .ag-cell .tr-q-name { display: block; font-size: 11px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .ag-cell .tr-q-val { display: block; font-size: 21px; font-weight: 700; line-height: 1.15; margin-top: 1px; color: var(--ok); }
-  .ag-cell .tr-q-val.mid { color: var(--warn); }
-  .ag-cell .tr-q-val.low { color: var(--err); }
-  .ag-cell .tr-reset { display: block; font-size: 11px; margin-top: 5px; white-space: nowrap; }
+  .ag-cell .tr-line { display: block; margin: 0; font-size: 10.5px; line-height: 1.2; }
+  .ag-cell .tr-q-name { display: block; font-size: 10.5px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ag-cell .tr-q-val { display: block; font-size: 16px; font-weight: 700; line-height: 1.15; margin-top: 0; color: var(--text); }
+  .ag-cell .tr-reset { display: block; font-size: 10px; margin-top: 3px; white-space: nowrap; }
   .ag-cell .tr-reset.soon { color: var(--err); font-weight: 600; }
-  .ag-cell .tr-meter { height: 7px; margin-top: 5px; border-radius: 4px; }
-  .ag-cell .tr-meter span { border-radius: 4px; }
+  .ag-cell .tr-meter { height: 5px; margin-top: 4px; border-radius: 3px; }
+  .ag-cell .tr-meter span { border-radius: 3px; }
   .card .mirasim-windows { margin-top: 4px; padding-top: 4px; border-top: 1px dashed var(--border-subtle); }
   .tr-summary { display: flex; align-items: baseline; gap: 6px; font-size: 12px; margin-top: 6px; }
   .tr-sum-txt { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -2449,9 +2447,22 @@ function creditHtml(a) {
       ['Claude · GPT · 5h', (p) => !/每周|week/i.test(p.name || '') && /claude|gpt/i.test(p.name || '')],
       ['Claude · ' + T('每周'), (p) => /每周|week/i.test(p.name || '') && /claude|gpt/i.test(p.name || '')],
     ];
-    const cells = slots.map(([short, match]) => {
-      const p = q.parts.find(match);
-      return p ? cell(short, pctOf(p), p) : cell(short, 0, null);
+    const found = slots.map(([, match]) => q.parts.find(match));
+    // 12-04 用户反馈：同一模型族（Gemini / Claude·GPT）任一窗口是「真 0」（数据在、值为 0）
+    // 时，整族两个桶都按 0 显示——每周池耗尽时 5h 有余量也用不了，反之亦然；
+    // 缺桶占位（上游没返回）不算真 0。被归零的桶不再显示自己的重置倒计时
+    //（「0% · 2 小时后重置」会误导成马上恢复），归零原因看同族另一桶的重置时间。
+    const famZero = [false, false];
+    found.forEach((p, i) => { if (p && pctOf(p) === 0) famZero[i < 2 ? 0 : 1] = true; });
+    const cells = slots.map(([short, match], i) => {
+      const p = found[i];
+      const zeroed = famZero[i < 2 ? 0 : 1] && p && pctOf(p) > 0;
+      const pct = zeroed ? 0 : (p ? pctOf(p) : 0);
+      return '<div class="ag-cell">'
+        + trLine(short, '<span class="' + meterCls(pct) + '">' + fmtNum(pct) + '%</span>', p ? p.name : T('该窗口暂无额度数据'))
+        + trMeter(pct)
+        + (!zeroed && p && p.resetAt ? '<div class="tr-reset" title="' + esc(fmtTime(p.resetAt)) + '">' + esc(relReset(p)?.text || '') + '</div>' : '')
+        + '</div>';
     }).join('');
     return '<div class="ag-grid">' + cells + '</div>';
   }

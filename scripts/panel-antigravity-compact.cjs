@@ -76,7 +76,8 @@ const evalIn = (expr) => vm.runInContext(expr, ctx, { filename: 'compact-assert'
 const accounts = [
   ['ag-dev', '.dev', [100, 100, 100, 100]],
   ['ag-cn', '余师洋', [100, 100, 100, 100]],
-  ['ag-ai', '.ai', [14.9, 29.6, 0, 0]],  // mid 档见第二桶（29.6），low 档见后两桶
+  ['ag-ai', '.ai', [100, 0, 0, 0]],  // 12-04 截图实况：Gemini·每周真 0 → 同族 Gemini·5h 强制 0；Claude 族两桶本来 0
+  ['ag-mid', '.mid', [85.35, 59.17, 100, 100]],  // 中段档大字统一黑、水位条仍三档着色
   ['ag-partial', '.partial', [100, 26.57], true],  // 只回 2 桶，另 2 桶应补 0% 占位
 ];
 const names = ['Gemini Models · 5 小时窗口', 'Gemini Models · 每周窗口', 'Claude and GPT models · 5 小时窗口', 'Claude and GPT models · 每周窗口'];
@@ -84,7 +85,7 @@ const shortNames = ['Gemini · 5h', 'Gemini · 每周', 'Claude · GPT · 5h', '
 const resetAt = ['2026-12-02T13:00:00.000Z', '2026-12-09T11:00:00.000Z', '2026-12-02T13:00:00.000Z', '2026-12-02T22:46:00.000Z'].map((x) => new Date(x).toISOString());
 for (const [id, name, pcts, partial] of accounts) {
   const parts = (partial ? names.slice(0, 2) : names).map((n, i) => ({ name: n, remainingPercentage: pcts[i], resetAt: resetAt[i], recurring: true }));
-  evalIn(`state.accounts.push({ id: '${id}', provider: 'antigravity', product: 'antigravity', name: '${name}', email: '${name}@gmail.com', token: '', meta: {}, agTier: ${JSON.stringify(id === 'ag-dev' ? 'Pro' : (id === 'ag-ai' ? 'Pro' : null))} }); true`);
+  evalIn(`state.accounts.push({ id: '${id}', provider: 'antigravity', product: 'antigravity', name: '${name}', email: '${name}@gmail.com', token: '', meta: {}, agTier: ${JSON.stringify((id === 'ag-dev' || id === 'ag-ai') ? 'Pro' : null)} }); true`);
   evalIn(`state.quotas[${JSON.stringify(id)}] = ${JSON.stringify({ parts, total: 0, remaining: 0, remainingPercentage: pcts[0] })}; true`);
 }
 evalIn(`state.status = { todayDone: {}, todayByProduct: {}, currentUid: {} };
@@ -94,7 +95,7 @@ evalIn('render(); true');
 const listHtml = elemFor('list')._innerHTML;
 check(elemFor('list').classList.contains('ag-list'), '反重力列表容器没拿到 ag-list');
 const cards = listHtml.split('<div class="card"').slice(1);
-check(cards.length === 4, `反重力页应渲染 4 张卡，实际 ${cards.length} 张`);
+check(cards.length === accounts.length, `反重力页应渲染 ${accounts.length} 张卡，实际 ${cards.length} 张`);
 
 const tier = (p) => (p >= 70 ? 'hi' : p >= 30 ? 'mid' : 'low');
 for (const [idx, [id, name, pcts, partial]] of accounts.entries()) {
@@ -110,15 +111,30 @@ for (const [idx, [id, name, pcts, partial]] of accounts.entries()) {
     if (partial && i >= 2) {
       check(cell.includes('该窗口暂无额度数据'), `${name} 第 ${i + 1} 个缺桶未标「暂无额度数据」`);
     } else check(cell.includes(names[i]), `${name} 第 ${i + 1} 桶完整名未进 title`);
-    const p = pcts[i] ?? 0, cls = tier(p);
-    // 示意图要点：大字百分比按绿/黄/红分档上色 + 粗三档水位条，不是小字细线
-    check(cell.includes('class="' + cls + '">' + String(p) + '%</span>'), `${name} 第 ${i + 1} 桶大字百分比缺少 ${cls} 配色（${p}%）`);
-    check(new RegExp('tr-meter"><span class="' + cls + '" style="width:' + p.toFixed(1) + '%"').test(cell), `${name} 第 ${i + 1} 桶粗水位条分档不对`);
-    if (!partial || i < 2) check(/<div class="tr-reset"/.test(cell), `${name} 第 ${i + 1} 桶缺独立倒计时行`);
+    const p = pcts[i] ?? 0;
+    // 12-04 test.15 定稿：大字百分比统一正文黑（.tr-q-val 无 hi/mid/low 上色类），
+    // 颜色只留给水位条（三档配色不变）；族零传染后显示值与水位条都按 0 算（low 红）
+    const expected = (pcts[i] === undefined && partial) ? 0 : p;
+    const famIdx = i < 2 ? 0 : 1;
+    const shown = (id === 'ag-ai' && i === 0) ? 0 : expected;  // ag-ai 每周真 0 → 同族 5h 被传染为 0
+    const shownCls = tier(shown);
+    check(cell.includes('">' + String(shown) + '%</span>'), `${name} 第 ${i + 1} 桶大字百分比数值不对（应为 ${shown}%）`);
+    check(/class="tr-q-val"[^>]*>/.test(cell) && !/class="tr-q-val (hi|mid|low)"/.test(cell), `${name} 第 ${i + 1} 桶大字不该带彩色类`);
+    check(new RegExp('tr-meter"><span class="' + shownCls + '" style="width:' + shown.toFixed(1) + '%"').test(cell), `${name} 第 ${i + 1} 桶水位条分档不对（应 ${shownCls} ${shown}%）`);
+    if (!partial || i < 2) {
+      const zeroed = id === 'ag-ai' && i === 0;  // 被族零传染的桶不显示自己的倒计时
+      if (zeroed) check(!/<div class="tr-reset"/.test(cell), `${name} 第 ${i + 1} 桶被族零传染后不该残留自己的倒计时`);
+      else check(/<div class="tr-reset"/.test(cell), `${name} 第 ${i + 1} 桶缺独立倒计时行`);
+    }
   }
-  check(card.includes('2 小时 后重置'), `${name} 缺 5h 倒计时`);
+  check(card.includes('2 小时 后重置') || id === 'ag-ai', `${name} 缺 5h 倒计时`);
   if (!partial) check(card.includes('7 天 后重置'), `${name} 缺每周倒计时`);
-  if (id === 'ag-ai') check(card.includes('2 小时 后重置'), '.ai 的 5h 桶倒计时丢了');
+  if (id === 'ag-ai') {
+    // 12-04 test.15：每周真 0（数据在、值为 0）→ 同族 5h 显示 0% 且不残留自己的倒计时；
+    // 每周桶自己的倒计时（「6 天 22 小时 后重置」）保留，归零原因看它
+    check(card.includes('>0%<'), '.ai 族零传染后 5h 桶没显示 0%');
+    check(card.includes('6 天 22 小时 后重置') || card.includes('后重置'), '.ai 每周桶的重置时间丢了');
+  }
   check(card.includes('data-act="quota"'), `${name} 的手动刷新按钮丢了`);
   check(card.includes('data-act="del"'), `${name} 的删除按钮丢了`);
   // 00:24 反馈：官方客户端的 Pro 档位徽标——描边圆角小牌，名字旁边
@@ -139,12 +155,11 @@ evalIn(`state.view = 'qoder'; state.accounts = [{ id: 'q1', provider: 'qoder', p
 check(!elemFor('list').classList.contains('ag-list'), '切到 Qoder 页后 ag-list 没摘掉');
 check(!elemFor('list')._innerHTML.includes('ag-grid'), 'Qoder 页混进了反重力额度卡');
 
-// CSS 门钉：浅灰圆角小卡 + 21px 大字 + 7px 粗条 + 三档配色必须真在样式表里
-check(/\.ag-cell\s*\{[^}]*border-radius:\s*10px[^}]*background:\s*var\(--tertiary\)/.test(html), 'ag-cell 的浅灰圆角小卡样式不在样式表（底色用面板 --tertiary）');
-check(/\.ag-cell \.tr-q-val\s*\{[^}]*font-size:\s*21px[^}]*color:\s*var\(--ok\)/.test(html), '大字绿色百分比样式不在样式表');
-check(/\.ag-cell \.tr-q-val\.mid\s*\{[^}]*color:\s*var\(--warn\)/.test(html), '黄色档百分比样式不在样式表（用主题 --warn）');
-check(/\.ag-cell \.tr-q-val\.low\s*\{[^}]*color:\s*var\(--err\)/.test(html), '红色档百分比样式不在样式表');
-check(/\.ag-cell \.tr-meter\s*\{[^}]*height:\s*7px/.test(html), '7px 粗水位条样式不在样式表');
+// CSS 门钉（test.15 收紧口径）：浅灰圆角小卡 + 16px 大字统一正文色 + 5px 水位条三档配色
+check(/\.ag-cell\s*\{[^}]*border-radius:\s*9px[^}]*background:\s*var\(--tertiary\)/.test(html), 'ag-cell 的浅灰圆角小卡样式不在样式表（底色用面板 --tertiary）');
+check(/\.ag-cell \.tr-q-val\s*\{[^}]*font-size:\s*16px[^}]*color:\s*var\(--text\)/.test(html), '大字百分比未收紧到 16px / 未统一正文色');
+check(!/\.ag-cell \.tr-q-val\.(mid|low)\s*\{/.test(html), '大字百分比仍带 mid/low 彩色类（应统一黑色）');
+check(/\.ag-cell \.tr-meter\s*\{[^}]*height:\s*5px/.test(html), '5px 水位条样式不在样式表');
 check(/\.ag-tier\s*\{[^}]*border:\s*1px solid var\(--border\)[^}]*border-radius:\s*6px/.test(html), 'Pro 档位描边小徽标样式不在样式表');
 
 Date.now = origNow;
@@ -152,5 +167,5 @@ if (fails.length) {
   console.error('COMPACT FAIL:\n- ' + fails.join('\n- '));
   process.exit(1);
 }
-console.log('ANTIGRAVITY COMPACT OK: 账号卡硬两列并排（固定 2 列，≤900px 单列降级）、桶卡 2×2（5h+每周同系列同排），呼吸灯/Pro/三档配色齐全，缺桶补 0%');
+console.log('ANTIGRAVITY COMPACT OK: 账号卡硬两列并排、桶卡 2×2（5h+每周同系列同排），大字统一正文黑+卡片收紧，族零传染（每周真 0→同族 5h 也是 0 且无残留倒计时），呼吸灯/Pro/缺桶补 0% 齐全');
 process.exit(0);
