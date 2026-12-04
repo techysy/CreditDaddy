@@ -157,11 +157,12 @@ evalIn(`state.view = 'qoder'; state.accounts = [{ id: 'q1', provider: 'qoder', p
 check(!elemFor('list').classList.contains('ag-list'), '切到 Qoder 页后 ag-list 没摘掉');
 check(!elemFor('list')._innerHTML.includes('ag-grid'), 'Qoder 页混进了反重力额度卡');
 
-// CSS 门钉（test.15 收紧口径）：浅灰圆角小卡 + 16px 大字统一正文色 + 5px 水位条三档配色
-check(/\.ag-cell\s*\{[^}]*border-radius:\s*9px[^}]*background:\s*var\(--tertiary\)/.test(html), 'ag-cell 的浅灰圆角小卡样式不在样式表（底色用面板 --tertiary）');
-check(/\.ag-cell \.tr-q-val\s*\{[^}]*font-size:\s*16px[^}]*color:\s*var\(--text\)/.test(html), '大字百分比未收紧到 16px / 未统一正文色');
+// CSS 门钉（test.17 收紧口径）：浅灰圆角小卡 + 15px 大字统一正文色 + 4px 水位条三档配色 + 重置行右上角
+check(/\.ag-cell\s*\{[^}]*border-radius:\s*8px[^}]*background:\s*var\(--tertiary\)/.test(html), 'ag-cell 的浅灰圆角小卡样式不在样式表（底色用面板 --tertiary）');
+check(/\.ag-cell \.tr-q-val\s*\{[^}]*font-size:\s*15px[^}]*color:\s*var\(--text\)/.test(html), '大字百分比未收紧到 15px / 未统一正文色');
 check(!/\.ag-cell \.tr-q-val\.(mid|low)\s*\{/.test(html), '大字百分比仍带 mid/low 彩色类（应统一黑色）');
-check(/\.ag-cell \.tr-meter\s*\{[^}]*height:\s*5px/.test(html), '5px 水位条样式不在样式表');
+check(/\.ag-cell \.tr-meter\s*\{[^}]*height:\s*4px/.test(html), '4px 水位条样式不在样式表');
+check(/\.ag-cell \.tr-reset\s*\{[^}]*position:\s*absolute[^}]*top:\s*4px[^}]*right:\s*8px/.test(html), '重置行未挪到桶卡右上角（绝对定位小字）');
 check(/\.ag-tier\s*\{[^}]*border:\s*1px solid var\(--border\)[^}]*border-radius:\s*6px/.test(html), 'Pro 档位描边小徽标样式不在样式表');
 
 Date.now = origNow;
@@ -169,5 +170,5 @@ if (fails.length) {
   console.error('COMPACT FAIL:\n- ' + fails.join('\n- '));
   process.exit(1);
 }
-console.log('ANTIGRAVITY COMPACT OK: 账号卡硬两列并排、桶卡 2×2（5h+每周同系列同排），大字统一正文黑+卡片收紧，族零传染且重置行每桶必有（0% 显「随每周窗口重置恢复」/无数据显「暂无重置信息」，不留白），呼吸灯/Pro/缺桶补 0% 齐全');
+console.log('ANTIGRAVITY COMPACT OK: 账号卡硬两列并排、桶卡 2×2（5h+每周同系列同排），大字统一正文黑+整卡再收紧（重置行右上角小字、底部行省掉），族零传染且重置行每桶必有（0% 显「随每周窗口重置恢复」/无数据显「暂无重置信息」，不留白），呼吸灯/Pro/缺桶补 0% 齐全');
 process.exit(0);
