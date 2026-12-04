@@ -121,19 +121,21 @@ for (const [idx, [id, name, pcts, partial]] of accounts.entries()) {
     check(cell.includes('">' + String(shown) + '%</span>'), `${name} 第 ${i + 1} 桶大字百分比数值不对（应为 ${shown}%）`);
     check(/class="tr-q-val"[^>]*>/.test(cell) && !/class="tr-q-val (hi|mid|low)"/.test(cell), `${name} 第 ${i + 1} 桶大字不该带彩色类`);
     check(new RegExp('tr-meter"><span class="' + shownCls + '" style="width:' + shown.toFixed(1) + '%"').test(cell), `${name} 第 ${i + 1} 桶水位条分档不对（应 ${shownCls} ${shown}%）`);
-    if (!partial || i < 2) {
-      const zeroed = id === 'ag-ai' && i === 0;  // 被族零传染的桶不显示自己的倒计时
-      if (zeroed) check(!/<div class="tr-reset"/.test(cell), `${name} 第 ${i + 1} 桶被族零传染后不该残留自己的倒计时`);
-      else check(/<div class="tr-reset"/.test(cell), `${name} 第 ${i + 1} 桶缺独立倒计时行`);
+    // 12-04 test.16：重置行每桶必有，绝不留白——被传染显「随每周窗口重置恢复」，
+    // 正常显倒计时，其余（含缺桶占位）显「暂无重置信息」灰字
+    check(/<div class="tr-reset/.test(cell), `${name} 第 ${i + 1} 桶缺重置行（0% 也不能空着）`);
+    if (id === 'ag-ai' && i === 0) {
+      check(cell.includes('随每周窗口重置恢复'), '.ai 被族零传染的 5h 桶没显示「随每周窗口重置恢复」');
+      check(!cell.includes('后重置'), '.ai 被传染桶不该残留自己的倒计时');
     }
   }
   check(card.includes('2 小时 后重置') || id === 'ag-ai', `${name} 缺 5h 倒计时`);
   if (!partial) check(card.includes('7 天 后重置'), `${name} 缺每周倒计时`);
   if (id === 'ag-ai') {
-    // 12-04 test.15：每周真 0（数据在、值为 0）→ 同族 5h 显示 0% 且不残留自己的倒计时；
-    // 每周桶自己的倒计时（「6 天 22 小时 后重置」）保留，归零原因看它
+    // 12-04 test.15：每周真 0（数据在、值为 0）→ 同族 5h 显示 0%；
+    // test.16：被传染桶改显「随每周窗口重置恢复」，每周桶自己的倒计时保留
     check(card.includes('>0%<'), '.ai 族零传染后 5h 桶没显示 0%');
-    check(card.includes('6 天 22 小时 后重置') || card.includes('后重置'), '.ai 每周桶的重置时间丢了');
+    check(card.includes('随每周窗口重置恢复'), '.ai 缺「随每周窗口重置恢复」行');
   }
   check(card.includes('data-act="quota"'), `${name} 的手动刷新按钮丢了`);
   check(card.includes('data-act="del"'), `${name} 的删除按钮丢了`);
@@ -167,5 +169,5 @@ if (fails.length) {
   console.error('COMPACT FAIL:\n- ' + fails.join('\n- '));
   process.exit(1);
 }
-console.log('ANTIGRAVITY COMPACT OK: 账号卡硬两列并排、桶卡 2×2（5h+每周同系列同排），大字统一正文黑+卡片收紧，族零传染（每周真 0→同族 5h 也是 0 且无残留倒计时），呼吸灯/Pro/缺桶补 0% 齐全');
+console.log('ANTIGRAVITY COMPACT OK: 账号卡硬两列并排、桶卡 2×2（5h+每周同系列同排），大字统一正文黑+卡片收紧，族零传染且重置行每桶必有（0% 显「随每周窗口重置恢复」/无数据显「暂无重置信息」，不留白），呼吸灯/Pro/缺桶补 0% 齐全');
 process.exit(0);

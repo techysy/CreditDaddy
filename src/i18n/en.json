@@ -2828,5 +2828,8 @@
   "用回调地址完成登录": "Sign in with callback URL",
   "该授权码已完成登录": "This authorization code has already been used to sign in",
   "该窗口暂无额度数据": "No quota data for this window",
+  "随每周窗口重置恢复": "Recovers when the weekly window resets",
+  "暂无重置信息": "No reset info",
+  "不限量": "Unlimited",
   "账号套餐档位：": "Account plan tier: "
 }
