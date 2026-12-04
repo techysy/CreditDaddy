@@ -20,6 +20,7 @@
  *   POST   /api/checkin                全部签到 {provider?, skipIfCheckedToday?}
  *   POST   /api/auth/device/start      发起浏览器登录 {provider: qoder / qoder-cn / workbuddy / workbuddy-intl / zcode-bigmodel / zcode-zai / minimax}
  *   POST   /api/auth/device/poll       轮询浏览器登录结果 {sessionId}
+ *   POST   /api/auth/device/callback   跨机兜底：粘贴浏览器停在的 127.0.0.1 回调地址 {sessionId, url}（LobsterAI）
  *   GET    /api/local/detect           检测本机 Qoder 客户端 / IDE / CLI
  *   POST   /api/local/scan             读取本机已登录账号（解密客户端凭据 + 扫描旧版 IDE）
  *   POST   /api/local/import           导入扫描候选 {candidateId, provider?, name?}
@@ -90,13 +91,13 @@ import { detectQuwork, quworkLiveAccount, quworkCurrentUid } from './quworkLocal
 import { umidInfo, installUmid } from './qoderUmid.js';
 import * as tenrouter from './tenrouter.js';
 import * as zcodeGateway from './zcodeGateway.js';
-import { startDeviceFlow, pollDeviceFlow, LOGIN_KINDS } from './authDevice.js';
+import { startDeviceFlow, pollDeviceFlow, submitDeviceCallback, LOGIN_KINDS } from './authDevice.js';
 import { detectInstalls, scanLocalTokens, putCandidate, peekCandidate } from './localDetect.js';
 import { PROVIDER_LABEL, APP_VERSION, PROVIDERS, PROJECT_URL } from './constants.js';
 import { getLocale, setLocale, normalizeLocale, loadDict, t as tr } from './i18n.js';
 import { getAnnouncements } from './announcements.js';
 
-const PRODUCT_IDS = ['qoder', 'qwenwork', 'workbuddy', 'zcode', 'mirasim', 'catpaw', 'trae', 'minimax', 'loomy', 'dumate', 'quwork', 'autoclaw'];
+const PRODUCT_IDS = ['qoder', 'qwenwork', 'workbuddy', 'zcode', 'mirasim', 'catpaw', 'trae', 'minimax', 'loomy', 'dumate', 'quwork', 'autoclaw', 'lobsterai'];
 
 /** 面板访问密码：面板「设置」写入的 settings.json.panelKey 优先（可设 / 可关）；
  *  未设置（或被面板关闭）时回退环境变量 CREDITDADDY_PASSWORD（fnOS / 命令行部署注入），
@@ -1618,6 +1619,15 @@ async function handleApi(req, res, url) {
       return json(res, 200, await pollDeviceFlow(body.sessionId));
     } catch (e) { return json(res, 500, { error: e.message }); }
   }
+  // 授权码回调流的跨机兜底（LobsterAI）：CD 不在用户电脑上时，浏览器会跳到打不开的
+  // http://127.0.0.1:<port>/auth/callback?code=…——把整条地址粘回面板交给会话，下一次 poll 换票入库
+  if (p === '/api/auth/device/callback' && method === 'POST') {
+    const body = await readBody(req).catch(() => ({}));
+    if (!body?.sessionId || !body?.url) return json(res, 400, { error: '缺少 sessionId 或 url' });
+    try {
+      return json(res, 200, submitDeviceCallback(String(body.sessionId), String(body.url)));
+    } catch (e) { return json(res, 400, { error: e.message }); }
+  }
 
   // ── Qoder 网页会话（桌面版登录窗口关闭前抓取，用于逐资源包用量明细） ──
   // Cookie 先探测归属（响应里的 user_id），只写到同 uid 的 qoder 账号上；探测失败视为会话无效。
@@ -2292,6 +2302,20 @@ async function handleApi(req, res, url) {
     }
   }
 
+  // ── LobsterAI 我的邀请码（纯读：GET /api/invitation/progress + reward-credits；
+  //    不调 POST /api/invitation/code，不生成码、无副作用） ──
+  const lbMyInviteMatch = p.match(/^\/api\/accounts\/([\w-]+)\/lobsterai\/my-invite-code$/);
+  if (lbMyInviteMatch && method === 'GET') {
+    const account = (await loadAccounts()).find((a) => a.id === lbMyInviteMatch[1] && a.provider === 'lobsterai');
+    if (!account) return json(res, 404, { error: 'LobsterAI 账号不存在' });
+    try {
+      const { fetchLobsteraiInviteForAccount } = await import('./lobsteraiClient.js');
+      const log = (m) => logger.info('QUOTA', '{name}:{msg}', { name: account.name || account.id, msg: m });
+      return json(res, 200, { ok: true, ...(await fetchLobsteraiInviteForAccount(account, refreshContext(account, log))) });
+    } catch (e) {
+      return json(res, e.auth ? 401 : 502, { error: e.message });
+    }
+  }
   // ── AutoClaw 邀请（裂变）码：端点反解自客户端 app.asar，10Router 全无实现 ──
   // 我的邀请码（读）。⚠ 上游 bind_inviter_reward_event="bind_and_query"：读 status 也参与
   // 发奖结算，所以这条只在面板打开弹窗时打一次，绝不进额度轮询 / 状态轮询。
@@ -2768,6 +2792,7 @@ async function handleApi(req, res, url) {
                                                 // state.today（Qoder 的 10 点界），每天 0–10 点徽章与落库日界错开、永远翻不成「今日已领」
         doubao: dayKey(Date.now(), 'doubao'),   // 豆包（账号会话签到线）：0 点翻日，同上
         autoclaw: dayKey(Date.now(), 'autoclaw'),   // AutoClaw 每日签到：上游按北京时间 0 点换日（10R autoclawCheckin 同口径）
+        lobsterai: dayKey(Date.now(), 'lobsterai'), // LobsterAI 侧栏每日签到：UTC+8 0 点翻日（10R lobsteraiCheckin 同口径）
         zcode: dayKey(Date.now(), 'zcode'),     // ZCode 活动领取：单日活动 0 点刷新——徽标按日界而非 26h 窗口（2026-11-20 用户实测「还有前一天的领取记录」）
       },
       scheduler: await getSchedulerInfo(),
