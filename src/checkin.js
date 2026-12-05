@@ -39,7 +39,7 @@ const ZCODE_FIRST_DELAY_MS = 2 * 60 * 1000;
 const DAY_REFRESH_HOUR_UTC8 = { qoder: 10, 'qoder-cn': 10 };
 // 领取日志的积分单位：默认 Credits（Qoder/WorkBuddy 系），账号会话线各自带单位
 // （按 provider 取值，双线要各登记一次）
-const CHECKIN_UNIT = { lingxi: '灵点', doubao: '额度', meoo: '秒悟积分', dumate: '积分', quwork: '积分', autoclaw: '积分', 'autoclaw-cn': '积分' };
+const CHECKIN_UNIT = { lingxi: '灵点', doubao: '额度', meoo: '秒悟积分', dumate: '积分', quwork: '积分', autoclaw: '积分', 'autoclaw-cn': '积分', lobsterai: '积分' };
 
 let timerHandle = null;
 let zcodeTimerHandle = null;
@@ -362,7 +362,9 @@ async function runTickInner(opts) {
     // 「今日已领」按各产品自己的业务日界比对：Qoder 10 点翻日，其余 0 点翻日
     const todayFor = dayKey(Date.now(), account.provider);
     try {
-      if (opts.skipIfCheckedToday && memo[account.id] === todayFor) {
+      // LobsterAI 不按当天已签跳过：开屏登录礼（one_time_credit_reward）可能当天才挂出，
+      // 跳过整个入口就永远探不到；每日签到自身有 claimedToday 门控，不会重复领取。
+      if (opts.skipIfCheckedToday && memo[account.id] === todayFor && account.provider !== 'lobsterai') {
         results.push({ accountId: account.id, account: label, provider: account.provider, status: 'already', memoized: true });
         continue;
       }

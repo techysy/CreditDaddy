@@ -28,6 +28,7 @@ import { checkinAutoclaw, fetchAutoclawQuotaForAccount, verifyAutoclawAccount } 
 import { fetchLoomyQuota, verifyLoomyAccount } from './loomyClient.js';
 import { fetchUserinfo as fetchQwenworkUserinfo, fetchQuotaUsage as fetchQwenworkQuota } from './qwenworkClient.js';
 import { checkinQuwork, fetchQuworkQuota, verifyQuworkAccount } from './quworkClient.js';
+import { checkinLobsterai, fetchLobsteraiQuotaForAccount, verifyLobsteraiAccount } from './lobsteraiClient.js';
 /** 从 userinfo 响应中挑一个可读的显示名 */
 export function displayNameFrom(ui) {
   const pick = [ui?.nickname, ui?.name, ui?.username, ui?.email]
@@ -367,6 +368,16 @@ const PRODUCTS = {
     checkin: (account, ctx) => checkinAutoclaw(account, ctx),
     quota: (account, ctx) => fetchAutoclawQuotaForAccount(account, ctx),
     verify: (account) => verifyAutoclawAccount(account),
+  },
+  // LobsterAI（有道龙虾，网易有道桌面 Agent）：凭据线 = 浏览器登录（门户 + 127.0.0.1 回调，
+  // 跨机时把回调地址粘回面板），CD 自持独立的一对 JWT（access≈30 天 / refresh≈180 天，刷新双轮换）。
+  // 签到 = 侧栏活动 daily_check_in（slot → context → check_in，状态门控、+100/天，0 点翻日）；
+  // 额度 = 免费积分 + 奖励积分池（签到/邀请都记在奖励池）。不做本机导入 / 切号 / 10Router 同步。
+  lobsterai: {
+    label: 'LobsterAI',
+    checkin: (account, ctx) => checkinLobsterai(account, ctx),
+    quota: (account, ctx) => fetchLobsteraiQuotaForAccount(account, ctx),
+    verify: (account) => verifyLobsteraiAccount(account),
   },
   // 码道 CodeArts（issue #40）已于 2026-10-30 撤下：华为云控制台会话受闲置超时 +
   // WAF 指印绑定，本机无法续期，实测当日内即失效，无法支撑每日定时签到。详见
