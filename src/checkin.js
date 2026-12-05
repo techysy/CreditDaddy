@@ -362,7 +362,9 @@ async function runTickInner(opts) {
     // 「今日已领」按各产品自己的业务日界比对：Qoder 10 点翻日，其余 0 点翻日
     const todayFor = dayKey(Date.now(), account.provider);
     try {
-      if (opts.skipIfCheckedToday && memo[account.id] === todayFor) {
+      // LobsterAI 不按当天已签跳过：开屏登录礼（one_time_credit_reward）可能当天才挂出，
+      // 跳过整个入口就永远探不到；每日签到自身有 claimedToday 门控，不会重复领取。
+      if (opts.skipIfCheckedToday && memo[account.id] === todayFor && account.provider !== 'lobsterai') {
         results.push({ accountId: account.id, account: label, provider: account.provider, status: 'already', memoized: true });
         continue;
       }

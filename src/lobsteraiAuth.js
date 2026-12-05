@@ -69,6 +69,8 @@ function startCallbackServer(session) {
       res.end('ok');
       return;
     }
+    // 只认本次会话 state：挡住本机其它页面/浏览器抢先拿乱填的 code 投毒（与粘贴兜底同口径）
+    if (info.state !== session.state) { res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('state mismatch'); return; }
     if (!session.result) session.result = { ...info, via: 'listener' };
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
     res.end(DONE_HTML);
@@ -106,16 +108,23 @@ export async function startLobsteraiLogin(kind, { listen = true } = {}) {
 }
 
 /**
- * 跨机兜底：把浏览器停在的回调地址（或裸授权码）交给会话。
- * 立即校验格式与 state，错误同步抛给面板（不吞到下一次 poll 里），真正换票在 poll 里做。
+ * 跨机兜底：把浏览器停在的完整回调地址交给会话。
+ * 只认 http://127.0.0.1:<port>/auth/callback?code=…&state=…，裸码和缺 state 一律拒绝
+ * （裸码没有 state 可校验，会把任意授权码喂进本次会话），错误同步抛给面板。
  */
 export function submitLobsteraiCallback(loginId, input) {
   const session = sessions.get(loginId);
   if (!session) throw new Error(t('LobsterAI 登录会话不存在或已过期，请重新发起'));
-  const info = parseLobsteraiCallback(input);
+  const raw = String(input ?? '').trim();
+  let cb;
+  try { cb = new URL(raw); } catch { cb = null; }
+  const callbackHost = cb && cb.protocol === 'http:' && cb.hostname === '127.0.0.1'
+    && cb.pathname === LOBSTERAI_CALLBACK_PATH && /^\d+$/.test(cb.port);
+  if (!callbackHost) throw new Error(t('请粘贴本次登录跳转后的完整回调地址：http://127.0.0.1:<端口>/auth/callback?code=…&state=…'));
+  const info = parseLobsteraiCallback(raw);
   if (info.error) throw new Error(t('LobsterAI 授权被拒绝：{err}', { err: info.error }));
   if (!info.code) throw new Error(t('没有在粘贴的内容里找到授权码：请粘贴浏览器地址栏里完整的 http://127.0.0.1:…/auth/callback?…code=… 地址'));
-  if (info.state && info.state !== session.state) throw new Error(t('回调里的 state 与本次登录不匹配：请粘贴本次登录跳转后的地址'));
+  if (info.state !== session.state) throw new Error(t('回调里的 state 与本次登录不匹配：请粘贴本次登录跳转后的地址'));
   session.result = { ...info, via: 'paste' };
   return { ok: true };
 }
@@ -136,7 +145,7 @@ export async function pollLobsteraiLogin(data, { fetchImpl = null } = {}) {
   sessions.delete(data.loginId);
   try { session.server?.close(); } catch {}
   if (info.error) throw new Error(t('LobsterAI 授权被拒绝：{err}', { err: info.error }));
-  if (info.state && info.state !== session.state) throw new Error(t('回调里的 state 与本次登录不匹配：请粘贴本次登录跳转后的地址'));
+  if (info.state !== session.state) throw new Error(t('回调里的 state 与本次登录不匹配：请粘贴本次登录跳转后的地址'));
   const tokens = await exchangeLobsteraiCode(info.code, { fetchImpl });
   return { status: 'ok', input: lobsteraiLoginToAccount(tokens) };
 }

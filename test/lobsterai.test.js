@@ -100,8 +100,11 @@ test('粘贴兜底：格式错 / state 不符同步报错；正确地址 → pol
   const start = await A.startLobsteraiLogin('lobsterai', { listen: false });
   const { loginId } = start.data;
   const state = new URLSearchParams(new URL(start.url).hash.split('?')[1]).get('state');
-  assert.throws(() => A.submitLobsteraiCallback(loginId, 'http://127.0.0.1:1/auth/callback?foo=1'), /授权码/);
+  assert.throws(() => A.submitLobsteraiCallback(loginId, 'http://127.0.0.1:1/auth/callback?foo=1'), /回调地址|授权码/);
   assert.throws(() => A.submitLobsteraiCallback(loginId, 'http://127.0.0.1:1/auth/callback?code=c1&state=WRONG'), /state/);
+  assert.throws(() => A.submitLobsteraiCallback(loginId, 'c1'), /回调地址/);          // 裸码无 state 可校验，拒绝
+  assert.throws(() => A.submitLobsteraiCallback(loginId, 'evil://x/auth/callback?code=c1&state=' + state), /回调地址/);
+  assert.throws(() => A.submitLobsteraiCallback(loginId, `http://127.0.0.1:1/auth/callback?code=c1`), /state/);  // 缺 state 拒绝
   assert.deepEqual(await A.pollLobsteraiLogin({ loginId }), { status: 'pending' });
   A.submitLobsteraiCallback(loginId, `http://127.0.0.1:1/auth/callback?code=c1&state=${state}`);
   const access = freshAccess('u-77');
@@ -314,7 +317,7 @@ test('e2e：浏览器登录骨架 start → 粘贴回调 → poll 换票入库�
     // 同账号再登一次：去重为更新
     const flow2 = await startDeviceFlow('lobsterai');
     const state2 = new URLSearchParams(new URL(flow2.url).hash.split('?')[1]).get('state');
-    submitDeviceCallback(flow2.sessionId, `code=c-e2e2&state=${state2}`);
+    submitDeviceCallback(flow2.sessionId, `http://127.0.0.1:9/auth/callback?code=c-e2e2&state=${state2}`);
     const r2 = await pollDeviceFlow(flow2.sessionId);
     assert.equal(r2.status, 'ok');
     assert.equal(r2.already, true);
@@ -407,4 +410,55 @@ test('登录礼门控：已领 / 非 active / 不可领 绝不打 claim；claim 
   const rErr = await C.checkinLobsterai(acct(), { fetchImpl: fErr });
   assert.equal(rErr.status, 'already');
   assert.equal(rErr.startupBonus.status, 'error');
+});
+
+
+
+// ── 面板挂点：图标三处字节一致（导航内联 / PROD_ICONS / prodIcons.json）──
+test('LobsterAI 挂点：图标三处逐字节一致 + 面板注册齐全', () => {
+  const png = fs.readFileSync(path.join(process.cwd(), 'src/assets/providers/lobsterai.png'));
+  const dataUrl = 'data:image/png;base64,' + png.toString('base64');
+  const panel = fs.readFileSync(path.join(process.cwd(), 'src/panel.html'), 'utf8');
+  const nav = panel.match(/data-view="lobsterai"[^>]*><img src="([^"]+)"/);
+  assert.ok(nav, '导航按钮缺 lobsterai');
+  assert.equal(nav[1], dataUrl);
+  const inline = panel.match(/const PROD_ICONS = (\{.*?\});/s);
+  assert.ok(inline);
+  assert.equal(JSON.parse(inline[1].replace(/,(?=\s*})/g, '')).lobsterai, dataUrl);
+  const json = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'src/prodIcons.json'), 'utf8'));
+  assert.equal(json.lobsterai, dataUrl);
+  assert.equal(png.readUInt32BE(16), 64);
+  assert.equal(png.readUInt32BE(20), 64);
+});
+
+// ── 调度器接线：当日已签也不能整轮跳过 LobsterAI，否则当天才挂出的开屏礼永远探不到 ──
+test('调度器：LobsterAI 当日已签仍进 checkin，开屏礼当天可领时照样拿到', async () => {
+  const savedHome = process.env.CREDITDADDY_HOME;
+  const savedFetch = globalThis.fetch;
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cd-lobsterai-tick-'));
+  process.env.CREDITDADDY_HOME = home;
+  C._setFetchForTests(mockFetch({
+    '/slot': slotRouter({ daily: null, startup: STARTUP_SLOT }),
+    '/daily-code/context': ok({ state: { claimedToday: true, claimedDays: 4 }, actions: [] }),
+    '/login-gift-code/context': ok({ lifecycleState: 'active', state: { claimed: false, claimable: true, rewardCredits: 250 }, actions: ['claim'] }),
+    '/login-gift-code/actions/claim': ok({ replayed: false, result: { creditsGranted: 250 } }),
+    '/api/user/quota': QUOTA, '/api/invitation/reward-credits': REWARD,
+  }));
+  try {
+    const store = await import('../src/store.js');
+    const { runCheckinTick } = await import('../src/checkin.js');
+    await store.saveAccounts([{ id: 'lb-tick', provider: 'lobsterai', name: 'LobsterAI', token: freshAccess(), refreshToken: 'rt', meta: {} }]);
+    const today = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
+    await store.withState((st) => { st.qoderDailyDone = { 'lb-tick': today }; });
+    const r = await runCheckinTick({ skipIfCheckedToday: true, includeZcode: false });
+    assert.equal(r.results.length, 1);
+    assert.equal(r.results[0].status, 'checked-in', JSON.stringify(r.results[0]));
+    assert.equal(r.results[0].claimedAmount, 250);
+    assert.equal((await store.loadAccounts())[0].lastResult?.amount, 250);
+  } finally {
+    C._setFetchForTests(null);
+    globalThis.fetch = savedFetch;
+    process.env.CREDITDADDY_HOME = savedHome;
+    fs.rmSync(home, { recursive: true, force: true });
+  }
 });

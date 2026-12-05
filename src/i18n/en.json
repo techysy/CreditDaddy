@@ -2846,5 +2846,6 @@
   "开屏登录礼已领取过": "Login bonus already claimed",
   "开屏登录礼 +{points} 积分（{d} 到期）": "Login bonus +{points} credits (expires {d})",
   "开屏登录礼 +{points} 积分": "Login bonus +{points} credits",
-  "开屏登录礼领取失败：{err}": "Login bonus claim failed: {err}"
+  "开屏登录礼领取失败：{err}": "Login bonus claim failed: {err}",
+  "请粘贴本次登录跳转后的完整回调地址：http://127.0.0.1:<端口>/auth/callback?code=…&state=…": "Paste the full callback address from this sign-in: http://127.0.0.1:<port>/auth/callback?code=…&state=…"
 }
