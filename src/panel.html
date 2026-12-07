@@ -1787,7 +1787,7 @@ const CLIENT_LABEL = { qoder: 'Qoder', qwenwork: 'QwenWork', workbuddy: 'WorkBud
 // 产品页顶部改用「有效套餐 N/M」而不是「剩余积分」的产品（单位不是积分：Token / % / Credits）。
 // ⚠️ 只影响**产品页头部文案**；「能不能并进仪表盘剩余积分合计」由下方的 CREDIT_SUM_EXCLUDED
 // 单独判定——两者曾经共用这一个集合，导致 Loomy（单位确实是「积分」）被顺手排除出合计（issue #45）。
-const CREDIT_VIEWS = new Set(['zcode', 'mirasim', 'catpaw', 'loomy']);
+const CREDIT_VIEWS = new Set(['zcode', 'mirasim', 'catpaw', 'loomy', 'antigravity']);
 // 网关调用日志：tag → 所属产品页（无网关的产品不展示日志卡）
 const GW_LOG_TAG = { zcode: 'ZCODE-GW', minimax: 'MINIMAX-GW', trae: 'TRAE-GW' };
 const provOf = (p) => {
@@ -3367,11 +3367,21 @@ function renderDash() {
       rows = T('<span class="lbl">有效套餐</span><span class="val">') + planned + ' / ' + list.length + '</span>'
         + '<span style="grid-column:1 / -1">' + meter(planned, list.length) + '</span>'
         + T('<span class="lbl">剩余积分</span><span class="val">') + (known ? fmtNum(sum) : '-') + '</span>';
-    } else {
+    } else if (p.id === 'antigravity') {
+      // Antigravity（反重力）：仅额度监控（5h / 每周双窗口百分比），无每日签到 / 活动领取
+      const planned = list.filter((a) => { const q = state.quotas[a.id]; return q && !q.error && !q.empty; }).length;
+      rows = '<span class="lbl">' + T('额度体系') + '</span><span class="val dim" title="' + esc(T('按模型族展示 5 小时 / 每周窗口百分比（仅监控额度，无每日签到）')) + '">' + T('5h / 每周窗口百分比') + '</span>'
+        + T('<span class="lbl">有效套餐</span><span class="val">') + planned + ' / ' + list.length + '</span>';
+    } else if (p.id === 'zcode') {
       const planned = list.filter((a) => { const q = state.quotas[a.id]; return q && !q.error && !q.empty; }).length;
       // ZCode 没有每日签到：不展示签到语义的行
       rows = T('<span class="lbl">活动领取</span><span class="val dim">手动领取，或在标签页开自动轮询</span>')
         + T('<span class="lbl">有效套餐</span><span class="val">') + planned + ' / ' + list.length + '</span>';
+    } else {
+      const planned = list.filter((a) => { const q = state.quotas[a.id]; return q && !q.error && !q.empty; }).length;
+      const c = creditSum(list);
+      rows = T('<span class="lbl">有效套餐</span><span class="val">') + planned + ' / ' + list.length + '</span>'
+        + (c.known ? T('<span class="lbl">剩余积分</span><span class="val">') + fmtNum(c.sum) + '</span>' : '');
     }
     if (p.id === 'qoder' && list.some((a) => a.provider === 'qoder')) {
       rows += T('<span class="lbl">国际版风控身份</span><span class="val') + (s.riskIdentity ? '' : ' warn') + '">' + (s.riskIdentity ? (s.riskSource === 'cli' ? T('已就绪（设备身份组件）') : T('已就绪')) : umidOffer(s) ? T('需安装设备身份组件') : T('未检测到客户端')) + '</span>';

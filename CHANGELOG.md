@@ -5,6 +5,8 @@
 ---
 
 ## [Unreleased]
+- **修复仪表盘 Antigravity 卡片错误显示「活动领取」提示**：此前 `prodCardHtml` 的 `else` 兜底分支把所有无签到产品都按 ZCode 渲染，导致主页 `Antigravity` 卡片副标题错显示为「活动领取 / 手动领取，或在标签页开自动…」，且产品页顶部也显示「剩余积分 -」。现为 `antigravity` 增设专属分支（展示「额度体系：5h / 每周窗口百分比」+「有效套餐」）、将 `antigravity` 纳入 `CREDIT_VIEWS`（产品页顶部统一显示「有效套餐」）、把 ZCode 的「活动领取」收口到 `p.id === 'zcode'` 分支，并补齐四语词条与 DOM 桩回归断言。
+
 - **Meoo 积分不再显示「最早 9999-12-31 到期」**：12-07 用户截图里 380***392 账号行挂着这个假到期日——上游 `/api/mc/entitlement/get` 对不过期的积分笔回 `9999-12-31` 占位，源头 `flattenGrants` 把它当真日期带进快照，面板账号行再取「最早一笔」就露出来了。现在源头把 `year≥9000` 的占位日期归一成 `null`（不过期），`quota.parts`、daemon 快照、额度卡都不再带 9999；展示侧对存量 `meta.meooGrants` 快照再挡一层，过滤后没有真实到期日就不显示该细节。
 
 - **备份与反重力整合 + 本地导出/云备份格式互通（1.8.7-test.19）**：整合 `build/1.8.7-test.18`（WebDAV 备份恢复、备份页签本地文件入口、备份净化与跨机状态重绑、口令本机记忆）与 `feat/antigravity-usage-ring`（Antigravity 环形百分比与三态配色、自定义安装目录独立弹窗常驻显示），并摘取 PR #80 的文件格式互通——`src/transfer.js` 的 `OWN_FORMATS` 补入 `creditdaddy-backup` 使本地导入可直接识别备份文件（来源标为 `creditdaddy`），`src/webdavBackup.js` 的 `applyBackup` 兼容 `creditdaddy-accounts` / `qoderdaddy-accounts` 迁移导出文件（仅合并账号，不改设置与状态）。

@@ -167,6 +167,22 @@ for (const [idx, [id, name, pcts, partial]] of accounts.entries()) {
 
 }
 
+// 产品页顶部统计：反重力不是积分单位，应显示「有效套餐 5 / 5」而不是「剩余积分 -」
+check(elemFor('s-credits-label').textContent === '有效套餐', '反重力页顶部统计标题应为「有效套餐」，实际：' + elemFor('s-credits-label').textContent);
+check(elemFor('s-credits').textContent === '5 / 5', '反重力页顶部有效套餐计数应为 5 / 5，实际：' + elemFor('s-credits').textContent);
+
+// 仪表盘卡片：反重力只监控 5h/每周窗口百分比，不得套用 ZCode「活动领取：手动领取，或在标签页开自动轮询」
+evalIn(`state.accounts.push({ id: 'zc1', provider: 'zcode', product: 'zcode', name: 'Z', token: '', meta: {} });
+  state.quotas.zc1 = { total: 100, remaining: 80, parts: [] };
+  state.view = 'dash'; render(); true`);
+const prodsHtml = elemFor('prods')._innerHTML || '';
+const agDashCard = (prodsHtml.split('data-view="antigravity"')[1] || '').split('<div class="prodcard"')[0] || '';
+const zcDashCard = (prodsHtml.split('data-view="zcode"')[1] || '').split('<div class="prodcard"')[0] || '';
+check(agDashCard.includes('额度体系') && agDashCard.includes('5h / 每周窗口百分比'), '仪表盘 Antigravity 卡片缺「额度体系：5h / 每周窗口百分比」');
+check(agDashCard.includes('有效套餐') && agDashCard.includes('5 / 5'), '仪表盘 Antigravity 卡片缺「有效套餐 5 / 5」');
+check(!agDashCard.includes('活动领取') && !agDashCard.includes('手动领取'), '仪表盘 Antigravity 卡片仍错显示 ZCode 的「活动领取」文案');
+check(zcDashCard.includes('活动领取') && zcDashCard.includes('手动领取'), '仪表盘 ZCode 卡片「活动领取」文案不应受影响');
+
 evalIn(`state.view = 'qoder'; state.accounts = [{ id: 'q1', provider: 'qoder', product: 'qoder', name: 'Q', token: '', meta: {} }];
   state.quotas.q1 = { total: 100, used: 30, remaining: 70, remainingPercentage: 70, parts: [] }; render(); true`);
 check(!elemFor('list').classList.contains('ag-list'), '切到 Qoder 页后 ag-list 没摘掉');
