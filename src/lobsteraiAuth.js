@@ -21,6 +21,7 @@
 import crypto from 'node:crypto';
 import http from 'node:http';
 import { t } from './i18n.js';
+import { renderAuthCallbackPage } from './authCallbackPage.js';
 import {
   LOBSTERAI_PORTAL_LOGIN_URL, LOBSTERAI_CALLBACK_PATH,
   parseLobsteraiCallback, exchangeLobsteraiCode, lobsteraiLoginToAccount,
@@ -53,10 +54,6 @@ export function buildLobsteraiLoginUrl({ port, state, base = LOBSTERAI_PORTAL_LO
   return u.toString();
 }
 
-const DONE_HTML = '<!doctype html><meta charset="utf-8"><title>LobsterAI</title>'
-  + '<body style="font-family:sans-serif;padding:40px;text-align:center">'
-  + '<h2>LobsterAI ✓</h2><p>CreditDaddy received the sign-in. You can close this page.</p></body>';
-
 function startCallbackServer(session) {
   return http.createServer((req, res) => {
     let url;
@@ -70,10 +67,29 @@ function startCallbackServer(session) {
       return;
     }
     // 只认本次会话 state：挡住本机其它页面/浏览器抢先拿乱填的 code 投毒（与粘贴兜底同口径）
-    if (info.state !== session.state) { res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('state mismatch'); return; }
+    if (info.state !== session.state) {
+      res.writeHead(400, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end(renderAuthCallbackPage({
+        pageTitle: 'LobsterAI',
+        heading: t('授权请求校验失败'),
+        body: t('请回到 CreditDaddy 重新发起登录。'),
+        ok: false,
+      }));
+      return;
+    }
     if (!session.result) session.result = { ...info, via: 'listener' };
-    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-    res.end(DONE_HTML);
+    if (info.error) {
+      res.writeHead(400, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end(renderAuthCallbackPage({
+        pageTitle: 'LobsterAI',
+        heading: t('未完成授权'),
+        body: t('你可以关闭此页面。'),
+        ok: false,
+      }));
+    } else {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end(renderAuthCallbackPage({ pageTitle: 'LobsterAI' }));
+    }
     setTimeout(() => { try { session.server.close(); } catch {} }, 200);
   });
 }

@@ -2953,5 +2953,7 @@
   "开启（默认）：面板收进托盘 10 分钟后释放渲染进程，后台自动领取不受影响；下次点托盘重新加载。关闭：面板进程常驻，重新打开更快。": "On (default): the panel renderer is released 10 minutes after minimizing to the tray; background auto-claiming is unaffected, and the panel reloads when you next click the tray icon. Off: the panel process stays resident for faster reopening.",
   "额度体系": "Quota system",
   "5h / 每周窗口百分比": "5h / Weekly %",
-  "按模型族展示 5 小时 / 每周窗口百分比（仅监控额度，无每日签到）": "Shows 5-hour / weekly window percentages per model family (quota monitoring only, no daily check-in)"
+  "按模型族展示 5 小时 / 每周窗口百分比（仅监控额度，无每日签到）": "Shows 5-hour / weekly window percentages per model family (quota monitoring only, no daily check-in)",
+  "专属邀请码": "Invite codes",
+  "点击邀请码快速复制（在 LobsterAI 桌面端登录页填写可得 300 积分新人礼包）": "Click a code to copy quickly (enter it on the LobsterAI desktop sign-in page for a 300-credit starter bonus)"
 }

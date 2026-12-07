@@ -40,6 +40,7 @@ let daemonMod = null;
 let buildInfo = null;      // #21 构建身份数据（打包产物才有；本地 dev 无 build.json → null，更新判定只按 semver）
 let cookieSitesLib = null;  // 通用 cookie 站点配置/收割（issue #23）
 let buildInfoLib = null;   // src/buildInfo.js 模块引用（loadBuildInfo / isNewerRebuild）
+let authCallbackPageLib = null;  // src/authCallbackPage.js 统一授权回调 SVG 页模板
 // 桌面壳 i18n:与内置 daemon 共用同一个 src/i18n.js 模块实例(同进程)——面板在
 // 「语言」里切换后经 daemon 的 setLocale 直接生效;托盘等本壳 UI 串在重建时按当前语言渲染。
 // 模块未加载前 Tt 原样返回中文 key(i18n 的约定),托盘最先创建时不受影响。
@@ -186,6 +187,7 @@ async function boot() {
       buildInfo = buildInfoLib.loadBuildInfo(serverRoot);
     } catch { buildInfo = null; }
     try { cookieSitesLib = await load('src/cookieSites.js'); } catch { cookieSitesLib = null; }
+    try { authCallbackPageLib = await load('src/authCallbackPage.js'); } catch { authCallbackPageLib = null; }
     checkin.startScheduler();
     // CrowLLM 钱包 JWT 自动续期（14 分钟一轮，会话槽静默重登）——依赖 cookieSitesLib
     // 与 daemon 就绪，失败静默（推卡轮快照兜底）
@@ -968,11 +970,18 @@ async function openIncognitoWindow(url, { persistKey, browse = false } = {}) {
   // 导航，原地换成「授权已完成」提示页。浏览窗例外：它不是授权流程，deep link 必须
   // 交给系统协议处理器；失败时明确告诉用户「该链接将拉起客户端」，不能伪装授权成功。
   const authDonePage = () => {
-    authWin.webContents.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(
-      '<body style="font-family:system-ui,Segoe UI,sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;background:#f6f7f9">'
-      + '<div style="text-align:center"><div style="font-size:44px;color:#16a34a">✓</div>'
-      + '<div style="font-size:15px;color:#333;margin-top:8px">' + Tt('授权已完成，回到 CreditDaddy 即可') + '</div>'
-      + '<div style="font-size:12px;color:#999;margin-top:6px">' + Tt('本窗口可以关闭了') + '</div></div></body>'));
+    const title = Tt('授权已完成，回到 CreditDaddy 即可');
+    const body = Tt('本窗口可以关闭了');
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const html = authCallbackPageLib && typeof authCallbackPageLib.renderAuthCallbackPage === 'function'
+      ? authCallbackPageLib.renderAuthCallbackPage({ pageTitle: 'CreditDaddy', heading: title, body, ok: true })
+      : ('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CreditDaddy</title>'
+        + '<body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#fafafa;font-family:system-ui,-apple-system,\'Segoe UI\',sans-serif">'
+        + '<div style="text-align:center;padding:36px 44px;background:#fff;border:1px solid #e5e7eb;border-radius:16px;box-shadow:0 8px 30px rgba(0,0,0,.06)">'
+        + '<svg width="72" height="72" viewBox="0 0 72 72" fill="none" xmlns="http://www.w3.org/2000/svg"><circle cx="36" cy="36" r="34" fill="#22c55e"/><path d="M22 37.5 31.5 47 50 27" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+        + '<p style="margin:18px 0 6px;font-size:17px;font-weight:600;color:#111827">' + esc(title) + '</p>'
+        + '<p style="margin:0;font-size:14px;color:#6b7280">' + esc(body) + '</p></div></body>');
+    authWin.webContents.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
   };
   const browseLinkPage = (navUrl, launched) => {
     const safeUrl = String(navUrl || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

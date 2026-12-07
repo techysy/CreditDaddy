@@ -1063,6 +1063,11 @@
         </div>
         <div class="hint" style="margin-top:6px" data-i18n="无痕（默认）= 关窗即清，每次全新会话；槽 1-6 = 记住一个 Google 账号的登录态（不是产品账号），同槽再次授权时 Google 免重登，四条 Google SSO 线（Trae 国际版 / MiniMax 国际版 / Qoder / QwenWork）共享同一组槽。">无痕（默认）= 关窗即清，每次全新会话；槽 1-6 = 记住一个 Google 账号的登录态（不是产品账号），同槽再次授权时 Google 免重登，四条 Google SSO 线（Trae 国际版 / MiniMax 国际版 / Qoder / QwenWork）共享同一组槽。</div>
       </div>
+      <div class="field" id="dev-lobsterai-invite-field" style="display:none">
+        <label data-i18n="专属邀请码">专属邀请码</label>
+        <div id="dev-lobsterai-invites" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"></div>
+        <div class="hint" style="margin-top:4px" data-i18n="点击邀请码快速复制（在 LobsterAI 桌面端登录页填写可得 300 积分新人礼包）">点击邀请码快速复制（在 LobsterAI 桌面端登录页填写可得 300 积分新人礼包）</div>
+      </div>
       <div class="row"><button class="btn primary" id="btn-device" data-i18n="生成授权链接">生成授权链接</button><button class="btn" id="dev-cancel" style="display:none">取消</button></div>
       <div class="box" id="device-box" style="display:none">
         <div class="hint" id="dev-status"></div>
@@ -1578,6 +1583,7 @@ const I = {
   // 喇叭（Lucide megaphone）：顶栏公告入口
   megaphone: svg('<path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>'),
   extLink: svg('<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>'),
+  copy: svg('<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>'),
 };
 
 const $ = (id) => document.getElementById(id);
@@ -5490,6 +5496,8 @@ const LOOMY_INVITE_POOL = ['AAYW9D', 'BD3GGF', 'HB4ABC', 'DTAPH5', '9S2PB6'];
 // DuMate 邀请码候选池（同 Loomy 口径：弹窗随机推荐一个，消耗均摊）。
 // 首版先放维护者自己的码 ZW5ABSJ，后续有共享码再往池里加。
 const DUMATE_INVITE_POOL = ['ZW5ABSJ', '4HT9MF6'];
+// LobsterAI 维护者专属邀请码：展示在「添加账号 → 浏览器登录（LobsterAI）」弹窗内供一键复制
+const LOBSTERAI_INVITE_POOL = ['tjFw3Y', 'k9lGBg'];
 // 各产品线官方页（「打开活动页」入口用；均为既有分享文案/客户端页面里已确认的官方域名，
 // 2026-11-28 实测 200）。
 const LOOMY_INVITE_PAGE = 'https://loomy.xunfei.cn/download';
@@ -6940,8 +6948,17 @@ document.querySelectorAll('.mask, .setpop').forEach((m) => {
 // 产品说明弹窗入口：信息条是动态重渲染的，用委托监听（不在渲染时绑定，避免重复挂）
 document.addEventListener('click', (e) => {
   const btn = e.target.closest && e.target.closest('[data-note]');
-  if (!btn) return;
-  if (btn.dataset.note === 'autoclaw') openModal('m-ac-note');
+  if (btn) {
+    if (btn.dataset.note === 'autoclaw') openModal('m-ac-note');
+    return;
+  }
+  const lbQuickCopy = e.target.closest && e.target.closest('[data-lb-quick-copy]');
+  if (lbQuickCopy) {
+    const code = lbQuickCopy.dataset.lbQuickCopy;
+    navigator.clipboard.writeText(code)
+      .then(() => toast(T('邀请码已复制:{code}', { code }), true))
+      .catch(() => toast(T('复制失败，请手动复制'), false));
+  }
 });
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
@@ -8282,6 +8299,16 @@ $('dev-provider').addEventListener('change', () => {
   const field = $('dev-google-slot-field');
   const seg = $('dev-google-slot');
   $('dev-callback-field').style.display = v === 'antigravity' ? '' : 'none';
+  const lbInviteField = $('dev-lobsterai-invite-field');
+  if (lbInviteField) {
+    lbInviteField.style.display = v === 'lobsterai' ? '' : 'none';
+    if (v === 'lobsterai') {
+      const box = $('dev-lobsterai-invites');
+      if (box && !box.hasChildNodes()) {
+        box.innerHTML = LOBSTERAI_INVITE_POOL.map((code) => '<button type="button" class="btn" style="padding:3px 9px;font-size:12px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.5px" data-lb-quick-copy="' + code + '">' + I.copy + '<b>' + code + '</b></button>').join(' ');
+      }
+    }
+  }
   if (v === 'antigravity') {
     // Google 不认容器窗指纹，连持久化槽也是同一个容器窗——整块隐藏，别误导用户去选槽
     field.style.display = 'none';

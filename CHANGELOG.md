@@ -5,6 +5,8 @@
 ---
 
 ## [Unreleased]
+- **统一登录成功页 SVG 样式与 LobsterAI 邀请码快捷复制（1.8.7-test.23）**：新增公共模板 `src/authCallbackPage.js`，将 `lobsteraiAuth.js`（替换原纯文本 `LobsterAI ✓` 页）、`meooAuth.js`、`antigravityAuth.js`、`traeAuth.js` 及桌面壳 `desktop/main.js` 的 `authDonePage` 全部统一为项目现有的 72×72 内联 SVG 圆徽卡片样式（成功绿勾 / 异常琥珀感叹号，支持多语言并补齐回归单测）；同时在「添加账号 → 浏览器登录（LobsterAI）」弹窗内增加专属邀请码（`tjFw3Y`、`k9lGBg`）一键复制按钮及四语词条。
+
 - **仪表盘「有效套餐 + 进度条」统一置顶（1.8.7-test.22）**：将 Antigravity、Loomy、mirasim、ZCode 的「有效套餐 N / M」与绿色 `.meter` 进度条统一调整为卡片首行置顶，与 QwenWork 及每日签到产品卡片保持一致的视觉基线。
 
 - **仪表盘「有效套餐」统一加装进度条（1.8.7-test.21）**：将仪表盘产品卡的「有效套餐 N / M」收口为统一 `activePlanRow` 辅助渲染，为 Antigravity、Loomy、mirasim、ZCode 及通用兜底卡片的「有效套餐」行均补齐与 QwenWork 同款的绿色 `.meter` 进度条。
