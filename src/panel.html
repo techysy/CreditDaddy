@@ -3334,9 +3334,9 @@ function renderDash() {
       // 现行口径：个人额度按笔有效期（先用最早到期的），另有空间额度按成员分配
       let miraRem = 0, miraKnown = 0;
       for (const a of list) { const q = state.quotas[a.id]; if (!q || q.error || q.empty) continue; miraKnown++; miraRem += Number(q.remaining) || 0; }
-      rows = T('<span class="lbl">额度体系</span><span class="val dim">个人额度按笔到期</span>')
+      rows = activePlanRow(planned)
         + T('<span class="lbl">可用额度</span><span class="val">') + (miraKnown ? fmtNum(miraRem) : '-') + '</span>'
-        + activePlanRow(planned);
+        + T('<span class="lbl">额度体系</span><span class="val dim">个人额度按笔到期</span>');
     } else if (p.id === 'catpaw') {
       const withPlan = list.filter((a) => { const q = state.quotas[a.id]; return q && !q.error && q.plan; });
       const credits = withPlan.reduce((s, a) => s + (Number(state.quotas[a.id].remaining) || 0), 0);
@@ -3352,8 +3352,8 @@ function renderDash() {
         known++;
         sum += Number(q.remaining) || 0;
       }
-      rows = T('<span class="lbl">积分合计</span><span class="val">') + (known ? fmtNum(sum) : '-') + '</span>'
-        + activePlanRow(planned);
+      rows = activePlanRow(planned)
+        + T('<span class="lbl">积分合计</span><span class="val">') + (known ? fmtNum(sum) : '-') + '</span>';
     } else if (p.id === 'qwenwork') {
       // 千问办公：积分余额制，且没有活动领取口径（没找到稳定的每日领取端点）——
       // 不套用 ZCode 的「活动领取」兜底行（那是有活动产品的文案）。
@@ -3371,13 +3371,13 @@ function renderDash() {
     } else if (p.id === 'antigravity') {
       // Antigravity（反重力）：仅额度监控（5h / 每周双窗口百分比），无每日签到 / 活动领取
       const planned = list.filter((a) => { const q = state.quotas[a.id]; return q && !q.error && !q.empty; }).length;
-      rows = '<span class="lbl">' + T('额度体系') + '</span><span class="val dim" title="' + esc(T('按模型族展示 5 小时 / 每周窗口百分比（仅监控额度，无每日签到）')) + '">' + T('5h / 每周窗口百分比') + '</span>'
-        + activePlanRow(planned);
+      rows = activePlanRow(planned)
+        + '<span class="lbl">' + T('额度体系') + '</span><span class="val dim" title="' + esc(T('按模型族展示 5 小时 / 每周窗口百分比（仅监控额度，无每日签到）')) + '">' + T('5h / 每周窗口百分比') + '</span>';
     } else if (p.id === 'zcode') {
       const planned = list.filter((a) => { const q = state.quotas[a.id]; return q && !q.error && !q.empty; }).length;
       // ZCode 没有每日签到：不展示签到语义的行
-      rows = T('<span class="lbl">活动领取</span><span class="val dim">手动领取，或在标签页开自动轮询</span>')
-        + activePlanRow(planned);
+      rows = activePlanRow(planned)
+        + T('<span class="lbl">活动领取</span><span class="val dim">手动领取，或在标签页开自动轮询</span>');
     } else {
       const planned = list.filter((a) => { const q = state.quotas[a.id]; return q && !q.error && !q.empty; }).length;
       const c = creditSum(list);

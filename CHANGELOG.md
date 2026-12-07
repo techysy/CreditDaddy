@@ -5,6 +5,8 @@
 ---
 
 ## [Unreleased]
+- **仪表盘「有效套餐 + 进度条」统一置顶（1.8.7-test.22）**：将 Antigravity、Loomy、mirasim、ZCode 的「有效套餐 N / M」与绿色 `.meter` 进度条统一调整为卡片首行置顶，与 QwenWork 及每日签到产品卡片保持一致的视觉基线。
+
 - **仪表盘「有效套餐」统一加装进度条（1.8.7-test.21）**：将仪表盘产品卡的「有效套餐 N / M」收口为统一 `activePlanRow` 辅助渲染，为 Antigravity、Loomy、mirasim、ZCode 及通用兜底卡片的「有效套餐」行均补齐与 QwenWork 同款的绿色 `.meter` 进度条。
 
 - **修复仪表盘 Antigravity 卡片错误显示「活动领取」提示**：此前 `prodCardHtml` 的 `else` 兜底分支把所有无签到产品都按 ZCode 渲染，导致主页 `Antigravity` 卡片副标题错显示为「活动领取 / 手动领取，或在标签页开自动…」，且产品页顶部也显示「剩余积分 -」。现为 `antigravity` 增设专属分支（展示「额度体系：5h / 每周窗口百分比」+「有效套餐」）、将 `antigravity` 纳入 `CREDIT_VIEWS`（产品页顶部统一显示「有效套餐」）、把 ZCode 的「活动领取」收口到 `p.id === 'zcode'` 分支，并补齐四语词条与 DOM 桩回归断言。
