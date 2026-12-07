@@ -61,7 +61,7 @@ export const WEB_USAGE_PATH = '/api/v2/me/usages/big_model_credits';
 export const JOB_TOKEN_EXCHANGE_PATH = '/api/v1/jobToken/exchange';
 
 // 账号的 provider = 产品 + 区域。新增产品时在此登记，并在 providers.js 挂上对应实现。
-export const PROVIDERS = ['qoder', 'qoder-cn', 'qwenwork', 'qwenwork-cn', 'workbuddy', 'workbuddy-intl', 'zcode', 'mirasim', 'catpaw', 'trae', 'trae-intl', 'minimax', 'minimax-global', 'tokenharbor', 'xiaomi-mimo', 'river', 'modelscope', 'longcat', 'doubao', 'loomy', 'lingxi', 'meoo', 'dumate', 'crowllm', 'quwork', 'autoclaw', 'autoclaw-cn', 'antigravity'];
+export const PROVIDERS = ['qoder', 'qoder-cn', 'qwenwork', 'qwenwork-cn', 'workbuddy', 'workbuddy-intl', 'zcode', 'mirasim', 'catpaw', 'trae', 'trae-intl', 'minimax', 'minimax-global', 'tokenharbor', 'xiaomi-mimo', 'river', 'modelscope', 'longcat', 'doubao', 'loomy', 'lingxi', 'meoo', 'dumate', 'crowllm', 'quwork', 'autoclaw', 'autoclaw-cn', 'antigravity', 'lobsterai'];
 export const PROVIDER_LABEL = {
   qoder: 'Qoder 国际版',
   'qoder-cn': 'Qoder 国内版',
@@ -91,6 +91,7 @@ export const PROVIDER_LABEL = {
   autoclaw: 'AutoClaw 国际版',
   'autoclaw-cn': 'AutoClaw 国内版',
   antigravity: 'Antigravity',
+  lobsterai: 'LobsterAI 有道龙虾',
 };
 /** provider → 产品线（qoder / qwenwork / workbuddy / zcode / mirasim / catpaw / trae / minimax / tokenharbor / xiaomi-mimo / river） */
 export const productOf = (provider) => {
@@ -120,6 +121,7 @@ export const productOf = (provider) => {
   if (p.startsWith('autoclaw')) return 'autoclaw';
   // Antigravity（反重力）独立线：只在 CD 登录查额度，凭据绝不推 10Router
   if (p === 'antigravity') return 'antigravity';
+  if (p === 'lobsterai') return 'lobsterai';
   return 'qoder';
 };
 /** provider 是否国内版 */
