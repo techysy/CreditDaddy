@@ -6,6 +6,8 @@
 
 ## [Unreleased]
 
+- **AutoClaw 国内版刷新后不再被判成国际号（issue #78）**：国内短信号 access 过期后由 CD 代刷（签到链或额度轮），刷新完就开始稳定报 `[401] Invalid token` 并进 `refresh failed` 循环（用户实测连续 4 天）。根因是上游账号面**出签令牌的家族前缀跟随请求体的 `source_id`**——发 `'agent'` 出 `agentaccess_token`/`agentrefresh_token`（CN 家族），发 `'autoclaw'` 出 `autoclaw*`（intl 家族）；而 CD 判归属区域恰恰按同一前缀认（`agent*` = CN）。此前 `autoclawPost` 与每日签到对所有区域都发常量 `'autoclaw'`，于是 CN 号刷新一次就被铸成 intl 家族 → 判成国际号 → 请求打到国际域 → 该域不认国内令牌 → 401 → 网关重试 3 次后锁号 2 分钟 → 循环。现在 `source_id` 跟随区域：CN 发 `'agent'`、国际发 `'autoclaw'`（解不出区域时按国际兜底，绝不猜成 agent），三处调用点统一（账号面 POST、每日签到 task-complete、邀请码绑定）。2026-12-07 实测同一枚 CN refresh_token、同 host、同 device_id，只换请求体 `source_id` 即可复现两种出签家族。⚠ **已落库的 `autoclaw*` 污染令牌需要重新刷新一次才会回到 `agent*` 家族**（CD 侧等下一轮到期代刷或手动刷新额度即可，10Router 侧同改后同理）。两仓同改（10Router `open-sse/shared/autoclaw/client.js` 同两处）。回归：`test/autoclaw.test.js` +3 例（source_id 纯函数与出签家族自洽 / CN 刷新两跳都发 agent / 国际号维持 autoclaw），签到与绑定两处既有断言按新口径钉，专项 71/71、全量串行 733/733；反向验证把修复改回常量即 4 条用例转红。
+
 ## [1.8.6] (2026-11-30)
 
 本版主题:**ZCode 账号接入 10Router 连接同步（三渠道分流：国内 plan JWT → zcode-cn / 国际 coding-plan API key → glm / bigmodel 明确跳过不硬推，凭据罐绝不随载荷出本机）+ AutoClaw 额度卡补齐逐包到期 + AutoClaw 邀请码推荐池填码上线（推荐只对国内版账号）+ npm dual-use 双用途声明随每版必带 + CI 矩阵升 Node 22（quwork/tenrouter 沙盒用例要 node:sqlite）+ 更新静默下载开关（桌面版可选关）+ ZCode OS Keyring 同步 spawn 卡死修复 + 邀请池追加第三码并排除本账号自码**.
