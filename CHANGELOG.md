@@ -19,6 +19,10 @@
 - **Antigravity 粘贴回调兜底 + 换票走代理**：浏览器里授权成功但面板报「授权失败: fetch failed」的场景，根因是 CD 直连 `oauth2.googleapis.com` 换票失败（浏览器能通、守护进程直连不通）。现在 Google 换票 / userinfo 统一走 `fetchJsonRace`（面板代理配置或 `HTTPS_PROXY` 生效），并在浏览器登录窗加「粘贴授权回调地址」入口：把浏览器地址栏的 `localhost/callback?code=...&state=...` 整条粘回面板，服务端用同款 redirect_uri 换票并按 uid 去重入库；也支持只粘 code（state 校验在有多条存活会话时生效）。9 个专项用例全绿（含粘贴成功 / state 错配拒绝）。
 - **Antigravity 浏览器登录修正**：Google 账号页拒绝 CreditDaddy 内置容器窗的旧版 Chromium 指纹（「系统不再支持您的浏览器」），且持久化会话槽仍是同一容器窗、换槽也无效。此线固定走系统浏览器，隐藏 Google 会话槽选择，并把提示文案改为「系统浏览器打开 / 内置容器窗会被 Google 拒绝」；登录链接二次点击同样强制系统浏览器。
 - **Antigravity（反重力）独立登录查额度**：新增独立产品线，面板「添加账号 → 浏览器登录 → Antigravity」走 Google 官方 OAuth 授权码流（复用 10Router 的公开客户端 ID 与 scope，本机回环回调 + state 绑定），只把凭据存进 CreditDaddy 本机账号库；额度读 `retrieveUserQuotaSummary`（daily → sandbox → prod，10R 同款顺序）的 5 小时 / 每周双窗口百分比，summary 不可用时回落逐模型配额，401 自动 refresh 并回写。不签到、不切客户端、**不进 10Router 同步映射**，专门用来查看你自己的号，完全避开 10R 登录测试导致封号的风险。回归 8 用例（授权 URL / 回调 CSRF / 双窗口解析 / 401 续期 / 10R 隔离红线）全绿，四语词典 + 面板冒烟通过。
+本版主题:**WebDAV 备份与恢复——账号 / 可迁移设置 / 签到状态一键加密上云,多平台快速导入导出（方案移植自 FlClash 的 DAV 实现）**.
+Theme: **WebDAV backup & restore — one-click encrypted off-box backup of accounts / portable settings / check-in state for fast multi-platform import & export (ported from FlClash's DAV implementation)**.
+
+- **WebDAV 备份与恢复**:设置新增「备份与恢复」页签——连接坚果云 / InfiniCloud / 群晖等标准 WebDAV（Basic 认证,服务端 401 回 Digest challenge 时自适应换 Digest MD5）。备份 = 全部账号（含凭据）+ 可迁移设置白名单（locale / autoCheckin / checkinIntervalMin / updateSilentDownload / autoclawInviteDefault）+ 签到状态,打包成加密信封上传远端 `/creditdaddy/<文件名>`;一律复用 transfer.js 的 scrypt + AES-256-GCM 信封（与文件导出同强度）,口令必填、绝不保存、绝不落日志——遗失口令远端备份无法解开。恢复走 parseImport → importAccounts 既有合并逻辑（同 token/uid 去重续期,本地多出的账号不删除）,恢复完成后自动重同步签到调度器（与 PUT /api/settings 同口径）;panelKey / 客户端安装目录 / WebDAV 配置等本机属性不随备份迁移。传输层 src/webdav.js 零依赖（Node 原生 http/https）:OPTIONS 探活 / MKCOL 建目录（405 视为已存在）/ PUT / GET、手动跟随重定向（PUT 保持 PUT）,跨源重定向绝不转发凭据。面板口令不回显（只回 hasPassword）,日志不落口令与 token。回归:新增 test/webdav.test.js 13 用例（传输层认证/重定向/跨源凭据、备份构建、端到端备份恢复合并、daemon 路由校验、面板页签在场、四语词条一致）,全量 745 项通过。
 
 ## [1.8.6] (2026-11-30)
 

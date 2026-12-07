@@ -20,6 +20,9 @@
 
 - **Antigravity 로그인은 항상 시스템 브라우저 사용**: Google 계정 페이지는 CreditDaddy 내장 컨테이너 창의 오래된 Chromium 지문을 거부합니다("브라우저가 더 이상 지원되지 않음"). 영구 Google 세션 슬롯도 동일한 컨테이너 창이므로 슬롯을 바꿔도 해결되지 않습니다. 이 라인은 시스템 브라우저만 사용하고 세션 슬롯 선택을 숨기며 이유를 명시합니다. 인증 링크 재클릭도 시스템 브라우저로 열립니다.
 - **Antigravity 독립 로그인으로 할당량 조회**: 새 독립 제품 라인. '계정 추가 → 브라우저 로그인 → Antigravity'는 Google 공식 OAuth 인증 코드 흐름(10Router와 동일한 공개 클라이언트 ID 및 scope, 로컬 루프백 콜백 및 state 결합)을 사용하며, 자격 증명은 CreditDaddy 로컬 계정 저장소에만 보관합니다. 할당량은 `retrieveUserQuotaSummary`(daily → sandbox → prod, 10R과 동일 순서)로 모델 계열별 5시간/주간 창 비율을 읽고, 요약을 못 가져오면 모델별 할당량으로 대체합니다. 401은 자동 갱신 후 저장합니다. 체크인도, 클라이언트 전환도 없으며 **10Router 동기화 맵에도 들어가지 않습니다** — 자신의 계정을 확인하는 전용선으로 10R 로그인 테스트로 인한 차단 위험을 완전히 피합니다. 회귀 8케이스(인증 URL/콜백 CSRF/이중 창 파싱/401 갱신/10R 격리) 모두 통과, 4개 언어 사전과 패널 부팅 스모크도 통과.
+Theme: **WebDAV 백업 & 복원 — 계정 / 이식 가능 설정 / 체크인 상태를 원클릭으로 암호화해 클라우드에 보관하고, 멀티 플랫폼 간에 빠르게 가져오기·내보내기(FlClash의 DAV 구현 포팅)**.
+
+- **WebDAV 백업 & 복원**: 설정에 "백업 및 복원" 탭 추가 — 坚果云(Nutstore) / InfiniCloud / 시놀로지 등 표준 WebDAV 연결(Basic 인증, 서버가 Digest challenge로 401 응답 시 자동으로 Digest MD5 전환). 백업은 전체 계정(자격 증명 포함) + 이식 가능 설정 화이트리스트(locale / autoCheckin / checkinIntervalMin / updateSilentDownload / autoclawInviteDefault) + 체크인 상태를 하나의 암호화 봉투로 묶어 원격 `/creditdaddy/<파일>`에 업로드합니다. 항상 transfer.js의 scrypt + AES-256-GCM 봉투(파일 내보내기와 동일 강도)를 사용하며, 암호 문구는 필수·저장 안 함·로그 미기록 — 잃어버리면 원격 백업을 열 수 없습니다. 복원은 기존 parseImport → importAccounts 병합 로직을 거쳐(동일 token/uid는 중복 없이 갱신, 로컬에만 있는 계정은 유지) 완료 후 체크인 스케줄러를 재동기화(PUT /api/settings와 동일 계약). panelKey / 클라이언트 설치 디렉터리 / WebDAV 설정 자체 등 로컬 속성은 백업에 담기지 않습니다. 전송 계층 src/webdav.js는 제로 의존성(Node 내장 http/https): OPTIONS 연결 확인 / MKCOL 디렉터리 생성(405는 이미 존재로 간주) / PUT / GET, 리다이렉트 수동 추종(PUT은 PUT 유지), 크로스 오리진 리다이렉트에서는 자격 증명을 절대 전달하지 않습니다. 패널은 암호 문구를 재표시하지 않고(hasPassword만), 로그에도 암호 문구나 token이 남지 않습니다. 회귀: test/webdav.test.js에 13 케이스 추가(전송 계층 인증·리다이렉트·크로스 오리진 자격 증명, 백업 구성, 백업→복원 E2E 병합, daemon 라우트 검증, 패널 탭 존재, 4개 사전 키 일치), 전체 745 테스트 통과.
 
 ## [1.8.6] (2026-11-30)
 

@@ -583,6 +583,7 @@
             <div class="modal-title"><span data-i18n="面板设置">面板设置</span><button class="close" data-close>✕</button></div>
             <div class="tabs" id="set-tabs">
               <button class="tab active" data-set-tab="net" data-i18n="通用">通用</button>
+              <button class="tab" data-set-tab="backup" data-i18n="备份与恢复">备份与恢复</button>
               <button class="tab" data-set-tab="comp" data-i18n="组件与排序">组件与排序</button>
             </div>
         
@@ -642,6 +643,41 @@
               </div>
             </div>
         
+            <div class="pane" data-set-pane="backup">
+              <div class="field">
+                <label data-i18n="WebDAV 连接">WebDAV 连接</label>
+                <input class="input" id="wd-url" placeholder="https://dav.jianguoyun.com/dav/" style="margin-bottom:6px">
+                <div style="display:flex;gap:8px;margin-bottom:6px">
+                  <input class="input" id="wd-user" placeholder="用户名（可留空）" autocomplete="off" style="flex:1">
+                  <input class="input" id="wd-password" type="password" placeholder="密码" autocomplete="new-password" style="flex:1">
+                </div>
+                <div style="display:flex;gap:8px;align-items:center">
+                  <input class="input" id="wd-file" placeholder="creditdaddy-backup.json" style="width:220px">
+                  <button class="btn" id="wd-save" data-i18n="保存连接">保存连接</button>
+                  <button class="btn" id="wd-test" data-i18n="测试连接">测试连接</button>
+                </div>
+                <div class="hint" data-i18n="兼容坚果云 / InfiniCloud / 群晖等标准 WebDAV。备份目录为远端的 /creditdaddy/，文件名可自定义。口令不回显：留空保存 = 不修改已有密码。">兼容坚果云 / InfiniCloud / 群晖等标准 WebDAV。备份目录为远端的 /creditdaddy/，文件名可自定义。口令不回显：留空保存 = 不修改已有密码。</div>
+                <div style="display:flex;gap:8px;align-items:center;margin-top:6px"><span class="hint" id="wd-state"></span></div>
+              </div>
+              <div class="field">
+                <label data-i18n="备份到 WebDAV">备份到 WebDAV</label>
+                <div style="display:flex;gap:8px;align-items:center">
+                  <input class="input" id="wd-backup-password" type="password" placeholder="备份加密口令（至少 4 位）" autocomplete="new-password" style="width:220px">
+                  <button class="btn primary" id="wd-backup-now" data-i18n="立即备份">立即备份</button>
+                </div>
+                <div class="hint" data-i18n="备份内容：全部账号（含凭据）+ 可迁移设置 + 签到状态。文件一律加密（scrypt + AES-256-GCM），口令不会被保存，请牢记——遗失后远端备份无法解开。">备份内容：全部账号（含凭据）+ 可迁移设置 + 签到状态。文件一律加密（scrypt + AES-256-GCM），口令不会被保存，请牢记——遗失后远端备份无法解开。</div>
+                <div style="display:flex;gap:8px;align-items:center;margin-top:6px"><span class="hint" id="wd-last-backup"></span></div>
+              </div>
+              <div class="field">
+                <label data-i18n="从 WebDAV 恢复">从 WebDAV 恢复</label>
+                <div style="display:flex;gap:8px;align-items:center">
+                  <input class="input" id="wd-restore-password" type="password" placeholder="备份加密口令" autocomplete="off" style="width:220px">
+                  <button class="btn" id="wd-restore-now" data-i18n="恢复">恢复</button>
+                </div>
+                <div class="hint" data-i18n="下载远端备份并合并恢复：已存在的账号（token/uid 相同）续期不重复，本地多出的账号不删除；同时恢复语言、自动签到等可迁移设置。面板密码 / 客户端安装目录 / WebDAV 配置等本机属性不随备份迁移。">下载远端备份并合并恢复：已存在的账号（token/uid 相同）续期不重复，本地多出的账号不删除；同时恢复语言、自动签到等可迁移设置。面板密码 / 客户端安装目录 / WebDAV 配置等本机属性不随备份迁移。</div>
+              </div>
+            </div>
+
             <div class="pane" data-set-pane="comp">
               <div class="comp-menu" id="comp-menu"></div>
             </div>
@@ -7551,6 +7587,7 @@ async function openSettingsModal(opts) {
   $('znet-url').value = '';
   $('znet-url').placeholder = state.zProxyUrl || (state.zHasEnvProxy ? T('跟随环境变量 HTTPS_PROXY') : 'http://192.168.31.101:7890');
   $('znet-state').textContent = '';
+  loadWebdav();
 }
 $('btn-comp').addEventListener('click', async () => {
   // 已打开再点齿轮 = 关闭（普通弹出层的开合直觉）
@@ -7581,6 +7618,98 @@ $('comp-menu').addEventListener('click', (e) => {
     render();
     renderCompMenu();
   }
+});
+
+// ── WebDAV 备份 / 恢复（设置 → 备份与恢复；方案移植自 FlClash 的 DAV 实现）──
+// 连接配置（地址/用户/口令/文件名）存服务端 settings.json；备份加密口令永不保存。
+function wdState() { return $('wd-state'); }
+function wdFileName() { return ($('wd-file').value || 'creditdaddy-backup.json').trim().replace(/[/\\]/g, '') || 'creditdaddy-backup.json'; }
+async function loadWebdav() {
+  try {
+    const d = await api('/api/webdav');
+    $('wd-url').value = d.url || '';
+    $('wd-user').value = d.user || '';
+    $('wd-file').value = d.fileName || 'creditdaddy-backup.json';
+    $('wd-password').value = '';
+    $('wd-password').placeholder = d.hasPassword ? T('已保存（留空 = 不修改）') : '密码';
+    $('wd-last-backup').textContent = d.lastBackupAt ? T('上次备份：') + fmtTime(d.lastBackupAt) : '';
+  } catch (e) { wdState().textContent = e.message; }
+}
+$('wd-save').addEventListener('click', async () => {
+  wdState().textContent = '';
+  try {
+    await api('/api/webdav', { method: 'PUT', json: {
+      url: $('wd-url').value.trim(),
+      user: $('wd-user').value.trim(),
+      // 口令留空 = 不修改已保存的密码（面板从不回显口令）
+      password: $('wd-password').value || undefined,
+      fileName: wdFileName(),
+    } });
+    toast(T('WebDAV 连接已保存'), true);
+    await loadWebdav();
+  } catch (e) { wdState().textContent = e.message; toast(e.message, false); }
+});
+$('wd-test').addEventListener('click', async () => {
+  wdState().textContent = T('正在测试连接…');
+  try {
+    // 测试前先落一份当前表单的连接配置（未保存也能测；会覆盖已保存的连接配置）
+    await api('/api/webdav', { method: 'PUT', json: {
+      url: $('wd-url').value.trim(),
+      user: $('wd-user').value.trim(),
+      password: $('wd-password').value || undefined,
+      fileName: wdFileName(),
+    } });
+    await api('/api/webdav/test', { method: 'POST' });
+    wdState().textContent = T('连接成功');
+    toast(T('WebDAV 连接成功'), true);
+    await loadWebdav();
+  } catch (e) {
+    wdState().textContent = e.message;
+    toast(e.message, false);
+  }
+});
+$('wd-backup-now').addEventListener('click', async () => {
+  const password = $('wd-backup-password').value;
+  if (!password.trim()) { toast(T('备份必须设置加密口令（至少 4 位）'), false); return; }
+  const btn = $('wd-backup-now');
+  btn.disabled = true;
+  wdState().textContent = T('正在备份到 WebDAV…');
+  try {
+    const r = await api('/api/webdav/backup', { method: 'POST', json: { password }, timeoutMs: 180_000 });
+    wdState().textContent = '';
+    $('wd-last-backup').textContent = T('上次备份：') + fmtTime(r.lastBackupAt || Date.now());
+    $('wd-backup-password').value = '';
+    toast(T('备份完成：{name}（{n} 个账号）', { name: wdFileName(), n: r.accounts }), true);
+  } catch (e) {
+    wdState().textContent = e.message;
+    toast(e.message, false);
+  } finally { btn.disabled = false; }
+});
+$('wd-restore-now').addEventListener('click', async () => {
+  const password = $('wd-restore-password').value;
+  if (!password) { toast(T('请输入备份加密口令'), false); return; }
+  const ok = await uiConfirm(
+    T('将从 WebDAV 下载备份（{name}）并合并恢复：已存在的账号续期不重复，本地多出的账号不删除，同时恢复可迁移设置。继续吗？', { name: wdFileName() }),
+    T('从 WebDAV 恢复'), T('恢复'));
+  if (!ok) return;
+  const btn = $('wd-restore-now');
+  btn.disabled = true;
+  wdState().textContent = T('正在从 WebDAV 恢复…');
+  try {
+    const r = await api('/api/webdav/restore', { method: 'POST', json: { password }, timeoutMs: 180_000 });
+    wdState().textContent = '';
+    $('wd-restore-password').value = '';
+    toast(T('恢复完成：新增 {added}，续期 {updated}，跳过 {skipped}', { added: r.added, updated: r.updated, skipped: r.skipped }), true);
+    closeModal('m-settings');
+    await loadAccounts();
+    await loadStatus();
+    // 恢复可能改了 locale（词典重渲染）与面板密码开关等安全状态：一并刷新
+    await loadSettings();
+    await applyDictFromServer();
+  } catch (e) {
+    wdState().textContent = e.message;
+    toast(e.message, false);
+  } finally { btn.disabled = false; }
 });
 
 // ── 拖拽重排：组件与账号卡片共用（HTML5 DnD，横向 chip 按中线决定插前/插后）──

@@ -38,6 +38,11 @@
  *   PUT    /api/settings               设置/修改/关闭面板访问密码 {panelKey? | disable?}
  *   POST   /api/export                 导出账号 {password, provider?}（口令必填，10router 兼容加密文件）
  *   POST   /api/import                 导入账号 {data, password?}（CreditDaddy / 10router 导出文件）
+ *   GET    /api/webdav                 WebDAV 备份配置（口令不回显，只回 hasPassword）
+ *   PUT    /api/webdav                 保存 WebDAV 配置 {url, user?, password?, fileName?}
+ *   POST   /api/webdav/test            测试 WebDAV 连接（OPTIONS 探活）
+ *   POST   /api/webdav/backup          备份到 WebDAV {password}（口令必填，加密信封上传）
+ *   POST   /api/webdav/restore         从 WebDAV 恢复 {password}（下载解密，账号合并导入）
  *   GET    /                           Web 面板
  */
 
@@ -79,6 +84,8 @@ import * as minimaxGateway from './minimaxGateway.js';
 import * as traeGateway from './traeGateway.js';
 import { fetchClaimPlans, claimPlan, fetchCaptchaConfig, proxyFirst, setProxyFirst, proxyUrl, setProxyUrl, autoClaimEnabled, autoClaimUntil, setAutoClaimEnabled, claimIntervalMin, setClaimIntervalMin, claimWindowMin, setClaimWindowMin, dailyClaimPlan, setDailyClaimPlan } from './zcodeClient.js';
 import { exportAccounts, buildExportPayload, parseImport, TransferError } from './transfer.js';
+import { loadWebdavConfig, saveWebdavConfig, publicWebdavConfig, testWebdav, backupToWebdav, restoreFromWebdav, WebdavError } from './webdavBackup.js';
+import { DavError } from './webdav.js';
 import { syncAccountsTo10r } from './tenrouterAccounts.js';
 import { runCheckinTick, getSchedulerInfo, dayKey, enableZcodeAutoClaimWindow, refreshZcodeScheduler, refreshZcodeDailyPlan, pollZcodeNow, resyncAutoCheckinScheduler, zcodeDailyPlanInfo } from './checkin.js';
 /** 每日定时计划的对外形状（GET/PUT /api/zcode/net 都回它；nextRunAt 由 checkin.js 时钟维护）。
@@ -2996,6 +3003,72 @@ async function handleApi(req, res, url) {
     const skipped = r.skipped + parsed.skipped;
     logger.info('DAEMON', '导入完成({source}):新增 {added},续期 {updated},跳过 {skipped}', { source: parsed.source, added: r.added, updated: r.updated, skipped });
     return json(res, 200, { added: r.added, updated: r.updated, skipped, source: parsed.source });
+  }
+
+  // ─── WebDAV 备份 / 恢复（参考 FlClash；传输层见 webdav.js，业务见 webdavBackup.js）───
+  if (p === '/api/webdav' && method === 'GET') {
+    return json(res, 200, publicWebdavConfig(await loadWebdavConfig()));
+  }
+  if (p === '/api/webdav' && method === 'PUT') {
+    const body = await readBody(req).catch(() => ({}));
+    try {
+      const view = await saveWebdavConfig({
+        url: body?.url,
+        user: body?.user,
+        password: body?.password,   // undefined = 不修改；null/空串 = 清除
+        fileName: body?.fileName,
+      });
+      return json(res, 200, { ok: true, ...view });
+    } catch (e) {
+      if (e instanceof WebdavError) return json(res, 400, { error: e.message, code: e.code });
+      throw e;
+    }
+  }
+  if (p === '/api/webdav/test' && method === 'POST') {
+    try {
+      await testWebdav();
+      return json(res, 200, { ok: true });
+    } catch (e) {
+      if (e instanceof WebdavError) return json(res, 400, { error: e.message, code: e.code });
+      logger.warn('DAEMON', 'WebDAV 连接测试失败:{message}', { message: e.message });
+      return json(res, 502, { error: e.message, code: 'UNREACHABLE' });
+    }
+  }
+  if (p === '/api/webdav/backup' && method === 'POST') {
+    const body = await readBody(req).catch(() => ({}));
+    const password = typeof body?.password === 'string' ? body.password : '';
+    // 日志不落口令与 token；条数 / 路径 / 字节在 webdavBackup 内部记录
+    try {
+      const r = await backupToWebdav({ password });
+      return json(res, 200, { ok: true, ...r });
+    } catch (e) {
+      if (e instanceof WebdavError) {
+        logger.warn('DAEMON', 'WebDAV 备份失败:{code}', { code: e.code });
+        return json(res, e.code === 'NOT_CONFIGURED' || e.code === 'PASSWORD_REQUIRED' ? 400 : 502, { error: e.message, code: e.code });
+      }
+      if (e instanceof DavError) return json(res, 502, { error: e.message, code: 'DAV' });
+      throw e;
+    }
+  }
+  if (p === '/api/webdav/restore' && method === 'POST') {
+    const body = await readBody(req).catch(() => ({}));
+    const password = typeof body?.password === 'string' ? body.password : '';
+    try {
+      const r = await restoreFromWebdav({ password });
+      // 恢复可能改了语言 / 自动签到开关 / 间隔：与 PUT /api/settings 同口径刷新进程内 locale
+      // 并重同步调度器；失败不吞掉恢复结果（数据已落盘，下一轮 tick / 重启后自然一致）
+      if (r.locale) setLocale(r.locale);
+      await resyncAutoCheckinScheduler().catch((e) =>
+        logger.warn('DAEMON', '恢复后重同步签到调度器失败:{message}', { message: e.message }));
+      return json(res, 200, { ok: true, ...r });
+    } catch (e) {
+      if (e instanceof WebdavError) {
+        logger.warn('DAEMON', 'WebDAV 恢复失败:{code}', { code: e.code });
+        return json(res, e.code === 'NOT_CONFIGURED' || e.code === 'NEED_PASSWORD' ? 400 : 502, { error: e.message, code: e.code });
+      }
+      if (e instanceof DavError) return json(res, 502, { error: e.message, code: 'DAV' });
+      throw e;
+    }
   }
 
   // 重启服务（桌面客户端或 CLI）

@@ -1,0 +1,388 @@
+/**
+ * WebDAV 备份 / 恢复（参考 FlClash 实现）回归。
+ *
+ * 承诺清单：
+ *  A) 传输层 DavTransport：OPTIONS / MKCOL / PUT / GET、Basic 认证、
+ *     Digest 认证（401 challenge 自适应）、重定向跟随（PUT 保持 PUT）、跨源重定向不转发凭据
+ *  B) 备份构建：格式标记 / 口令必填 / 空账号拒绝 / lastBackupAt 落盘
+ *  C) 恢复应用：信封解密 → 账号合并（去重续期）→ 可迁移设置恢复 → 本机属性不被覆盖
+ *  D) 端到端：备份上传 →（换口令/损坏文件/未配置等错误路径）→ 成功恢复
+ *  E) daemon 路由：GET/PUT /api/webdav 校验（非法 URL 400、口令不回显）
+ *  F) 面板：设置弹窗「备份与恢复」页签在场（新页签漏挂 = 静态钉住）
+ */
+'use strict';
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import fsSync from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import http from 'node:http';
+import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const read = (...p) => fsSync.readFileSync(path.join(ROOT, ...p), 'utf8');
+
+process.env.CREDITDADDY_HOME = await fs.mkdtemp(path.join(os.tmpdir(), 'creditdaddy-webdav-'));
+
+const { DavTransport, DavError } = await import('../src/webdav.js');
+const wd = await import('../src/webdavBackup.js');
+const { sealTransfer, buildExportPayload } = await import('../src/transfer.js');
+const { withAccounts, withState, saveSettings, normalizeAccountInput } = await import('../src/store.js');
+
+const md5 = (s) => crypto.createHash('md5').update(s).digest('hex');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** 最小可用 WebDAV 服务器：MKCOL / PUT / GET / OPTIONS，Basic 或 Digest 认证，可选重定向 */
+function davServer({ user = 'u', password = 'p', auth = 'basic', redirect = null } = {}) {
+  const store = new Map();
+  const origins = new Set();
+  const srv = http.createServer((req, res) => {
+    const chunks = [];
+    req.on('data', (c) => chunks.push(c));
+    req.on('end', () => {
+      const body = Buffer.concat(chunks);
+      origins.add(req.headers.origin || '');
+
+      // 重定向模拟：先 302，落点才真正处理
+      if (redirect && req.url === redirect.from) {
+        res.writeHead(redirect.statusCode || 302, { location: redirect.to });
+        return res.end();
+      }
+
+      // 认证
+      const head = String(req.headers.authorization || '');
+      if (auth === 'basic') {
+        const expect = 'Basic ' + Buffer.from(`${user}:${password}`, 'utf8').toString('base64');
+        if (head !== expect) {
+          res.writeHead(401, { 'www-authenticate': `Basic realm="t"` });
+          return res.end();
+        }
+      } else if (auth === 'digest') {
+        if (!/^Digest /.test(head)) {
+          res.writeHead(401, { 'www-authenticate': `Digest realm="t", nonce="abc123", qop="auth"` });
+          return res.end();
+        }
+        // 校验 Digest response 值（只支持单次 nc=00000001）
+        const vals = {};
+        for (const m of head.slice(7).matchAll(/(\w+)="([^"]*)"/g)) vals[m[1]] = m[2];
+        const ha1 = md5(`${user}:t:${password}`);
+        const ha2 = md5(`${req.method}:${req.url}`);
+        const cnonce = vals.cnonce || '';
+        const expect = md5(`${ha1}:abc123:00000001:${cnonce}:auth:${ha2}`);
+        if (vals.response !== expect) {
+          res.writeHead(401);
+          return res.end();
+        }
+      }
+      // 无认证模式（auth=null）：不校验
+
+      if (req.method === 'OPTIONS' || req.method === 'MKCOL') {
+        res.writeHead(req.method === 'MKCOL' && store.has(req.url) ? 405 : 200, { dav: '1' });
+        return res.end();
+      }
+      if (req.method === 'PUT') {
+        store.set(req.url, { body, authz: head });
+        res.writeHead(201);
+        return res.end();
+      }
+      if (req.method === 'GET') {
+        const it = store.get(req.url);
+        if (!it) { res.writeHead(404); return res.end('not found'); }
+        res.writeHead(200, { 'content-type': 'application/octet-stream' });
+        return res.end(it.body);
+      }
+      res.writeHead(405);
+      res.end();
+    });
+  });
+  const listen = new Promise((r) => srv.listen(0, '127.0.0.1', () => r(`http://127.0.0.1:${srv.address().port}/`)));
+  return { srv, store, origins, url: listen };
+}
+
+async function addTestAccount(token) {
+  return withAccounts((accounts) => {
+    const a = normalizeAccountInput({ name: '测试', provider: 'zcode', token });
+    accounts.push(a);
+    return a;
+  });
+}
+
+test('A1 OPTIONS 探活：Basic 认证服务器可达', async () => {
+  const s = davServer();
+  const url = await s.url;
+  try {
+    const t = new DavTransport({ url, user: 'u', password: 'p' });
+    const res = await t.options('/');
+    assert.equal(res.statusCode, 200);
+  } finally { s.srv.close(); }
+});
+
+test('A2 Basic 凭据错误 → 401 抛 DavError', async () => {
+  const s = davServer();
+  const url = await s.url;
+  try {
+    const t = new DavTransport({ url, user: 'u', password: 'wrong' });
+    await assert.rejects(t.options('/'), (e) => {
+      assert.ok(e instanceof DavError);
+      assert.equal(e.statusCode, 401);
+      return true;
+    });
+  } finally { s.srv.close(); }
+});
+
+test('A3 Digest 认证：401 challenge 后自动换 Digest 并算对 response', async () => {
+  const s = davServer({ auth: 'digest' });
+  const url = await s.url;
+  try {
+    const t = new DavTransport({ url, user: 'u', password: 'p' });
+    const res = await t.options('/');
+    assert.equal(res.statusCode, 200, 'Digest response 值算错会被服务器 401 拒掉');
+  } finally { s.srv.close(); }
+});
+
+test('A4 PUT 保持方法跟随同源重定向，凭据随行', async () => {
+  const s = davServer({ redirect: { from: '/creditdaddy', to: '/creditdaddy/' } });
+  const url = await s.url;
+  try {
+    const t = new DavTransport({ url, user: 'u', password: 'p' });
+    await t.mkcol('creditdaddy');
+    await t.put('creditdaddy/x.json', Buffer.from('hello'));
+    const it = s.store.get('/creditdaddy/x.json');
+    assert.ok(it, '重定向后 PUT 应落到目标路径');
+    assert.ok(/^Basic /.test(it.authz), '同源重定向凭据应随行');
+    assert.equal(it.body.toString(), 'hello');
+  } finally { s.srv.close(); }
+});
+
+test('A5 跨源重定向：方法保持但凭据绝不转发', async () => {
+  const target = davServer({ auth: null });   // 目标不设认证：若凭据被转发过来也能直接观察到
+  const targetUrl = await target.url;
+  const source = davServer({ redirect: { from: '/x.json', to: `${targetUrl}y.json` } });
+  const sourceUrl = await source.url;
+  try {
+    const t = new DavTransport({ url: sourceUrl, user: 'u', password: 'p' });
+    await t.put('x.json', Buffer.from('leak-me'));
+    const it = target.store.get('/y.json');
+    assert.ok(it, '跨源重定向后 PUT 应落到目标服务器');
+    assert.equal(it.authz, '', '凭据绝不发给另一台服务器');
+    assert.equal(it.body.toString(), 'leak-me');
+    const leaked = [...target.origins].length === 0 || [...target.store.values()].every((v) => !v.authz);
+    assert.ok(leaked, '目标服务器上不应出现任何 Authorization 头');
+  } finally { source.srv.close(); target.srv.close(); }
+});
+
+test('A6 GET 下载与 404', async () => {
+  const s = davServer();
+  const url = await s.url;
+  try {
+    const t = new DavTransport({ url, user: 'u', password: 'p' });
+    await t.put('f.json', Buffer.from('{"a":1}'));
+    const buf = await t.get('f.json');
+    assert.equal(buf.toString(), '{"a":1}');
+    await assert.rejects(t.get('missing.json'), (e) => e.statusCode === 404);
+  } finally { s.srv.close(); }
+});
+
+test('B3 配置保存：URL 内嵌口令折进独立字段，GET 视图不再回显', async () => {
+  const view = await wd.saveWebdavConfig({ url: 'https://u:SECRET-PASS@d.example.com/dav', password: undefined });
+  assert.equal(view.url, 'https://d.example.com/dav', 'URL 内不能有 user:pass');
+  assert.equal(view.user, 'u');
+  assert.equal(view.hasPassword, true);
+  assert.ok(!JSON.stringify(view).includes('SECRET-PASS'));
+  const raw = await wd.loadWebdavConfig();
+  assert.equal(raw.password, 'SECRET-PASS', '折进独立口令字段保存');
+});
+
+test('B4 非法/过期备份：版本不符与设置格式错，账号一个都不写', async () => {
+  const before = await fs.readFile(path.join(process.env.CREDITDADDY_HOME, 'accounts.json'), 'utf8').catch(() => '[]');
+  await assert.rejects(wd.applyBackup({ format: wd.BACKUP_FORMAT, version: 999, accounts: [] }), (e) => e.code === 'BAD_VERSION');
+  await assert.rejects(wd.applyBackup({ format: wd.BACKUP_FORMAT, version: wd.BACKUP_VERSION, accounts: [], settings: { autoclawInviteDefault: 'BAD CODE WITH SPACES' } }), (e) => e.code === 'BAD_SETTINGS');
+  const after = await fs.readFile(path.join(process.env.CREDITDADDY_HOME, 'accounts.json'), 'utf8').catch(() => '[]');
+  assert.equal(after, before, '校验失败前不写账号');
+});
+
+test('B0 备份净化：Trae 私钥 / AutoClaw 轮换 RT 不随信封出本机，设备号保留', async () => {
+  await withAccounts((accounts) => {
+    accounts.push(normalizeAccountInput({ provider: 'trae', token: 'trae-token-secret', uid: 'uid-1', meta: { traeDevice: { deviceId: '12345678', privateKeyJwk: { kty: 'EC', d: 'SECRET-PRIVATE-KEY' } } } }));
+    accounts.push(normalizeAccountInput({ provider: 'autoclaw', token: 'ac-token-secret', refreshToken: 'ROTATING-RT-MUST-NOT-LEAVE' }));
+  });
+  const payload = await wd.buildBackupPayload();
+  const json = JSON.stringify(payload);
+  assert.ok(!json.includes('SECRET-PRIVATE-KEY'), 'Trae 本机私钥不能进备份');
+  assert.ok(!json.includes('ROTATING-RT-MUST-NOT-LEAVE'), 'AutoClaw 轮换 RT 不能进备份');
+  const trae = payload.accounts.find((a) => a.provider === 'trae');
+  assert.equal(trae.meta.traeDevice.deviceId, '12345678', '设备号仍要带到新机签到');
+  assert.ok(trae.id, '备份行保留旧账号 ID，供签到状态重绑');
+});
+
+test('B1 备份构建：未配置地址 → NOT_CONFIGURED；口令短 → PASSWORD_REQUIRED；空账号 → EMPTY', async () => {
+  await saveSettings({ webdav: undefined });
+  await assert.rejects(wd.backupToWebdav({ password: 'abcd' }), (e) => e.code === 'NOT_CONFIGURED');
+  await saveSettings({ webdav: { url: 'http://127.0.0.1:1/', user: '', password: '', fileName: '' } });
+  await assert.rejects(wd.backupToWebdav({ password: 'abc' }), (e) => e.code === 'PASSWORD_REQUIRED');
+  await fs.writeFile(path.join(process.env.CREDITDADDY_HOME, 'accounts.json'), '[]');
+  await assert.rejects(wd.backupToWebdav({ password: 'abcd' }), (e) => e.code === 'EMPTY', '空账号库拒绝备份');
+});
+
+test('B2 配置保存：非法 URL 400；fileName 清洗；口令 undefined = 保留', async () => {
+  await assert.rejects(
+    wd.saveWebdavConfig({ url: 'not-a-url' }),
+    (e) => e.code === 'BAD_URL',
+  );
+  await assert.rejects(
+    wd.saveWebdavConfig({ url: 'ftp://x/' }),
+    (e) => e.code === 'BAD_URL',
+  );
+  const view = await wd.saveWebdavConfig({ url: 'http://127.0.0.1:1/', user: 'u', password: 'secret', fileName: '../evil' });
+  assert.equal(view.fileName, 'evil', '路径分隔符剥掉');
+  assert.equal(view.hasPassword, true);
+  assert.equal(view.password, undefined, '口令不回显');
+  const again = await wd.saveWebdavConfig({ user: 'u2' });
+  assert.equal(again.user, 'u2');
+  const cur = await wd.loadWebdavConfig();
+  assert.equal(cur.password, 'secret', '口令 undefined = 不修改');
+});
+
+test('C1/D1 端到端：备份上传（加密信封）→ 正确口令恢复合并 → 错误口令拒绝', async () => {
+  const s = davServer();
+  const url = await s.url;
+  try {
+    await fs.writeFile(path.join(process.env.CREDITDADDY_HOME, 'accounts.json'), '[]');
+    const source = await addTestAccount('zcode-token-e2e-1');
+    await withState((st) => { st.qoderDailyDone = { [source.id]: '2026-12-07' }; st.zcodeGatewayExhausted = { [source.id]: { at: Date.now(), reason: 'test' } }; });
+    await saveSettings({ webdav: { url, user: 'u', password: 'p', fileName: 'backup.json', lastBackupAt: null } });
+    await saveSettings({ autoCheckin: true, locale: 'en' });
+
+    const r = await wd.backupToWebdav({ password: 'abcd' });
+    assert.equal(r.accounts, 1);
+    assert.ok(r.lastBackupAt, 'lastBackupAt 落盘');
+    const cfg = await wd.loadWebdavConfig();
+    assert.equal(cfg.lastBackupAt, r.lastBackupAt);
+
+    // 远端必须是加密信封：裸文本搜不到 token
+    const raw = s.store.get('/creditdaddy/backup.json').body.toString();
+    assert.ok(!raw.includes('zcode-token-e2e-1'), '备份内容必须加密（远端搜不到 token）');
+    const blob = JSON.parse(raw);
+    assert.equal(blob.format, '10router-oauth-secure-v1');
+
+    // 换个空账号库（模拟另一台机器）：恢复后账号合并进来、设置恢复、panelKey 不被覆盖
+    await fs.rm(path.join(process.env.CREDITDADDY_HOME, 'accounts.json'), { force: true });
+    await saveSettings({ autoCheckin: false, locale: 'zh-CN' });
+    const rr = await wd.restoreFromWebdav({ password: 'abcd' });
+    assert.equal(rr.added, 1);
+    assert.equal(rr.settingsRestored >= 2, true, 'autoCheckin / locale 应恢复');
+    const s2 = JSON.parse(await fs.readFile(path.join(process.env.CREDITDADDY_HOME, 'settings.json'), 'utf8'));
+    assert.equal(s2.autoCheckin, true);
+    assert.equal(s2.locale, 'en');
+    assert.ok(!('panelKey' in s2), 'panelKey 是本机属性，备份不携带（白名单外字段不会凭空出现）');
+    assert.equal(s2.webdav.url, url, 'webdav 配置本身不被备份覆盖');
+    const accounts = JSON.parse(await fs.readFile(path.join(process.env.CREDITDADDY_HOME, 'accounts.json'), 'utf8'));
+    assert.equal(accounts.length, 1);
+    assert.equal(accounts[0].token, 'zcode-token-e2e-1');
+    const restored = JSON.parse(await fs.readFile(path.join(process.env.CREDITDADDY_HOME, 'state.json'), 'utf8'));
+    assert.equal(restored.qoderDailyDone[accounts[0].id], '2026-12-07', '签到标记重绑到新账号 ID');
+    assert.ok(restored.zcodeGatewayExhausted[accounts[0].id], '网关耗尽标记重绑到新账号 ID');
+    assert.equal(restored.qoderDailyDone[source.id], undefined, '旧账号 ID 不再残留');
+
+    // 错误口令
+    await fs.rm(path.join(process.env.CREDITDADDY_HOME, 'accounts.json'), { force: true });
+    await assert.rejects(wd.restoreFromWebdav({ password: 'wrong' }), (e) => e.code === 'WRONG_PASSWORD');
+    // 没有口令
+    await assert.rejects(wd.restoreFromWebdav({}), (e) => e.code === 'NEED_PASSWORD');
+    // 恢复后账号回来了（用对口令重试）
+    const again = await wd.restoreFromWebdav({ password: 'abcd' });
+    assert.equal(again.added, 1);
+    // 重复恢复：同 token 不重复建行（走续期或跳过，绝不会出现第二行）
+    const dup = await wd.restoreFromWebdav({ password: 'abcd' });
+    assert.equal(dup.added, 0, '重复恢复不重复建行');
+    assert.equal(dup.updated + dup.skipped, 1, '同 token 记为续期或跳过');
+  } finally { s.srv.close(); }
+});
+
+test('C2 非备份格式 / 损坏文件 / 404 拒绝', async () => {
+  const s = davServer();
+  const url = await s.url;
+  try {
+    await saveSettings({ webdav: { url, user: 'u', password: 'p', fileName: 'bad.json', lastBackupAt: null } });
+    // 远端是别的格式（10router 账号导出信封）：不是本工具的备份
+    const alien = sealTransfer(buildExportPayload([normalizeAccountInput({ provider: 'zcode', token: 'zcode-token-bad-1' })]), 'abcd');
+    s.store.set('/creditdaddy/bad.json', { body: Buffer.from(JSON.stringify(alien)), authz: '' });
+    await assert.rejects(wd.restoreFromWebdav({ password: 'abcd' }), (e) => e.code === 'BAD_FORMAT');
+    // 远端不是 JSON
+    s.store.set('/creditdaddy/bad.json', { body: Buffer.from('garbage'), authz: '' });
+    await assert.rejects(wd.restoreFromWebdav({ password: 'abcd' }), (e) => e.code === 'BAD_FILE');
+    // 404
+    await saveSettings({ webdav: { url, user: 'u', password: 'p', fileName: 'missing.json', lastBackupAt: null } });
+    await assert.rejects(wd.restoreFromWebdav({ password: 'abcd' }), (e) => e.code === 'NOT_FOUND');
+    // 测试连接（配好了才走得到网络层）
+    await saveSettings({ webdav: { url, user: 'u', password: 'p', fileName: 'backup.json', lastBackupAt: null } });
+    assert.equal(await wd.testWebdav(), true);
+  } finally { s.srv.close(); }
+});
+
+test('E daemon 路由：GET 脱敏回显 / PUT 校验 / 口令不回显', async () => {
+  const { startDaemon } = await import('../src/daemon.js');
+  const { server, port } = await startDaemon(0, '127.0.0.1');
+  try {
+    const base = `http://127.0.0.1:${port}`;
+    const res = await fetch(`${base}/api/webdav`);
+    assert.equal(res.status, 200);
+    const view = await res.json();
+    assert.equal('hasPassword' in view, true);
+    assert.equal('password' in view, false, '口令绝不回显');
+
+    const bad = await fetch(`${base}/api/webdav`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ url: 'not-a-url' }),
+    });
+    assert.equal(bad.status, 400);
+    const badBody = await bad.json();
+    assert.equal(badBody.code, 'BAD_URL');
+
+    const ok = await fetch(`${base}/api/webdav`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ url: 'http://127.0.0.1:1/', user: 'u', password: 'pw1234' }),
+    });
+    assert.equal(ok.status, 200);
+    const okBody = await ok.json();
+    assert.equal(okBody.hasPassword, true);
+    assert.equal(okBody.password, undefined);
+
+    // 备份走真实流程：地址不可达 → 502（DAV/UNREACHABLE），不是 500 崩
+    const fail = await fetch(`${base}/api/webdav/backup`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ password: 'abcd' }),
+    });
+    assert.ok(fail.status === 502 || fail.status === 400, `不可达应 502/400，实得 ${fail.status}`);
+  } finally { server.close(); }
+});
+
+test('F 面板：设置弹窗「备份与恢复」页签在场（漏挂 = 静态钉住）', () => {
+  const html = read('src/panel.html');
+  assert.ok(html.includes('data-set-tab="backup"'), '设置弹窗必须有备份页签');
+  assert.ok(html.includes('data-set-pane="backup"'), '必须有对应 pane');
+  for (const id of ['wd-url', 'wd-user', 'wd-password', 'wd-file', 'wd-save', 'wd-test', 'wd-backup-now', 'wd-restore-now']) {
+    assert.ok(html.includes(`id="${id}"`), `面板缺 WebDAV 组件 #${id}`);
+  }
+  assert.ok(html.includes("api('/api/webdav/backup'"), '备份按钮必须接 /api/webdav/backup');
+  assert.ok(html.includes("api('/api/webdav/restore'"), '恢复按钮必须接 /api/webdav/restore');
+});
+
+test('G i18n：新词条四份词典 key 集一致（node --test 环境不跑 check-i18n 也钉住本组）', async () => {
+  const dicts = {};
+  for (const l of ['en', 'ja', 'ko', 'zh-TW']) {
+    dicts[l] = JSON.parse(read('src/i18n', `${l}.json`));
+  }
+  const webdavKeys = Object.keys(dicts.en).filter((k) => k.includes('WebDAV') || k.includes('备份') || k.includes('恢复'));
+  assert.ok(webdavKeys.length >= 20, `WebDAV 相关词条应已入词典，实得 ${webdavKeys.length}`);
+  for (const k of webdavKeys) {
+    for (const l of ['ja', 'ko', 'zh-TW']) {
+      assert.ok(k in dicts[l], `词条 ${JSON.stringify(k)} 缺 ${l} 词典`);
+    }
+  }
+});
