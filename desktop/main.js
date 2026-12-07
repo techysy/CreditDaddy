@@ -7,6 +7,17 @@
  *   - 打包后从 resources/creditdaddy 加载服务端；开发时（electron desktop/）直接用仓库源码
  */
 const { app, BrowserWindow, Tray, Menu, nativeImage, nativeTheme, shell, Notification, dialog, ipcMain, session, safeStorage, net } = require('electron');
+
+// 常驻轻量化（issue #77）：GPU 合成进程与音/视频 utility 进程对托盘常驻和静态面板都不必要。
+// 必须在 app ready 之前调用，daemon/自动领取/网络服务均不受影响；网络服务刻意留在独立进程。
+// macOS 的 app.disableHardwareAcceleration 不可用，按平台守卫。
+if (process.platform === 'win32' && typeof app.disableHardwareAcceleration === 'function') {
+  app.disableHardwareAcceleration();
+}
+if (typeof app.commandLine?.appendSwitch === 'function') {
+  app.commandLine.appendSwitch('disable-features', 'AudioServiceOutOfProcess,VideoCaptureService');
+}
+
 const path = require('node:path');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
@@ -37,6 +48,8 @@ const Tt = (text, vars) => (I18N ? I18N.t(text, vars) : text);
 let hideHintShown = false;
 let mainHiddenToTray = false;   // 主窗是否被用户主动收进托盘（区分于子窗关闭的级联隐藏）
 let childClosingAt = 0;         // 最近一次登录子窗 close 的时间戳：主窗 close 落在其后 1.5s 内视为级联而非用户点 X
+let hideRecycleTimer = null;    // 托盘轻量化：面板隐藏后的渲染进程回收定时器（默认 10 分钟）
+let trayRendererRecycle = true; // 托盘时回收面板渲染进程（面板设置→通用，缺省开；只作用于桌面壳）
 let lastSummary = '';
 const DEFAULT_HOMEPAGE = 'https://github.com/techysy/CreditDaddy';
 let daemonInfo = { version: app.getVersion(), dataDir: '', homepage: DEFAULT_HOMEPAGE };
@@ -137,6 +150,7 @@ async function boot() {
     }
     // 局域网网关：设置开启后绑定 0.0.0.0（面板访问密码开启时才建议，/gateway/* 数据面有自己的密钥）
     const bootSettings = await store.loadSettings();
+    trayRendererRecycle = bootSettings.trayRendererRecycle !== false;  // 缺省开=隐藏 10 分钟后回收面板进程
     const anyLan = bootSettings.zcodeGatewayLan === true
       || bootSettings.minimaxGatewayLan === true
       || bootSettings.traeGatewayLan === true;
@@ -181,7 +195,14 @@ async function boot() {
       let localeDebounce = null;
       fs.watch(path.join(store.dataDir(), 'settings.json'), () => {
         clearTimeout(localeDebounce);
-        localeDebounce = setTimeout(() => refreshTrayMenu(), 400);
+        localeDebounce = setTimeout(async () => {
+          refreshTrayMenu();
+          // 轻量化开关改动即时生效：关→撤销待回收计时器；开→若面板正收在托盘则重新计时
+          const s = await readTrayRecycleSetting();
+          trayRendererRecycle = s;
+          if (!s) cancelHideRecycle();
+          else if (mainHiddenToTray && win && !win.isDestroyed() && !win.isVisible()) scheduleHideRecycle();
+        }, 400);
       });
     } catch { /* watcher 失败不影响功能,托盘在下一次状态变化时仍会重建 */ }
   } catch (err) {
@@ -273,6 +294,15 @@ async function readUpdateSilentSetting() {
     const store = await loadServerModule('src/store.js');
     const s = await store.loadSettings();
     return s.updateSilentDownload !== false;
+  } catch { return true; }
+}
+
+/** 读面板设置里的「托盘时回收面板渲染进程」开关；读取失败一律按 true（现状=省内存）。 */
+async function readTrayRecycleSetting() {
+  try {
+    const store = await loadServerModule('src/store.js');
+    const s = await store.loadSettings();
+    return s.trayRendererRecycle !== false;
   } catch { return true; }
 }
 
@@ -2267,7 +2297,27 @@ function iconPath() {
   return path.join(__dirname, process.platform === 'win32' ? 'icon.ico' : 'icon.png');
 }
 
+/** 面板隐藏到托盘后延迟销毁渲染进程：只关 UI，daemon/自动领取在 main 进程里照常跑。
+ *  销毁前反复核对「still hidden + still current win」——登录子窗级联、快速开关面板都不会误伤。 */
+function cancelHideRecycle() {
+  if (hideRecycleTimer) { clearTimeout(hideRecycleTimer); hideRecycleTimer = null; }
+}
+
+function scheduleHideRecycle() {
+  cancelHideRecycle();
+  if (!trayRendererRecycle || quitting) return;
+  hideRecycleTimer = setTimeout(() => {
+    hideRecycleTimer = null;
+    try {
+      const target = win;
+      if (target && !target.isDestroyed() && !target.isVisible() && mainHiddenToTray) target.destroy();
+      // destroy() 触发 closed → win=null；下次托盘/second-instance 点击经 showWin() 自动重建
+    } catch { /* ignore */ }
+  }, 10 * 60 * 1000);
+}
+
 function createWindow() {
+  cancelHideRecycle();   // 重建时旧计时器必须作废，避免刚开的面板被上一轮定时器误杀
   win = new BrowserWindow({
     width: 1180,
     height: 820,
@@ -2311,6 +2361,7 @@ function createWindow() {
     e.preventDefault();
     mainHiddenToTray = true;   // 用户主动收进托盘：登录子窗关闭后不要把面板又弹回来
     win.hide();
+    scheduleHideRecycle();     // 托盘轻量化：10 分钟后回收面板渲染进程（设置项可关）
     if (!hideHintShown) {
       hideHintShown = true;
       notify(Tt('CreditDaddy 仍在后台运行'), Tt('已最小化到系统托盘，自动领取不会中断。单击托盘图标可重新打开面板。'));
@@ -2321,7 +2372,8 @@ function createWindow() {
 
 function showWin() {
   mainHiddenToTray = false;
-  if (!win) { createWindow(); return; }
+  cancelHideRecycle();           // 面板重新可见前撤销回收计时器
+  if (!win || win.isDestroyed()) { createWindow(); return; }
   if (win.isMinimized()) win.restore();
   win.show();
   win.focus();

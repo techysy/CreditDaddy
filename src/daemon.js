@@ -2892,6 +2892,8 @@ async function handleApi(req, res, url) {
       autoclawInviteDefault: typeof settings.autoclawInviteDefault === 'string' ? settings.autoclawInviteDefault : '',
       // 后台静默下载更新开关（桌面壳每次检查更新前实时读；缺省 true = 维持静默下载现状）
       updateSilentDownload: settings.updateSilentDownload !== false,
+      // 托盘轻量化：面板收进托盘 10 分钟后回收渲染进程（缺省 true；仅桌面壳有意义）
+      trayRendererRecycle: settings.trayRendererRecycle !== false,
       // 自定义客户端安装目录（2026-11-30 通用机制）：产品线 → 安装目录，面板设置→通用维护
       clientInstallDirs: settings.clientInstallDirs && typeof settings.clientInstallDirs === 'object' ? settings.clientInstallDirs : {},
     });
@@ -2918,6 +2920,11 @@ async function handleApi(req, res, url) {
     // 改完下次检查即生效，无需重启壳。缺省 true = 维持现状（检测到新版本后台静默下载、退出时安装）
     if (typeof body?.updateSilentDownload === 'boolean') {
       await saveSettings({ updateSilentDownload: body.updateSilentDownload });
+    }
+    // 托盘轻量化开关（面板「设置 → 通用」）：桌面壳监听 settings.json 变更即时生效，
+    // 关掉即撤销待回收计时器；缺省 true = 隐藏 10 分钟后回收面板渲染进程。
+    if (typeof body?.trayRendererRecycle === 'boolean') {
+      await saveSettings({ trayRendererRecycle: body.trayRendererRecycle });
     }
     // 自定义客户端安装目录（2026-11-30 通用机制）：整份 map 替换（面板每次带全量）。
     // 校验：产品线必须在册；目录空串=清除该线；非空必须存在且是目录（.app 束也认），
@@ -2966,6 +2973,10 @@ async function handleApi(req, res, url) {
     // 「请求未携带任何设置字段」红错——952e2583 给预填码补分支的同款教训）
     if (typeof body?.updateSilentDownload === 'boolean') {
       return json(res, 200, { ok: true, panelKeyEnabled: panelKeyRequired(), locale: getLocale(), updateSilentDownload: body.updateSilentDownload });
+    }
+    // 轻量化开关单独保存同样回 200（同款 400 误报教训）
+    if (typeof body?.trayRendererRecycle === 'boolean') {
+      return json(res, 200, { ok: true, panelKeyEnabled: panelKeyRequired(), locale: getLocale(), trayRendererRecycle: body.trayRendererRecycle });
     }
     // 安装目录单独保存也回 200（同款 400 误报教训）；resolved 回每线找到的 exe 供面板提示
     if (body?.clientInstallDirs !== undefined) {

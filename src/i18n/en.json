@@ -2946,5 +2946,9 @@
   "默认预填邀请码": "Default preset invite code",
   "当前默认预填：{code}（点此修改或清除）": "Current preset: {code} (click to edit or clear)",
   "设置填写好友邀请码时的默认预填码": "Set the default code prefilled when binding a friend's invite code",
-  "默认填入预存的邀请码 {code}（可在 AutoClaw 页「邀请码预填」里修改）。绑定后邀请方得 1000 积分（上限 15 人、30 天内有效），每个账号只能被邀请一次，绑定后不可撤销。": "The saved invite code {code} is filled in by default (editable via \"Invite code preset\" on the AutoClaw page). After binding, the inviter earns 1000 points (up to 15 invitees, valid 30 days); each account can be invited only once, and binding cannot be undone."
+  "默认填入预存的邀请码 {code}（可在 AutoClaw 页「邀请码预填」里修改）。绑定后邀请方得 1000 积分（上限 15 人、30 天内有效），每个账号只能被邀请一次，绑定后不可撤销。": "The saved invite code {code} is filled in by default (editable via \"Invite code preset\" on the AutoClaw page). After binding, the inviter earns 1000 points (up to 15 invitees, valid 30 days); each account can be invited only once, and binding cannot be undone.",
+  "常驻轻量化": "Lightweight tray mode",
+  "托盘时回收面板渲染进程": "Release panel renderer when minimized to tray",
+  "已保存，立即生效": "Saved. Effective immediately.",
+  "开启（默认）：面板收进托盘 10 分钟后释放渲染进程，后台自动领取不受影响；下次点托盘重新加载。关闭：面板进程常驻，重新打开更快。": "On (default): the panel renderer is released 10 minutes after minimizing to the tray; background auto-claiming is unaffected, and the panel reloads when you next click the tray icon. Off: the panel process stays resident for faster reopening."
 }

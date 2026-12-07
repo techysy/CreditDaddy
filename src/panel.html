@@ -670,6 +670,11 @@
                 <label class="check"><input type="checkbox" id="cfg-update-silent"> <span data-i18n="后台静默下载最新版本">后台静默下载最新版本</span></label>
                 <div class="hint" data-i18n="开启（默认）：检测到新版本自动在后台下载，退出程序时安装。关闭：仍会检测新版本并提示，但由你点「下载并安装」才开始下载。">开启（默认）：检测到新版本自动在后台下载，退出程序时安装。关闭：仍会检测新版本并提示，但由你点「下载并安装」才开始下载。</div>
               </div>
+              <div class="field" id="cfg-tray-recycle-field" hidden>
+                <label data-i18n="常驻轻量化">常驻轻量化</label>
+                <label class="check"><input type="checkbox" id="cfg-tray-recycle"> <span data-i18n="托盘时回收面板渲染进程">托盘时回收面板渲染进程</span></label>
+                <div class="hint" data-i18n="开启（默认）：面板收进托盘 10 分钟后释放渲染进程，后台自动领取不受影响；下次点托盘重新加载。关闭：面板进程常驻，重新打开更快。">开启（默认）：面板收进托盘 10 分钟后释放渲染进程，后台自动领取不受影响；下次点托盘重新加载。关闭：面板进程常驻，重新打开更快。</div>
+              </div>
               <div class="field">
                 <label data-i18n="网络出口（全局）">网络出口（全局）</label>
                 <label class="check"><input type="radio" name="znet-order" id="znet-direct"> 直连优先（代理兜底）</label>
@@ -2006,6 +2011,8 @@ async function loadSettings() {
     syncAcInviteCfgBtn();
     // 后台静默下载更新开关（桌面壳更新行为；缺省 true = 静默下载现状）
     state.updateSilentDownload = d.updateSilentDownload !== false;
+    // 托盘轻量化：面板收进托盘后回收渲染进程（缺省 true=省内存）
+    state.trayRendererRecycle = d.trayRendererRecycle !== false;
     // 自定义客户端安装目录（设置→通用入口打开独立弹窗维护，2026-11-30 通用机制）
     state.clientInstallDirs = d.clientInstallDirs && typeof d.clientInstallDirs === 'object' ? d.clientInstallDirs : {};
     fillClientDirsSummary();
@@ -2095,6 +2102,27 @@ document.getElementById('cfg-update-silent')?.addEventListener('change', async (
   } catch (err) {
     toast(err.message, false);
     e.target.checked = state.updateSilentDownload !== false;   // 存失败回滚到已存值
+  }
+});
+
+// ── 常驻轻量化（设置 → 通用）：面板收进托盘后回收渲染进程，桌面壳监听 settings.json 即时生效
+// 只对桌面壳显示；GPU 加速与音/视频服务在壳启动时已固定禁用，本开关只管渲染进程回收。
+function fillTrayRecycle() {
+  const field = document.getElementById('cfg-tray-recycle-field');
+  const el = document.getElementById('cfg-tray-recycle');
+  if (!field || !el) return;
+  const desktopShell = Boolean(window.creditdaddy && window.creditdaddy.update);
+  field.hidden = !desktopShell;
+  if (desktopShell) el.checked = state.trayRendererRecycle !== false;
+}
+document.getElementById('cfg-tray-recycle')?.addEventListener('change', async (e) => {
+  try {
+    const r = await api('/api/settings', { method: 'PUT', json: { trayRendererRecycle: e.target.checked } });
+    state.trayRendererRecycle = Boolean(r.trayRendererRecycle);
+    toast(T('已保存，立即生效'), true);
+  } catch (err) {
+    toast(err.message, false);
+    e.target.checked = state.trayRendererRecycle !== false;   // 存失败回滚到已存值
   }
 });
 
@@ -7891,6 +7919,7 @@ async function openSettingsModal() {
   renderCompMenu();
   fillAutoCheckin();
   fillUpdateSilent();
+  fillTrayRecycle();
   fillClientDirsSummary();
   $('cfg-logs-display').value = logsDisplayDefault();
   // 网络出口（全局）：预填当前顺序与脱敏代理地址
