@@ -6,6 +6,10 @@
 
 ## [Unreleased]
 
+Theme: **WebDAV 백업 & 복원 — 계정 / 이식 가능 설정 / 체크인 상태를 원클릭으로 암호화해 클라우드에 보관하고, 멀티 플랫폼 간에 빠르게 가져오기·내보내기(FlClash의 DAV 구현 포팅)**.
+
+- **WebDAV 백업 & 복원**: 설정에 "백업 및 복원" 탭 추가 — 坚果云(Nutstore) / InfiniCloud / 시놀로지 등 표준 WebDAV 연결(Basic 인증, 서버가 Digest challenge로 401 응답 시 자동으로 Digest MD5 전환). 백업은 전체 계정(자격 증명 포함) + 이식 가능 설정 화이트리스트(locale / autoCheckin / checkinIntervalMin / updateSilentDownload / autoclawInviteDefault) + 체크인 상태를 하나의 암호화 봉투로 묶어 원격 `/creditdaddy/<파일>`에 업로드합니다. 항상 transfer.js의 scrypt + AES-256-GCM 봉투(파일 내보내기와 동일 강도)를 사용하며, 암호 문구는 필수·저장 안 함·로그 미기록 — 잃어버리면 원격 백업을 열 수 없습니다. 복원은 기존 parseImport → importAccounts 병합 로직을 거쳐(동일 token/uid는 중복 없이 갱신, 로컬에만 있는 계정은 유지) 완료 후 체크인 스케줄러를 재동기화(PUT /api/settings와 동일 계약). panelKey / 클라이언트 설치 디렉터리 / WebDAV 설정 자체 등 로컬 속성은 백업에 담기지 않습니다. 전송 계층 src/webdav.js는 제로 의존성(Node 내장 http/https): OPTIONS 연결 확인 / MKCOL 디렉터리 생성(405는 이미 존재로 간주) / PUT / GET, 리다이렉트 수동 추종(PUT은 PUT 유지), 크로스 오리진 리다이렉트에서는 자격 증명을 절대 전달하지 않습니다. 패널은 암호 문구를 재표시하지 않고(hasPassword만), 로그에도 암호 문구나 token이 남지 않습니다. 회귀: test/webdav.test.js에 13 케이스 추가(전송 계층 인증·리다이렉트·크로스 오리진 자격 증명, 백업 구성, 백업→복원 E2E 병합, daemon 라우트 검증, 패널 탭 존재, 4개 사전 키 일치), 전체 745 테스트 통과.
+
 ## [1.8.6] (2026-11-30)
 
 Theme: **업데이트 자동 다운로드 토글(데스크톱판) + ZCode enc:v2:os 키 동시 spawn 멈춤 수정(2026-11-30 사고) + AutoClaw 크레딧 카드 팩 단위 만료 + AutoClaw 초대 코드 추천 풀(CN판 계정 전용; 2026-11-30 세 번째 코드 추가, 각 계정의 자기 코드는 추천에서 제외)**.

@@ -6,6 +6,10 @@
 
 ## [Unreleased]
 
+Theme: **WebDAV バックアップ＆リストア — アカウント／移行可能な設定／チェックイン状態をワンクリックで暗号化してクラウドへ退避し、マルチプラットフォーム間で素早く受け渡し（FlClash の DAV 実装を移植）**.
+
+- **WebDAV バックアップ＆リストア**: 設定に「バックアップと復元」タブを追加 — 坚果云（Nutstore）/ InfiniCloud / Synology などの標準 WebDAV に接続（Basic 認証。サーバーが 401 で Digest challenge を返したら自動で Digest MD5 に切り替え）。バックアップは全アカウント（認証情報を含む）＋移行可能な設定のホワイトリスト（locale / autoCheckin / checkinIntervalMin / updateSilentDownload / autoclawInviteDefault）＋チェックイン状態を 1 つの暗号化エンベロープにまとめ、リモートの `/creditdaddy/<ファイル名>` へアップロード。transfer.js の scrypt + AES-256-GCM エンベロープ（ファイル書き出しと同等の強度）を常時使用し、パスフレーズは必須・保存しない・ログにも残らない — 失うとリモートのバックアップは開けません。リストアは既存の parseImport → importAccounts マージ処理を通し（同一 token/uid は重複登録せず更新、ローカルにしかないアカウントは保持）、完了後にチェックインスケジューラーを再同期（PUT /api/settings と同一契約）。panelKey / クライアント導入ディレクトリ / WebDAV 設定自体などのローカル属性はバックアップに含まれません。トランスポート層 src/webdav.js はゼロ依存（Node 標準 http/https）: OPTIONS 疎通確認 / MKCOL ディレクトリ作成（405 は既存扱い）/ PUT / GET、リダイレクトは手動追従（PUT は PUT のまま）、クロスオリジンへのリダイレクトでは認証情報を絶対に転送しません。パネルはパスフレーズを再表示しない（hasPassword のみ）、ログにもパスフレーズや token は残りません。回帰: test/webdav.test.js に 13 ケース追加（トランスポートの認証・リダイレクト・クロスオリジン認証情報、バックアップ構築、バックアップ→リストアの E2E マージ、daemon ルート検証、パネルタブの存在、四言語辞書の一致）、全体 745 テスト合格。
+
 ## [1.8.6] (2026-11-30)
 
 Theme: **アップデートのサイレントダウンロード切り替え（デスクトップ版）+ ZCode enc:v2:os 鍵の同期 spawn フリーズ修正（2026-11-30 事故）+ AutoClaw クレジットカードのパック単位有効期限 + AutoClaw 招待コード推薦プール（中国版アカウント限定；2026-11-30 に 3 件目追加、各アカウント自身のコードは推薦から除外）**.
