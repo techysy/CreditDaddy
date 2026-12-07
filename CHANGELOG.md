@@ -6,6 +6,11 @@
 
 ## [Unreleased]
 
+本版主题:**WebDAV 备份与恢复——账号 / 可迁移设置 / 签到状态一键加密上云,多平台快速导入导出**.
+Theme: **WebDAV backup & restore — one-click encrypted off-box backup of accounts / portable settings / check-in state for fast multi-platform import & export**.
+
+- **WebDAV 备份与恢复**:设置新增「备份与恢复」页签——连接坚果云 / InfiniCloud / 群晖等标准 WebDAV（Basic 认证,服务端 401 回 Digest challenge 时自适应换 Digest MD5）。备份 = 全部账号（含凭据）+ 可迁移设置白名单（locale / autoCheckin / checkinIntervalMin / updateSilentDownload / autoclawInviteDefault）+ 签到状态,打包成加密信封上传远端 `/creditdaddy/<文件名>`;一律复用 transfer.js 的 scrypt + AES-256-GCM 信封（与文件导出同强度）,口令必填、绝不保存、绝不落日志——遗失口令远端备份无法解开。恢复走 parseImport → importAccounts 既有合并逻辑（同 token/uid 去重续期,本地多出的账号不删除）,恢复完成后自动重同步签到调度器（与 PUT /api/settings 同口径）;panelKey / 客户端安装目录 / WebDAV 配置等本机属性不随备份迁移。传输层 src/webdav.js 零依赖（Node 原生 http/https）:OPTIONS 探活 / MKCOL 建目录（405 视为已存在）/ PUT / GET、手动跟随重定向（PUT 保持 PUT）,跨源重定向绝不转发凭据。面板口令不回显（只回 hasPassword）,日志不落口令与 token。「备份与恢复」页签同时提供本地文件导出 / 导入入口;WebDAV 备份 / 恢复的加密口令与账号导入 / 导出口令一样支持记住（默认勾选,仅保存在本机、下次自动回填,不上传、不落日志）。回归:新增 test/webdav.test.js 13 用例（传输层认证/重定向/跨源凭据、备份构建、端到端备份恢复合并、daemon 路由校验、面板页签在场、四语词条一致）,全量 745 项通过。
+
 ## [1.8.6] (2026-11-30)
 
 本版主题:**ZCode 账号接入 10Router 连接同步（三渠道分流：国内 plan JWT → zcode-cn / 国际 coding-plan API key → glm / bigmodel 明确跳过不硬推，凭据罐绝不随载荷出本机）+ AutoClaw 额度卡补齐逐包到期 + AutoClaw 邀请码推荐池填码上线（推荐只对国内版账号）+ npm dual-use 双用途声明随每版必带 + CI 矩阵升 Node 22（quwork/tenrouter 沙盒用例要 node:sqlite）+ 更新静默下载开关（桌面版可选关）+ ZCode OS Keyring 同步 spawn 卡死修复 + 邀请池追加第三码并排除本账号自码**.

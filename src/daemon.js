@@ -37,8 +37,13 @@
  *   GET    /api/announcements          在线公告（?check=1 强制刷新；10 分钟 TTL；失败兜底随包 announcements.json）
  *   GET    /api/settings               面板设置（访问密码开关状态，不回显密码）
  *   PUT    /api/settings               设置/修改/关闭面板访问密码 {panelKey? | disable?}
- *   POST   /api/export                 导出账号 {password, provider?}（口令必填，10router 兼容加密文件）
- *   POST   /api/import                 导入账号 {data, password?}（CreditDaddy / 10router 导出文件）
+ *   POST   /api/export                 导出账号 {password?, provider?}（口令留空 = 用已保存口令，填入 = 改存并使用）
+ *   POST   /api/import                 导入账号 {data, password?}（口令留空 = 用已保存口令，填入 = 改存并使用）
+ *   GET    /api/webdav                 WebDAV 备份配置（口令不回显，只回 hasPassword）
+ *   PUT    /api/webdav                 保存 WebDAV 配置 {url, user?, password?, fileName?}
+ *   POST   /api/webdav/test            测试 WebDAV 连接（OPTIONS 探活）
+ *   POST   /api/webdav/backup          备份到 WebDAV {password}（口令必填，加密信封上传）
+ *   POST   /api/webdav/restore         从 WebDAV 恢复 {password}（下载解密，账号合并导入）
  *   GET    /                           Web 面板
  */
 
@@ -80,6 +85,8 @@ import * as minimaxGateway from './minimaxGateway.js';
 import * as traeGateway from './traeGateway.js';
 import { fetchClaimPlans, claimPlan, fetchCaptchaConfig, proxyFirst, setProxyFirst, proxyUrl, setProxyUrl, autoClaimEnabled, autoClaimUntil, setAutoClaimEnabled, claimIntervalMin, setClaimIntervalMin, claimWindowMin, setClaimWindowMin, dailyClaimPlan, setDailyClaimPlan } from './zcodeClient.js';
 import { exportAccounts, buildExportPayload, parseImport, TransferError } from './transfer.js';
+import { loadWebdavConfig, saveWebdavConfig, publicWebdavConfig, testWebdav, backupToWebdav, restoreFromWebdav, WebdavError } from './webdavBackup.js';
+import { DavError } from './webdav.js';
 import { syncAccountsTo10r } from './tenrouterAccounts.js';
 import { runCheckinTick, getSchedulerInfo, dayKey, enableZcodeAutoClaimWindow, refreshZcodeScheduler, refreshZcodeDailyPlan, pollZcodeNow, resyncAutoCheckinScheduler, zcodeDailyPlanInfo } from './checkin.js';
 /** 每日定时计划的对外形状（GET/PUT /api/zcode/net 都回它；nextRunAt 由 checkin.js 时钟维护）。
@@ -2869,6 +2876,21 @@ async function handleApi(req, res, url) {
     return res.end(body);
   }
 
+  // ─── 导入 / 导出已保存口令（settings.io）：与面板密码 / WebDAV 口令同信任边界
+  // （数据目录 settings.json，0600，接口只回 has* 布尔绝不回显）。
+  // 语义与 WebDAV 口令一致：请求留空 = 沿用已保存口令；填入（≥4 位）= 改存并使用。
+  async function ioSavedPass(kind) {
+    const s = await loadSettings().catch(() => ({}));
+    const v = s.io && typeof s.io === 'object' ? s.io[kind] : '';
+    return typeof v === 'string' && v.length >= 4 ? v : '';
+  }
+  async function saveIoPass(kind, pass) {
+    const s = await loadSettings().catch(() => ({}));
+    const io = s.io && typeof s.io === 'object' ? { ...s.io } : {};
+    io[kind] = String(pass);
+    await saveSettings({ io });
+  }
+
   // Panel 设置：GET 读取（只回状态不回显密码），PUT 设置 / 修改 / 关闭访问密码
   if (p === '/api/settings' && method === 'GET') {
     const settings = await loadSettings().catch(() => ({}));
@@ -2880,6 +2902,9 @@ async function handleApi(req, res, url) {
       updateSilentDownload: settings.updateSilentDownload !== false,
       // 自定义客户端安装目录（2026-11-30 通用机制）：产品线 → 安装目录，面板设置→通用维护
       clientInstallDirs: settings.clientInstallDirs && typeof settings.clientInstallDirs === 'object' ? settings.clientInstallDirs : {},
+      // 导入 / 导出已保存口令存在与否（只回布尔不回显）：面板据此给口令框占位符提示
+      hasExportPass: Boolean(await ioSavedPass('exportPass')),
+      hasImportPass: Boolean(await ioSavedPass('importPass')),
     });
   }
   if (p === '/api/settings' && method === 'PUT') {
@@ -2965,21 +2990,30 @@ async function handleApi(req, res, url) {
     return json(res, 400, { error: '请求未携带任何设置字段' });
   }
 
-  // 导出（加密口令必填——账号含 token，不允许再导出明文文件）
+  // 导出（加密口令：留空 = 沿用已保存口令；填入 ≥4 位 = 导出成功后改存。账号含 token，不允许明文导出）
   if (p === '/api/export' && method === 'POST') {
     const body = await readBody(req).catch(() => ({}));
     const provider = PROVIDERS.includes(body?.provider) ? body.provider : undefined;
     const product = PRODUCT_IDS.includes(body?.product) ? body.product : undefined;
-    const password = typeof body?.password === 'string' ? body.password : '';
+    const input = typeof body?.password === 'string' ? body.password : '';
     // 日志只记范围与条数——口令、token 一概不落
     const scope = provider ? (PROVIDER_LABEL[provider] || provider) : (product ? `${product}（全部版本）` : '全部账号');
-    if (password.length < 4) {
-      logger.warn('DAEMON', '导出被拒({scope}):未设置加密口令', { scope });
-      return json(res, 400, { error: '导出必须设置加密口令（至少 4 位）', code: 'PASSWORD_REQUIRED' });
+    if (input && input.length < 4) {
+      logger.warn('DAEMON', '导出被拒({scope}):口令太短', { scope });
+      return json(res, 400, { error: '口令至少 4 位', code: 'PASSWORD_TOO_SHORT' });
+    }
+    let password = input;
+    if (!password) {
+      password = await ioSavedPass('exportPass');
+      if (!password) {
+        logger.warn('DAEMON', '导出被拒({scope}):未设置加密口令', { scope });
+        return json(res, 400, { error: '首次导出请设置加密口令（至少 4 位），之后留空即沿用', code: 'PASSWORD_REQUIRED' });
+      }
     }
     try {
       const accounts = await loadAccounts();
       const blob = exportAccounts(accounts, { password, provider, product });
+      await saveIoPass('exportPass', password);   // 导出成功才落/改已保存口令（填入 = 修改）
       // 信封是密文、不带条数，用同参数重算一遍过滤结果记进日志
       logger.info('DAEMON', '导出账号({scope}):{n} 个(密文口令导出)', { scope, n: buildExportPayload(accounts, { provider, product }).accounts.length });
       return json(res, 200, blob);
@@ -2992,14 +3026,19 @@ async function handleApi(req, res, url) {
     }
   }
 
-  // 导入
+  // 导入（口令：留空 = 沿用已保存口令；填入 ≥4 位且导入成功 = 改存）
   if (p === '/api/import' && method === 'POST') {
     const body = await readBody(req);
     // 新格式 {data, password}；兼容直接 POST 文件内容
     const data = body && typeof body === 'object' && !Array.isArray(body) && 'data' in body ? body.data : body;
+    const input = typeof body?.password === 'string' ? body.password : '';
+    if (input && input.length < 4) {
+      return json(res, 400, { error: '口令至少 4 位', code: 'PASSWORD_TOO_SHORT' });
+    }
+    const password = input || await ioSavedPass('importPass') || undefined;
     let parsed;
     try {
-      parsed = parseImport(data, { password: body?.password });
+      parsed = parseImport(data, { password });
     } catch (e) {
       if (e instanceof TransferError) {
         logger.warn('DAEMON', '导入失败:{code}({message})', { code: e.code, message: e.message });
@@ -3008,9 +3047,75 @@ async function handleApi(req, res, url) {
       throw e;
     }
     const r = await importAccounts(parsed.accounts);
+    if (input) await saveIoPass('importPass', input);   // 填入口令且导入成功 = 修改已保存口令
     const skipped = r.skipped + parsed.skipped;
     logger.info('DAEMON', '导入完成({source}):新增 {added},续期 {updated},跳过 {skipped}', { source: parsed.source, added: r.added, updated: r.updated, skipped });
     return json(res, 200, { added: r.added, updated: r.updated, skipped, source: parsed.source });
+  }
+
+  // ─── WebDAV 备份 / 恢复（传输层见 webdav.js，业务见 webdavBackup.js）───
+  if (p === '/api/webdav' && method === 'GET') {
+    return json(res, 200, publicWebdavConfig(await loadWebdavConfig()));
+  }
+  if (p === '/api/webdav' && method === 'PUT') {
+    const body = await readBody(req).catch(() => ({}));
+    try {
+      const view = await saveWebdavConfig({
+        url: body?.url,
+        user: body?.user,
+        password: body?.password,   // undefined = 不修改；null/空串 = 清除
+        fileName: body?.fileName,
+      });
+      return json(res, 200, { ok: true, ...view });
+    } catch (e) {
+      if (e instanceof WebdavError) return json(res, 400, { error: e.message, code: e.code });
+      throw e;
+    }
+  }
+  if (p === '/api/webdav/test' && method === 'POST') {
+    try {
+      await testWebdav();
+      return json(res, 200, { ok: true });
+    } catch (e) {
+      if (e instanceof WebdavError) return json(res, 400, { error: e.message, code: e.code });
+      logger.warn('DAEMON', 'WebDAV 连接测试失败:{message}', { message: e.message });
+      return json(res, 502, { error: e.message, code: 'UNREACHABLE' });
+    }
+  }
+  if (p === '/api/webdav/backup' && method === 'POST') {
+    const body = await readBody(req).catch(() => ({}));
+    const password = typeof body?.password === 'string' ? body.password : '';
+    // 日志不落口令与 token；条数 / 路径 / 字节在 webdavBackup 内部记录
+    try {
+      const r = await backupToWebdav({ password });
+      return json(res, 200, { ok: true, ...r });
+    } catch (e) {
+      if (e instanceof WebdavError) {
+        logger.warn('DAEMON', 'WebDAV 备份失败:{code}', { code: e.code });
+        return json(res, e.code === 'NOT_CONFIGURED' || e.code === 'PASSWORD_REQUIRED' ? 400 : 502, { error: e.message, code: e.code });
+      }
+      if (e instanceof DavError) return json(res, 502, { error: e.message, code: 'DAV' });
+      throw e;
+    }
+  }
+  if (p === '/api/webdav/restore' && method === 'POST') {
+    const body = await readBody(req).catch(() => ({}));
+    const password = typeof body?.password === 'string' ? body.password : '';
+    try {
+      const r = await restoreFromWebdav({ password });
+      // 恢复可能改了自动签到开关 / 间隔：与 PUT /api/settings 同口径重同步调度器，
+      // 失败不吞掉恢复结果（数据已落盘，下一轮 tick / 重启后自然一致）
+      await resyncAutoCheckinScheduler().catch((e) =>
+        logger.warn('DAEMON', '恢复后重同步签到调度器失败:{message}', { message: e.message }));
+      return json(res, 200, { ok: true, ...r });
+    } catch (e) {
+      if (e instanceof WebdavError) {
+        logger.warn('DAEMON', 'WebDAV 恢复失败:{code}', { code: e.code });
+        return json(res, e.code === 'NOT_CONFIGURED' || e.code === 'NEED_PASSWORD' ? 400 : 502, { error: e.message, code: e.code });
+      }
+      if (e instanceof DavError) return json(res, 502, { error: e.message, code: 'DAV' });
+      throw e;
+    }
   }
 
   // 重启服务（桌面客户端或 CLI）

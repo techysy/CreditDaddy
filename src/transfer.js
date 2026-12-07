@@ -18,7 +18,7 @@ import { inspectToken } from './workbuddyClient.js';
 
 export const TRANSFER_FORMAT = '10router-oauth-secure-v1';
 export const EXPORT_FORMAT = 'creditdaddy-accounts';
-const OWN_FORMATS = new Set([EXPORT_FORMAT, 'qoderdaddy-accounts']);   // 兼容更名前的 QoderDaddy 导出
+const OWN_FORMATS = new Set([EXPORT_FORMAT, 'qoderdaddy-accounts', 'creditdaddy-backup']);   // 兼容更名前的 QoderDaddy 导出与完整备份文件
 const KDF = { alg: 'scrypt', N: 16384, r: 8, p: 1, keyLen: 32 };
 
 // 10router 的提供商 ID → 本工具 provider
