@@ -5,6 +5,8 @@
 ---
 
 ## [Unreleased]
+- **仪表盘「有效套餐」统一加装进度条（1.8.7-test.21）**：将仪表盘产品卡的「有效套餐 N / M」收口为统一 `activePlanRow` 辅助渲染，为 Antigravity、Loomy、mirasim、ZCode 及通用兜底卡片的「有效套餐」行均补齐与 QwenWork 同款的绿色 `.meter` 进度条。
+
 - **修复仪表盘 Antigravity 卡片错误显示「活动领取」提示**：此前 `prodCardHtml` 的 `else` 兜底分支把所有无签到产品都按 ZCode 渲染，导致主页 `Antigravity` 卡片副标题错显示为「活动领取 / 手动领取，或在标签页开自动…」，且产品页顶部也显示「剩余积分 -」。现为 `antigravity` 增设专属分支（展示「额度体系：5h / 每周窗口百分比」+「有效套餐」）、将 `antigravity` 纳入 `CREDIT_VIEWS`（产品页顶部统一显示「有效套餐」）、把 ZCode 的「活动领取」收口到 `p.id === 'zcode'` 分支，并补齐四语词条与 DOM 桩回归断言。
 
 - **Meoo 积分不再显示「最早 9999-12-31 到期」**：12-07 用户截图里 380***392 账号行挂着这个假到期日——上游 `/api/mc/entitlement/get` 对不过期的积分笔回 `9999-12-31` 占位，源头 `flattenGrants` 把它当真日期带进快照，面板账号行再取「最早一笔」就露出来了。现在源头把 `year≥9000` 的占位日期归一成 `null`（不过期），`quota.parts`、daemon 快照、额度卡都不再带 9999；展示侧对存量 `meta.meooGrants` 快照再挡一层，过滤后没有真实到期日就不显示该细节。

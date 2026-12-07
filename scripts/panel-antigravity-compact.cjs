@@ -179,9 +179,9 @@ const prodsHtml = elemFor('prods')._innerHTML || '';
 const agDashCard = (prodsHtml.split('data-view="antigravity"')[1] || '').split('<div class="prodcard"')[0] || '';
 const zcDashCard = (prodsHtml.split('data-view="zcode"')[1] || '').split('<div class="prodcard"')[0] || '';
 check(agDashCard.includes('额度体系') && agDashCard.includes('5h / 每周窗口百分比'), '仪表盘 Antigravity 卡片缺「额度体系：5h / 每周窗口百分比」');
-check(agDashCard.includes('有效套餐') && agDashCard.includes('5 / 5'), '仪表盘 Antigravity 卡片缺「有效套餐 5 / 5」');
+check(agDashCard.includes('有效套餐') && agDashCard.includes('5 / 5') && agDashCard.includes('<div class="meter"><span style="width:100%"></span></div>'), '仪表盘 Antigravity 卡片缺「有效套餐 5 / 5」或进度条');
 check(!agDashCard.includes('活动领取') && !agDashCard.includes('手动领取'), '仪表盘 Antigravity 卡片仍错显示 ZCode 的「活动领取」文案');
-check(zcDashCard.includes('活动领取') && zcDashCard.includes('手动领取'), '仪表盘 ZCode 卡片「活动领取」文案不应受影响');
+check(zcDashCard.includes('活动领取') && zcDashCard.includes('手动领取') && zcDashCard.includes('<div class="meter"><span style="width:100%"></span></div>'), '仪表盘 ZCode 卡片「活动领取」或有效套餐进度条缺失');
 
 evalIn(`state.view = 'qoder'; state.accounts = [{ id: 'q1', provider: 'qoder', product: 'qoder', name: 'Q', token: '', meta: {} }];
   state.quotas.q1 = { total: 100, used: 30, remaining: 70, remainingPercentage: 70, parts: [] }; render(); true`);
