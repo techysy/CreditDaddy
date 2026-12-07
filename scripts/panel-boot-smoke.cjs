@@ -86,8 +86,13 @@ function jsonFor(url) {
   if (u.includes('/api/cookie-sites')) {
     return { sites: [
       { id: 'meoo', name: 'Meoo 秒悟', label: 'Meoo 秒悟', loginUrl: 'https://meoo.com', hint: '',
-        accounts: [{ id: 'a1', name: 'Meoo 秒悟(379***584)', quota: { total: 22983 },
-          meooGrants: { grants: [{ expireAt: '2026-11-19T00:00:00.000Z' }, { expireAt: '2026-11-21T00:00:00.000Z' }], at: NOW }, capturedAt: NOW }],
+        accounts: [
+          { id: 'a1', name: 'Meoo 秒悟(379***584)', quota: { total: 22983 },
+            meooGrants: { grants: [{ expireAt: '2026-11-19T00:00:00.000Z' }, { expireAt: '2026-11-21T00:00:00.000Z' }], at: NOW }, capturedAt: NOW },
+          // 存量快照里上游「不过期」占位 9999 不能被当真到期日（2026-12-07 用户截图）
+          { id: 'a3', name: 'Meoo 秒悟(380***392)', quota: { total: 1895 },
+            meooGrants: { grants: [{ expireAt: '9999-12-31T00:00:00.000Z' }], at: NOW }, capturedAt: NOW },
+        ],
         no10rSync: true },
       { id: 'lingxi', name: 'WPS 灵犀', label: 'WPS 灵犀', loginUrl: 'https://lingxi.kdocs.cn', hint: '',
         accounts: [{ id: 'a2', name: 'WPS 灵犀(192***197)', quota: { total: 1800 },
@@ -203,6 +208,7 @@ const flush = () => new Promise((r) => setImmediate(() => setImmediate(() => set
   try { ctx.renderFreePool(); } catch (e) { asserts.push('renderFreePool: ' + e.message); }
   const csBody = (elements.get('free-pool-body') || {})._innerHTML || '';
   check(csBody.includes('最早 2026-11-19 到期'), 'meoo 行未渲染最早到期');
+  check(!csBody.includes('9999-12-31') && !csBody.includes('最早 9999'), '9999 占位不能被渲染成到期日');
   check(csBody.includes('至 2026-12-10 到期'), 'lingxi 行未渲染最早到期');
 
   // mirasim 现行「额度」口径渲染断言（走真实加载链：/api/accounts → loadQuotas → renderProd）：

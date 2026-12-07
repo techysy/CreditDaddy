@@ -5,6 +5,8 @@
 ---
 
 ## [Unreleased]
+- **Meoo 积分不再显示「最早 9999-12-31 到期」**：12-07 用户截图里 380***392 账号行挂着这个假到期日——上游 `/api/mc/entitlement/get` 对不过期的积分笔回 `9999-12-31` 占位，源头 `flattenGrants` 把它当真日期带进快照，面板账号行再取「最早一笔」就露出来了。现在源头把 `year≥9000` 的占位日期归一成 `null`（不过期），`quota.parts`、daemon 快照、额度卡都不再带 9999；展示侧对存量 `meta.meooGrants` 快照再挡一层，过滤后没有真实到期日就不显示该细节。
+
 - **备份与反重力整合 + 本地导出/云备份格式互通（1.8.7-test.19）**：整合 `build/1.8.7-test.18`（WebDAV 备份恢复、备份页签本地文件入口、备份净化与跨机状态重绑、口令本机记忆）与 `feat/antigravity-usage-ring`（Antigravity 环形百分比与三态配色、自定义安装目录独立弹窗常驻显示），并摘取 PR #80 的文件格式互通——`src/transfer.js` 的 `OWN_FORMATS` 补入 `creditdaddy-backup` 使本地导入可直接识别备份文件（来源标为 `creditdaddy`），`src/webdavBackup.js` 的 `applyBackup` 兼容 `creditdaddy-accounts` / `qoderdaddy-accounts` 迁移导出文件（仅合并账号，不改设置与状态）。
 
 - **设置弹窗「自定义安装目录」输入框常驻显示修复**：此前 `#cfg-client-dirs-field` 挂有 `hidden` 渐进隐藏，但 `.field { display: flex; }` 优先级高于浏览器原生 `[hidden]` 导致空白。现改由设置面板「配置安装目录」入口打开独立弹窗 `#m-client-dirs` 直接渲染全部 13 条产品目录输入框（保留产品页「未安装」入口点击后定位聚焦）。

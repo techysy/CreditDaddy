@@ -121,6 +121,19 @@ test('权益接口：余额 / 套餐 / 每日首登额度 / 逐笔发放（带�
   assert.equal(q.parts[0].unit, '秒悟积分');
 });
 
+test('权益接口：9999-12-31 是不过期占位，不能当真到期日', async () => {
+  const ent = res(200, entBody(2000, { activeGrants: [
+    { sourceType: 'SUBSCRIPTION', grantDetails: [{ remainingAmount: 2000, grantAmount: 2000, expiresDate: '9999-12-31' }] },
+  ] }));
+  const e = await fetchMeooEntitlement('session=test', { fetchImpl: mockFetch({ ent }) });
+  assert.equal(e.grants.length, 1);
+  assert.equal(e.grants[0].expireAt, null, '不过期占位置 null，别落进快照');
+
+  const q = await fetchMeooQuota(account, { fetchImpl: mockFetch({ ent }) });
+  assert.equal(q.parts.length, 1);
+  assert.equal(q.parts[0].expiresAt, null, '额度卡逐笔明细也不显示 9999');
+});
+
 test('权益接口无逐笔明细时 quota 兜底单行余额', async () => {
   const q = await fetchMeooQuota(account, { fetchImpl: mockFetch() });
   assert.equal(q.total, 4000);

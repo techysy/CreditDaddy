@@ -4329,7 +4329,10 @@ function renderFreePool() {
         const bal = acc.quota?.total;
         if (Number.isFinite(bal)) {
           const grants = acc.meooGrants?.grants;
-          const firstExp = Array.isArray(grants) ? (grants.map((g) => g.expireAt).filter(Boolean).sort()[0] || '') : '';
+          // 9999 是上游「不过期」占位（存量快照里可能还留着），不能当最早到期日展示
+          const firstExp = Array.isArray(grants)
+            ? (grants.map((g) => g.expireAt).filter((v) => v && Number(String(v).slice(0, 4)) < 9000).sort()[0] || '')
+            : '';
           const detail = firstExp
             ? '<span class="dim" style="font-size:11px">' + T('（最早 ') + esc(String(firstExp).slice(0, 10)) + T(' 到期）') + '</span>'
             : '';

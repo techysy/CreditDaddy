@@ -100,6 +100,13 @@ export async function fetchMeooIdentity(cookie, { fetchImpl } = {}) {
   }
 }
 
+/** 上游不过期的积分笔用 9999-12-31 占位，不是真到期日（2026-12-07 面板「最早 9999-12-31 到期」实锤） */
+function meooExpireAt(value) {
+  const raw = String(value || '');
+  if (!raw || Number(raw.slice(0, 4)) >= 9000) return null;
+  return raw;
+}
+
 /** 把一条 activeGrants 记录拍平成 { source, remaining, total, effectiveAt, expireAt } 列表（形状尽力而为） */
 function flattenGrants(grants) {
   const out = [];
@@ -115,7 +122,7 @@ function flattenGrants(grants) {
         remaining,
         total: Number.isFinite(total) ? total : remaining,
         effectiveAt: d?.effectiveDate || null,
-        expireAt: d?.expiresDate || d?.expireDate || null,
+        expireAt: meooExpireAt(d?.expiresDate || d?.expireDate),
       });
     }
   }
