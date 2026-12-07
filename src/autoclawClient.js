@@ -15,6 +15,8 @@
  *  - 账号面**业务失败也回 HTTP 200**，成功与否只看 body.code（envelope.code === 0）。
  *  - 缺 / 库默认 User-Agent 会被上游 WAF 405（阿里云拦截页），必须显式带 AutoClaw/<ver>。
  *  - 请求体必带 source_id + device_id（缺 device_id → 400001）。
+ *  - **source_id 必须跟随 region**：CN 发 'agent'、intl 发 'autoclaw'（见 autoclawSourceId，
+ *    issue #78：发常量 'autoclaw' 会把 CN 号的出签铸成 intl 家族，region 误判 → 打错域名 401）。
  *  - 每次调用重算 X-Auth-Sign = md5(appId&ts&appKey)。
  *  - 刷新：先 /userapi/v1/refresh，业务码 400002 才退到 /userapi/v1/agent-refresh。
  *  - task 端点是 chat base 的**兄弟路径**（…/proxy/autoclaw-task-list），
@@ -49,6 +51,9 @@ export const AUTOCLAW_APP_ID = '100003';
 export const AUTOCLAW_APP_KEY = '38d2391985e2369a5fb8227d8e6cd5e5';
 export const AUTOCLAW_PRODUCT = 'autoclaw';
 export const AUTOCLAW_SOURCE_ID = 'autoclaw';
+/** 国内版（CN 短信号）专用的 source_id：上游按请求体的 source_id 决定出签令牌的家族前缀，
+ *  发 'autoclaw' 出 autoclaw*（intl 家族），发 'agent' 才出 agent*（CN 家族）。见 autoclawSourceId。 */
+export const AUTOCLAW_CN_SOURCE_ID = 'agent';
 
 export const AUTOCLAW_GLOBAL_HOST = 'https://autoglm-api.autoglm.ai';
 export const AUTOCLAW_CN_HOST = 'https://autoglm-api.zhipuai.cn';
@@ -175,6 +180,25 @@ export function jwtPayload(token) {
 export function jwtClaim(token, key) {
   const p = jwtPayload(token);
   return p && Object.prototype.hasOwnProperty.call(p, key) ? p[key] : undefined;
+}
+
+/**
+ * 请求体该发哪个 source_id —— **跟随 region，不能用常量**（issue #78 的根因）。
+ *
+ * 上游账号面（/userapi/v1/refresh 等）出签令牌的家族前缀**跟随请求体的 source_id**：
+ *   'agent'    → agentaccess_token / agentrefresh_token（CN 家族）
+ *   'autoclaw' → autoclaw*（intl 家族）
+ * 而下游 region 判定（autoclawRegionOfToken）恰恰按同一前缀判区域（agent* = CN）。
+ * 于是 CN 号被代刷时若请求体发 'autoclaw'，新 access 当场被铸成 intl 家族 →
+ * 判区域判到国际域 → 打错域名 401 → 网关 refresh failed ×3 → 锁号循环（实测连续 4 天）。
+ *
+ * 因此 CN 号必须发 'agent'：出签保住 agent* 家族，region 链才自洽。
+ * intl 号维持原常量（OAuth 号本来就该是 autoclaw*）。
+ * 2026-12-07 实测：同一枚 CN rt、同一 CN host、同一 device_id，只换请求体 source_id，
+ * 'agent' 出 agentaccess_token（region 保住），'autoclaw' 出 autoclaw*（后续全 401）。
+ */
+export function autoclawSourceId(region) {
+  return region === 'cn' ? AUTOCLAW_CN_SOURCE_ID : AUTOCLAW_SOURCE_ID;
 }
 
 /** token 属于哪套账号体系：source_id 以 agent 开头 = CN（短信号），其它 = intl（OAuth） */
@@ -354,7 +378,7 @@ export async function autoclawPost(host, path, payload, {
 } = {}) {
   const doFetch = fetchImpl || defaultFetch;
   if (!deviceId) throw new AutoclawApiError(t('AutoClaw 请求缺少 device_id（无法确定设备身份），请重新在本机导入账号'));
-  const body = { ...(payload || {}), source_id: AUTOCLAW_SOURCE_ID, device_id: deviceId };
+  const body = { ...(payload || {}), source_id: autoclawSourceId(region), device_id: deviceId };
   let res, text = '';
   try {
     ({ res, text } = await fetchPreservingRedirect(doFetch, `${host}${path}`, {
@@ -555,7 +579,7 @@ export async function claimAutoclawDailySignin(accessToken, { region = 'intl', d
     res = await doFetch(`${autoclawRegionConfig(region).accountHost}${AUTOCLAW_PATHS.taskComplete}`, {
       method: 'POST',
       headers: autoclawBizHeaders(region, accessToken),
-      body: JSON.stringify({ task_id: AUTOCLAW_DAILY_SIGNIN_TASK, source_id: AUTOCLAW_SOURCE_ID, device_id: deviceId }),
+      body: JSON.stringify({ task_id: AUTOCLAW_DAILY_SIGNIN_TASK, source_id: autoclawSourceId(region), device_id: deviceId }),
     });
     text = await res.text();
   } catch (e) {

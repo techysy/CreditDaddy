@@ -32,6 +32,7 @@ import {
   autoclawRegionOfToken,
   autoclawRegionFor,
   autoclawHostOrder,
+  autoclawSourceId,
   autoclawSignHeaders,
   autoclawBizHeaders,
   autoclawTokenFields,
@@ -148,6 +149,15 @@ test('AutoClaw region 判别：source_id 以 agent 开头 = 国内短信号', ()
   // token claim 优先于 provider id（本机号误挂到国际线也能纠正）
   assert.equal(autoclawRegionFor('autoclaw', { accessToken: mkJwt(CN_CLAIMS) }), 'cn');
 
+  // 请求体 source_id 必须跟随 region：发常量 'autoclaw' 会把 CN 号出签铸成 intl 家族，
+  // 而 region 判定又按同一前缀认区域 → 打错域名 401（issue #78 根因，2026-12-07 实测）
+  assert.equal(autoclawSourceId('cn'), 'agent');
+  assert.equal(autoclawSourceId('intl'), 'autoclaw');
+  assert.equal(autoclawSourceId(), 'autoclaw', '解不出 region 时按 intl 兜底，绝不猜成 agent');
+  // 出签家族 → region 判定必须自洽：agent* = cn、autoclaw* = intl
+  assert.equal(autoclawRegionOfToken(mkJwt({ ...CN_CLAIMS, source_id: 'agentaccess_token' })), 'cn');
+  assert.equal(autoclawRegionOfToken(mkJwt({ ...CN_CLAIMS, source_id: 'autoclawaccess_token' })), 'intl');
+
   assert.deepEqual(autoclawHostOrder('cn'), [AUTOCLAW_CN_HOST, AUTOCLAW_GLOBAL_HOST]);
   assert.deepEqual(autoclawHostOrder('intl'), [AUTOCLAW_GLOBAL_HOST, AUTOCLAW_CN_HOST]);
 });
@@ -221,10 +231,12 @@ test('AutoClaw 签到：成功 / 已签 / 失败三态', async () => {
   assert.equal(c.points, 200);
   assert.equal(c.streak, 3);
   // 请求体必带 task_id + source_id + device_id（缺 device_id → 400001）
+  // ⚠ source_id 必须跟随 region：CN 号发 'autoclaw' 会把出签铸成 intl 家族（issue #78）
   const body = claimedFetch.calls[0].body;
   assert.equal(body.task_id, AUTOCLAW_DAILY_SIGNIN_TASK);
   assert.equal(body.task_id, 'daily_signin');
-  assert.equal(body.source_id, 'autoclaw');
+  assert.equal(body.source_id, 'agent');
+  assert.equal(body.source_id, autoclawSourceId('cn'));
   assert.equal(body.device_id, 'd'.repeat(64));
 
   const alreadyFetch = mockFetch([[AUTOCLAW_PATHS.taskComplete, () => okRes({ code: 0, data: { already_completed: true } })]]);
@@ -271,6 +283,22 @@ test('AutoClaw 刷新：第一跳 400002 时退到 agent-refresh', async () => {
   assert.deepEqual(paths, [AUTOCLAW_PATHS.refresh, AUTOCLAW_PATHS.refreshAlt]);
   // 都打在自家域上（CN token → CN host 优先）
   assert.ok(f.calls.every((c) => c.url.startsWith(AUTOCLAW_CN_HOST)));
+  // ⚠ 请求体 source_id 必须跟随 token 家族：CN 号发 'autoclaw' 会被上游铸成 intl 家族，
+  //   新 access 判到国际域 → 打错域名 401（issue #78）。两跳都钉。
+  assert.ok(f.calls.every((c) => c.body.source_id === 'agent'), 'CN 刷新必须发 source_id=agent');
+  assert.ok(f.calls.every((c) => c.body.device_id === 'd'.repeat(64)));
+});
+
+test('AutoClaw 刷新：intl 号发 autoclaw，绝不跟着变成 agent', async () => {
+  const f = mockFetch([[AUTOCLAW_GLOBAL_HOST, () => okRes({ code: 0, data: {
+    access_token: mkJwt(INTL_CLAIMS), refresh_token: mkJwt({ ...INTL_CLAIMS, source_id: 'zai_refresh' }),
+  } })]]);
+  const r = await refreshAutoclawCredentials(mkJwt({ ...INTL_CLAIMS, source_id: 'zai_refresh' }), {
+    deviceId: 'b'.repeat(64), fetchImpl: f,
+  });
+  assert.ok(r && r.accessToken, 'intl 号刷新应成功');
+  assert.equal(f.calls[0].body.source_id, 'autoclaw', 'intl 号维持原常量');
+  assert.equal(f.calls[0].body.refresh_token, mkJwt({ ...INTL_CLAIMS, source_id: 'zai_refresh' }));
 });
 
 test('AutoClaw 刷新：400002 之外不试第二跳；自家域全败后再换对侧域', async () => {
@@ -1102,7 +1130,8 @@ test('邀请码：bind 带 activity_id/invite_code/source_id/device_id，空码�
   assert.equal(body.invite_code, 'CN5RTLJH', '两端空白应被裁掉');
   assert.equal(body.activity_id, AUTOCLAW_INVITE_ACTIVITY);
   assert.equal(body.business, 'autoclaw');
-  assert.equal(body.source_id, 'autoclaw');
+  // bind 也走 autoclawPost：CN 号的 source_id 同样必须跟随 region（issue #78，第三处）
+  assert.equal(body.source_id, 'agent');
   assert.equal(body.device_id, 'e'.repeat(64));
 
   await assert.rejects(
