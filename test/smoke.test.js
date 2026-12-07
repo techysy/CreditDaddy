@@ -130,6 +130,21 @@ test('Qoder 网页会话随导出进 providerSpecificData，回导入恢复进 m
   assert.equal(transfer.buildExportPayload([noSession]).accounts[0].providerSpecificData.creditDaddyWebSession, undefined);
 });
 
+test('publicAccount：agTier 只对 antigravity 下发 meta.tier，其他产品恒 null', () => {
+  const ag = store.normalizeAccountInput({ provider: 'antigravity', token: 'ya.29.tok', uid: 'u-ag' });
+  ag.meta = { tier: 'Pro', projectId: 'aicode-consumers' };
+  assert.equal(store.publicAccount(ag).agTier, 'Pro', 'antigravity 有 tier → 原样下发（面板画 Pro 徽标）');
+
+  const agNo = store.normalizeAccountInput({ provider: 'antigravity', token: 'ya.29.tok2', uid: 'u-ag2' });
+  assert.equal(store.publicAccount(agNo).agTier, null, 'antigravity 未解析到 tier → null（面板不渲染徽标）');
+
+  const other = store.normalizeAccountInput({ provider: 'qoder', token: 'jt-tok' });
+  other.meta = { tier: 'Pro' };
+  assert.equal(store.publicAccount(other).agTier, null, '非 antigravity 产品恒为 null');
+
+  assert.ok(!JSON.stringify(store.publicAccount(ag)).includes('aicode-consumers'), 'projectId 等其余 meta 不随公共视图外泄');
+});
+
 test('publicAccount：qoderWebCapturedAt 只回会话时间戳，绝不回 Cookie（10Router issue #44）', () => {
   const withSession = store.normalizeAccountInput({ provider: 'qoder', token: 'jt-tok', uid: 'u-1' });
   withSession.meta = { qoderWebSession: { cookie: 'session=abc; x=1', capturedAt: '2026-09-30T11:47:56.904Z' } };
