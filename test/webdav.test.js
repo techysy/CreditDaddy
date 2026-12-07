@@ -373,6 +373,18 @@ test('F 面板：设置弹窗「备份与恢复」页签在场（漏挂 = 静态
   assert.ok(html.includes("api('/api/webdav/restore'"), '恢复按钮必须接 /api/webdav/restore');
 });
 
+test('F2 面板：备份页签本地文件入口 + 口令本机记忆（PR #80 增量）', () => {
+  const html = read('src/panel.html');
+  for (const id of ['wd-file-export', 'wd-file-import', 'ex-remember', 'pass-remember', 'wd-backup-remember', 'wd-restore-remember']) {
+    assert.ok(html.includes(`id="${id}"`), `面板缺组件 #${id}`);
+  }
+  assert.ok(html.includes('ioSavedPass(IO_WD_PASS_STORE)'), 'WebDAV 口令应从本机记忆回填');
+  assert.ok(html.includes('ioSavePass(IO_WD_PASS_STORE, password)'), '勾选记住时口令应写本机');
+  assert.ok(html.includes('id="wd-file-export"') && html.includes('id="wd-file-import"'), '本段必须覆盖两个按钮');
+  assert.ok(html.includes("$('wd-file-import').addEventListener('click', () => pickImport())"), '导入入口应复用 pickImport');
+  assert.ok(html.includes('openExportModal()'), '导出入口应复用统一弹窗');
+});
+
 test('G i18n：新词条四份词典 key 集一致（node --test 环境不跑 check-i18n 也钉住本组）', async () => {
   const dicts = {};
   for (const l of ['en', 'ja', 'ko', 'zh-TW']) {

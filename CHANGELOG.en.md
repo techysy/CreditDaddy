@@ -5,6 +5,7 @@ English changelog — recent releases translated. For the full history in Chines
 ---
 
 ## [Unreleased]
+- **Backup tab gains local-file actions and device-local passphrase memory (1.8.7-test.18)**: the Settings → Backup & restore tab previously only offered WebDAV cloud backup, so local encrypted file export/import meant going back to the dashboard toolbar; it now exposes "Export to file / Import from file" at the top, reusing the same export dialog and file-picker import path. Account export/import and WebDAV backup/restore passphrases can now be remembered (checked by default, stored only in device-local localStorage behind a random obfuscation key, never uploaded or logged); unchecking stops saving, and clearing the field removes what is pre-filled. The locally merged backup sanitization (strip Trae private keys / AutoClaw rotating refresh tokens) and cross-machine check-in state rebinding to new account IDs are preserved, not reverted. Four locale dictionaries and changelogs updated; regression cases cover the tab actions and locale parity.
 
 - **Antigravity: a reused authorization code no longer reports invalid_grant**: when the browser auto-callback already exchanged a code and the same URL was pasted back (or vice versa), Google always answered the second token request with HTTP 400 `invalid_grant`; successfully exchanged codes are now remembered in-process so duplicates return a completed-login terminal state without a second token request, and the daemon/panel no longer show a red authorization failure.
 

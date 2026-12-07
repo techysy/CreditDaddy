@@ -645,6 +645,14 @@
         
             <div class="pane" data-set-pane="backup">
               <div class="field">
+                <label data-i18n="本地文件备份">本地文件备份</label>
+                <div style="display:flex;gap:8px;align-items:center">
+                  <button class="btn primary" id="wd-file-export" data-i18n="导出到文件">导出到文件</button>
+                  <button class="btn" id="wd-file-import" data-i18n="从文件导入">从文件导入</button>
+                </div>
+                <div class="hint" data-i18n="导出全部账号（含凭据）为加密文件到本机，或从加密文件合并导入；跨设备迁移可与下方 WebDAV 云备份配合使用。">导出全部账号（含凭据）为加密文件到本机，或从加密文件合并导入；跨设备迁移可与下方 WebDAV 云备份配合使用。</div>
+              </div>
+              <div class="field">
                 <label data-i18n="WebDAV 连接">WebDAV 连接</label>
                 <input class="input" id="wd-url" placeholder="https://dav.jianguoyun.com/dav/" style="margin-bottom:6px">
                 <div style="display:flex;gap:8px;margin-bottom:6px">
@@ -665,7 +673,8 @@
                   <input class="input" id="wd-backup-password" type="password" placeholder="备份加密口令（至少 4 位）" autocomplete="new-password" style="width:220px">
                   <button class="btn primary" id="wd-backup-now" data-i18n="立即备份">立即备份</button>
                 </div>
-                <div class="hint" data-i18n="备份内容：全部账号（含凭据）+ 可迁移设置 + 签到状态。文件一律加密（scrypt + AES-256-GCM），口令不会被保存，请牢记——遗失后远端备份无法解开。">备份内容：全部账号（含凭据）+ 可迁移设置 + 签到状态。文件一律加密（scrypt + AES-256-GCM），口令不会被保存，请牢记——遗失后远端备份无法解开。</div>
+                <label class="check" style="margin-top:6px"><input type="checkbox" id="wd-backup-remember"> <span data-i18n="记住口令（本机保存，下次自动回填）">记住口令（本机保存，下次自动回填）</span></label>
+                <div class="hint" data-i18n="备份内容：全部账号（含凭据）+ 可迁移设置 + 签到状态。文件一律加密（scrypt + AES-256-GCM），勾选「记住口令」时口令只保存在本机（不上传、不落日志），遗失口令远端备份无法解开。">备份内容：全部账号（含凭据）+ 可迁移设置 + 签到状态。文件一律加密（scrypt + AES-256-GCM），勾选「记住口令」时口令只保存在本机（不上传、不落日志），遗失口令远端备份无法解开。</div>
                 <div style="display:flex;gap:8px;align-items:center;margin-top:6px"><span class="hint" id="wd-last-backup"></span></div>
               </div>
               <div class="field">
@@ -674,6 +683,7 @@
                   <input class="input" id="wd-restore-password" type="password" placeholder="备份加密口令" autocomplete="off" style="width:220px">
                   <button class="btn" id="wd-restore-now" data-i18n="恢复">恢复</button>
                 </div>
+                <label class="check" style="margin-top:6px"><input type="checkbox" id="wd-restore-remember"> <span data-i18n="记住口令（本机保存，下次自动回填）">记住口令（本机保存，下次自动回填）</span></label>
                 <div class="hint" data-i18n="下载远端备份并合并恢复：已存在的账号（token/uid 相同）续期不重复，本地多出的账号不删除；同时恢复语言、自动签到等可迁移设置。面板密码 / 客户端安装目录 / WebDAV 配置等本机属性不随备份迁移。">下载远端备份并合并恢复：已存在的账号（token/uid 相同）续期不重复，本地多出的账号不删除；同时恢复语言、自动签到等可迁移设置。面板密码 / 客户端安装目录 / WebDAV 配置等本机属性不随备份迁移。</div>
               </div>
             </div>
@@ -1034,8 +1044,9 @@
     <div class="field">
       <label data-i18n="加密口令（必填）">加密口令（必填）</label>
       <input class="input" id="ex-password" type="password" placeholder="至少 4 位" autocomplete="new-password">
+      <label class="check" style="margin-top:6px"><input type="checkbox" id="ex-remember"> <span data-i18n="记住口令（本机保存，下次自动回填）">记住口令（本机保存，下次自动回填）</span></label>
     </div>
-    <div class="hint">导出文件一律加密（10router 迁移格式，scrypt + AES-256-GCM），可直接在 10router 对应提供商页导入（WorkBuddy 对应 10router 的 CodeBuddy）。10router 按提供商导入，建议按单个版本导出。<b data-i18n="口令不会被保存">口令不会被保存</b>，请牢记——遗失后文件无法解开、无法导入。</div>
+    <div class="hint">导出文件一律加密（10router 迁移格式，scrypt + AES-256-GCM），可直接在 10router 对应提供商页导入（WorkBuddy 对应 10router 的 CodeBuddy）。10router 按提供商导入，建议按单个版本导出。<b data-i18n="勾选「记住口令」时口令只保存在本机（不上传、不落日志）">勾选「记住口令」时口令只保存在本机（不上传、不落日志）</b>，请牢记——遗失后文件无法解开、无法导入。</div>
     <div class="notice" id="ex-session-note" style="display:none"></div>
     <div class="modal-actions"><button class="btn" data-close>取消</button><button class="btn primary" id="btn-do-export" data-i18n="导出">导出</button></div>
   </div>
@@ -1047,6 +1058,7 @@
     <div class="modal-title"><span data-i18n="输入口令">输入口令</span><button class="close" data-close>✕</button></div>
     <div class="hint" id="pass-hint" data-i18n="该文件已加密，请输入导出时设置的口令。">该文件已加密，请输入导出时设置的口令。</div>
     <div class="field" style="margin-top:10px"><input class="input" id="pass-input" type="password"></div>
+    <label class="check" style="margin-top:6px"><input type="checkbox" id="pass-remember"> <span data-i18n="记住口令（本机保存，下次自动回填）">记住口令（本机保存，下次自动回填）</span></label>
     <div class="modal-actions"><button class="btn" data-close>取消</button><button class="btn primary" id="btn-pass-ok" data-i18n="导入">导入</button></div>
   </div>
 </div>
@@ -7113,6 +7125,33 @@ function refreshExportNote() {
   el.style.display = msg ? '' : 'none';
 }
 
+// 导入 / 导出口令的本机记忆：默认勾选；随机密钥混淆存 localStorage（不上传、不落日志）
+const IO_PASS_STORE = 'cd-io-pass';
+const IO_WD_PASS_STORE = 'cd-wd-pass';
+const IO_PASS_KEY = 'cd-io-pass-key';
+const IO_PASS_REMEMBER = 'cd-io-pass-remember';
+function ioPassKey() {
+  let k = localStorage.getItem(IO_PASS_KEY);
+  if (!k) { k = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))); localStorage.setItem(IO_PASS_KEY, k); }
+  return atob(k);
+}
+function ioPassSeal(p) {
+  const k = ioPassKey(), b = new TextEncoder().encode(p), out = new Uint8Array(b.length);
+  for (let i = 0; i < b.length; i++) out[i] = b[i] ^ k.charCodeAt(i % k.length);
+  return btoa(String.fromCharCode(...out));
+}
+function ioPassOpen(s) {
+  try {
+    const k = ioPassKey(), b = atob(s), out = new Uint8Array(b.length);
+    for (let i = 0; i < b.length; i++) out[i] = b.charCodeAt(i) ^ k.charCodeAt(i % k.length);
+    return new TextDecoder().decode(out);
+  } catch { return ''; }
+}
+function ioRememberOn() { return localStorage.getItem(IO_PASS_REMEMBER) !== '0'; }
+function ioSavedPass(store = IO_PASS_STORE) { const s = localStorage.getItem(store); return s ? ioPassOpen(s) : ''; }
+function ioSavePass(store, p) { localStorage.setItem(store, ioPassSeal(p)); }
+function ioSavePassPref(on) { localStorage.setItem(IO_PASS_REMEMBER, on ? '1' : '0'); }
+
 // 导出
 async function doExport() {
   const password = $('ex-password').value;
@@ -7128,6 +7167,8 @@ async function doExport() {
     a.download = 'creditdaddy-' + (sel.replace('p:', '') || 'all') + '-' + new Date().toISOString().slice(0, 10) + '.secure.json';
     a.click();
     URL.revokeObjectURL(a.href);
+    ioSavePassPref($('ex-remember').checked);
+    if ($('ex-remember').checked) ioSavePass(IO_PASS_STORE, password);
     $('ex-password').value = '';
     closeModal('m-export');
     toast(T('已导出加密文件（可在 10router 或本面板导入）'));
@@ -7145,7 +7186,8 @@ $('file-input').addEventListener('change', async () => {
   pendingImport = data;
   if (data && data.format === '10router-oauth-secure-v1') {
     $('pass-hint').textContent = T('「') + f.name + T('」已加密（CreditDaddy / 10router 迁移格式），请输入导出时设置的口令。');
-    $('pass-input').value = '';
+    $('pass-input').value = ioSavedPass();
+    $('pass-remember').checked = ioRememberOn();
     openModal('m-pass');
     setTimeout(() => $('pass-input').focus(), 50);
   } else {
@@ -7155,6 +7197,8 @@ $('file-input').addEventListener('change', async () => {
 async function submitImport(password) {
   try {
     const d = await api('/api/import', { json: { data: pendingImport, password } });
+    ioSavePassPref($('pass-remember').checked);
+    if ($('pass-remember').checked && password) ioSavePass(IO_PASS_STORE, password);
     closeModal('m-pass');
     toast(T('导入完成（') + (d.source === '10router' ? '10router' : 'CreditDaddy') + T('）：新增 ') + d.added + T('，续期 ') + d.updated + T('，跳过 ') + d.skipped);
     pendingImport = null;
@@ -7632,6 +7676,11 @@ async function loadWebdav() {
     $('wd-file').value = d.fileName || 'creditdaddy-backup.json';
     $('wd-password').value = '';
     $('wd-password').placeholder = d.hasPassword ? T('已保存（留空 = 不修改）') : '密码';
+    // 备份 / 恢复加密口令本机记忆：勾选时自动回填（仅存本机，不上传不落日志）
+    $('wd-backup-password').value = ioSavedPass(IO_WD_PASS_STORE);
+    $('wd-restore-password').value = ioSavedPass(IO_WD_PASS_STORE);
+    $('wd-backup-remember').checked = ioRememberOn();
+    $('wd-restore-remember').checked = ioRememberOn();
     $('wd-last-backup').textContent = d.lastBackupAt ? T('上次备份：') + fmtTime(d.lastBackupAt) : '';
   } catch (e) { wdState().textContent = e.message; }
 }
@@ -7678,6 +7727,8 @@ $('wd-backup-now').addEventListener('click', async () => {
     const r = await api('/api/webdav/backup', { method: 'POST', json: { password }, timeoutMs: 180_000 });
     wdState().textContent = '';
     $('wd-last-backup').textContent = T('上次备份：') + fmtTime(r.lastBackupAt || Date.now());
+    ioSavePassPref($('wd-backup-remember').checked);
+    if ($('wd-backup-remember').checked) ioSavePass(IO_WD_PASS_STORE, password);
     $('wd-backup-password').value = '';
     toast(T('备份完成：{name}（{n} 个账号）', { name: wdFileName(), n: r.accounts }), true);
   } catch (e) {
@@ -7698,6 +7749,8 @@ $('wd-restore-now').addEventListener('click', async () => {
   try {
     const r = await api('/api/webdav/restore', { method: 'POST', json: { password }, timeoutMs: 180_000 });
     wdState().textContent = '';
+    ioSavePassPref($('wd-restore-remember').checked);
+    if ($('wd-restore-remember').checked) ioSavePass(IO_WD_PASS_STORE, password);
     $('wd-restore-password').value = '';
     toast(T('恢复完成：新增 {added}，续期 {updated}，跳过 {skipped}', { added: r.added, updated: r.updated, skipped: r.skipped }), true);
     closeModal('m-settings');
@@ -7801,14 +7854,22 @@ $('btn-checkin').onclick = () => checkinAll($('btn-checkin'), state.view);
 $('wt-act').onclick = () => claimWbActivities($('wt-act'));
 $('btn-add-dash').onclick = () => openAdd('');
 $('btn-add').onclick = () => openAdd(state.view);
-$('btn-export-dash').onclick = () => { $('ex-provider').value = ''; refreshExportNote(); openModal('m-export'); };
+$('btn-export-dash').onclick = () => { $('ex-provider').value = ''; refreshExportNote(); openExportModal(); };
 $('btn-export').onclick = () => {
   const v = state.view;
   // ZCode 是单一 provider，直接按 provider 选；其余产品页按产品线（p:）；仪表盘 / 10Router 导出全部
   $('ex-provider').value = v === 'zcode' ? 'zcode' : (v === 'qoder' || v === 'qwenwork' || v === 'workbuddy' || v === 'mirasim' || v === 'catpaw' || v === 'trae' || v === 'minimax') ? 'p:' + v : '';
   refreshExportNote();
-  openModal('m-export');
+  openExportModal();
 };
+function openExportModal() {
+  $('ex-password').value = ioSavedPass();
+  $('ex-remember').checked = ioRememberOn();
+  openModal('m-export');
+}
+// 设置 → 备份与恢复页签里的文件备份入口：复用同一套导出弹窗 / 文件选择导入
+$('wd-file-export').addEventListener('click', () => openExportModal());
+$('wd-file-import').addEventListener('click', () => pickImport());
 $('ex-provider').addEventListener('change', refreshExportNote);
 $('btn-do-export').onclick = doExport;
 $('btn-pass-ok').onclick = () => submitImport($('pass-input').value);

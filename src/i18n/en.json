@@ -2925,5 +2925,12 @@
   "备份里的 autoCheckin 格式不对": "Invalid autoCheckin value in backup",
   "备份里的 updateSilentDownload 格式不对": "Invalid updateSilentDownload value in backup",
   "备份里的邀请码预填格式不对": "Invalid preset invite code format in backup",
-  "不支持的备份版本 {version}": "Unsupported backup version {version}"
+  "不支持的备份版本 {version}": "Unsupported backup version {version}",
+  "本地文件备份": "Local file backup",
+  "导出到文件": "Export to file",
+  "从文件导入": "Import from file",
+  "记住口令（本机保存，下次自动回填）": "Remember passphrase (stored locally, auto-filled next time)",
+  "备份内容：全部账号（含凭据）+ 可迁移设置 + 签到状态。文件一律加密（scrypt + AES-256-GCM），勾选「记住口令」时口令只保存在本机（不上传、不落日志），遗失口令远端备份无法解开。": "Backup contents: all accounts (including credentials) + portable settings + check-in state. Files are always encrypted (scrypt + AES-256-GCM); with \"Remember passphrase\" checked the passphrase is stored on this device only (never uploaded, never logged) — lose it and the remote backup cannot be opened.",
+  "导出全部账号（含凭据）为加密文件到本机，或从加密文件合并导入；跨设备迁移可与下方 WebDAV 云备份配合使用。": "Export all accounts (including credentials) to an encrypted file on this device, or merge-import from an encrypted file; pairs well with the WebDAV cloud backup below for cross-device migration.",
+  "勾选「记住口令」时口令只保存在本机（不上传、不落日志）": "With \"Remember passphrase\" checked, the passphrase is stored on this device only (never uploaded, never logged)"
 }
