@@ -296,6 +296,25 @@ const flush = () => new Promise((r) => setImmediate(() => setImmediate(() => set
     const rc = vm.runInContext('window.__renderCount', ctx);
     check(rc <= 2, `一轮 loadQuotas 触发了 ${rc} 次全页 render（${n} 个账号）——应整批只重绘一次，逐账号 render 就是「闪动」根因`);
   } catch (e) { asserts.push('额度批次重绘断言: ' + e.message); }
+  // ── 自定义安装目录弹窗 + 设置摘要 + AutoClaw 产品线邀请预填入口 ──
+  try {
+    evalIn("state.clientInstallDirs = { loomy: 'D:\\\\Apps\\\\Loomy' }; state.accounts = []; state.status = {};");
+    vm.runInContext('fillClientDirsSummary()', ctx);
+    const sum = String((elements.get('cfg-client-dirs-summary') || {}).textContent || '');
+    check(sum.includes('1'), '设置面板自定义安装目录摘要未反映已配置数量：' + sum);
+    vm.runInContext('openClientDirsModal({ returnToSettings: true })', ctx);
+    const box = elements.get('cfg-client-dirs');
+    const dirsHtml = String((box || {})._innerHTML || '');
+    check((dirsHtml.match(/class="input cd-dir"/g) || []).length === 13,
+      '自定义安装目录弹窗输入框不是全量 13 条：' + (dirsHtml.match(/class="input cd-dir"/g) || []).length);
+    check(dirsHtml.includes('data-product="zcode"') && dirsHtml.includes('data-product="doubao"'),
+      '自定义安装目录首/末产品线输入框缺失');
+    evalIn("state.acInviteDefault = 'CN5RTLJH';");
+    vm.runInContext('syncAcInviteCfgBtn()', ctx);
+    const acBtn = elements.get('act-invite-cfg');
+    check(acBtn && String(acBtn._innerHTML || '').includes('邀请码预填') && String(acBtn.title || '').includes('CN5RTLJH'),
+      'AutoClaw 产品线工具栏「邀请码预填」按钮或摘要提示缺失');
+  } catch (e) { asserts.push('自定义安装目录弹窗/AutoClaw预填断言: ' + e.message); }
   // ── 第二轮：模拟 daemon fail-closed（未设面板访问密码时的非本机来源一律 403）──
   // 「读不到」必须明确说出来，且**不得**再渲染成「接入 10Router」引导页/空态（用户投诉的根因）。
   // 面板里 state / tr 是顶层 const（不挂在 globalThis 上），只能在上下文内操作

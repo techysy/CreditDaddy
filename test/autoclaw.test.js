@@ -1154,10 +1154,15 @@ test('AutoClaw 邀请弹窗三修回归：rows 声明（卡死根因）+ 账号�
   assert.match(inv, /state\.acInviteDefault/, '绑码弹窗没有读设置的预填码');
   assert.match(inv, /a\.acInviteCode/, '预填码没有与本账号自己的码比对（自绑该拦）');
   assert.match(inv, /uiPrompt\(T\('为 \{name\} 填写邀请码', \{ name: maskName\(a\.name \|\| id\) \}\), prefill/, 'uiPrompt 未用预填值');
-  // 设置可配置：通用页签有输入框 + PUT autoclawInviteDefault
-  assert.match(panel, /cfg-ac-invite-default/, '设置弹窗缺 AutoClaw 预填码输入框');
+  // 归位到 AutoClaw 产品线：工具栏按钮 #act-invite-cfg + 独立弹窗 #m-ac-invite-cfg + PUT autoclawInviteDefault；
+  // 全局设置面板 #m-settings 内不再混放 AutoClaw 邀请码配置
+  const settingsBlock = panel.slice(panel.indexOf('id="m-settings"'), panel.indexOf('<!-- 聚合菜单'));
+  assert.ok(!/cfg-ac-invite-default/.test(settingsBlock), '全局设置弹窗内不应再保留 AutoClaw 邀请码预填');
+  assert.match(panel, /id="ac-actions"[\s\S]{0,120}id="act-invite-cfg"/, 'AutoClaw 产品线工具栏缺「邀请码预填」入口按钮');
+  assert.match(panel, /id="m-ac-invite-cfg"[\s\S]{0,600}cfg-ac-invite-default/, 'AutoClaw 邀请码预填弹窗缺输入框');
   assert.match(panel, /autoclawInviteDefault: el\.value\.trim\(\)/, '预填码没有 PUT 到 /api/settings');
-  assert.match(panel, /function fillAcInviteDefault/, '设置弹窗缺预填码回填');
+  assert.match(panel, /function fillAcInviteDefault/, '预填弹窗缺回填函数');
+  assert.match(panel, /function syncAcInviteCfgBtn/, 'AutoClaw 工具栏预填按钮缺状态同步函数');
 });
 
 test('AutoClaw 挂点：daemon 设置路由接 autoclawInviteDefault（GET 透出 / PUT 落盘）+ 协议层自绑映射', () => {

@@ -233,7 +233,7 @@
   .list.ag-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
   .ag-list .card { display: block; padding: 9px 11px; border-radius: 11px; }
   .ag-list .card > .row1 { margin-bottom: 2px; min-height: 22px; flex-wrap: nowrap; }
-  .ag-list .card > .meta { margin-bottom: 4px; display: flex; }
+  .ag-list .card > .meta { margin-bottom: 6px; display: flex; }
   .ag-list .card > .meta .mi { white-space: nowrap; }
   .ag-list .card > .meta .mi.right { display: none; }   /* 凭据状态用标题行呼吸灯，meta 只留一行小字 */
   .ag-list .card > .msg { margin-top: 6px; }
@@ -406,6 +406,7 @@
   .tab.active { background: var(--btn-bg); color: var(--btn-fg); }
   .pane { display: none; } .pane.active { display: block; }
   .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+  .field[hidden] { display: none; }
   .field label { font-size: 12.5px; color: var(--text-2); font-weight: 650; }
   .input { width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface-2); color: var(--text); outline: none; transition: border-color .15s; }
   .input::placeholder { color: var(--text-3); opacity: .7; }
@@ -551,22 +552,36 @@
   .tr-line { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: 12px; margin-top: 6px; }
   .card .tr-line { margin-top: 6px; font-size: 11.5px; }
   .card .tr-meter { margin-top: 2px; }
-  /* 反重力额度小卡（2026-12-04 test.15 收紧）：名称 + 大字百分比统一正文黑（绿/黄/红
-     太多——颜色只留给水位条，数字本身不再上色）+ 细水位条 + 重置倒计时；完整桶名进 title。
-     底色/圆角/边框全用面板既有变量（--tertiary 底、--border-subtle 边），暗色与
-     狂野派主题走同一套变量，不另起配色。 */
-  .ag-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; margin-top: 0; }
-  .ag-cell { position: relative; flex: 1 1 0; min-width: 0; padding: 5px 8px 6px; border-radius: 8px;
+  /* 反重力额度小卡（2026-12-07 优化）：左右双区 Flex——左侧上下两行放「模型·周期 + 重置时间」，
+     右侧放「SVG 圆环 + 彩色百分比」，彻底告别绝对定位与文字重叠；
+     配色三态：≥70% 绿色（--ok）、0%<额度<70% 统一橙色（--warn，不用红色）、0% 整体置灰
+     （弱化背景 + 灰字 + 灰空环，语义「已用完/没有了」）；1 小时内临近重置代表即将恢复，
+     固定高亮绿色（--ok）；暗色与狂野派主题自动跟随。 */
+  .ag-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 0; }
+  .ag-cell { display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    min-width: 0; padding: 7px 10px; border-radius: 9px;
     background: var(--tertiary); border: 1px solid var(--border-subtle); }
-  .ag-cell .tr-line { display: block; margin: 0; font-size: 10.5px; line-height: 1.2; }
-  .ag-cell .tr-q-name { display: block; font-size: 10px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 58px; }
-  .ag-cell .tr-q-val { display: block; font-size: 15px; font-weight: 700; line-height: 1.15; margin-top: 0; color: var(--text); }
-  /* 12-04 test.17：重置时间挪到桶卡右上角小字（绝对定位），底部行省掉，高度再降一档 */
-  .ag-cell .tr-reset { position: absolute; top: 4px; right: 8px; max-width: 70px; overflow: hidden; text-overflow: ellipsis;
-    font-size: 9px; line-height: 1.2; margin: 0; white-space: nowrap; color: var(--text-3); }
-  .ag-cell .tr-reset.soon { color: var(--err); font-weight: 600; }
-  .ag-cell .tr-meter { height: 4px; margin-top: 4px; border-radius: 2px; }
-  .ag-cell .tr-meter span { border-radius: 2px; }
+  .ag-cell.is-zero { background: color-mix(in srgb, var(--text-3) 8%, var(--surface));
+    border-color: color-mix(in srgb, var(--border-subtle) 75%, transparent); }
+  .ag-cell .ag-info { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .ag-cell .tr-q-name { display: block; font-size: 11px; font-weight: 600; line-height: 1.25; color: var(--text);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ag-cell.is-zero .tr-q-name { color: var(--text-3); }
+  .ag-cell .tr-reset { margin: 0; font-size: 10px; line-height: 1.25; color: var(--text-3);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ag-cell .tr-reset.soon { color: var(--ok); font-weight: 600; }
+  .ag-cell .tr-ring { display: inline-flex; align-items: center; gap: 5px; flex: 0 0 auto; }
+  .ag-cell .tr-ring svg { width: 18px; height: 18px; display: block; flex-shrink: 0; }
+  .ag-cell .tr-ring circle { fill: none; stroke-width: 2.3; }
+  .ag-cell .tr-ring .ring-bg { stroke: color-mix(in srgb, var(--text-2) 18%, transparent); }
+  .ag-cell.is-zero .tr-ring .ring-bg { stroke: color-mix(in srgb, var(--text-3) 26%, transparent); }
+  .ag-cell .tr-ring .ring-fg { stroke: var(--ok); stroke-linecap: round; }
+  .ag-cell .tr-ring .ring-fg.mid { stroke: var(--warn); }
+  .ag-cell .tr-ring.is-zero .ring-fg { opacity: 0; }
+  .ag-cell .tr-ring .ring-val { min-width: 44px; text-align: right; font-size: 12.5px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--ok); }
+  .ag-cell .tr-ring .ring-val.mid { color: var(--warn); }
+  .ag-cell .tr-ring .ring-val.zero { color: var(--text-3); }
+  @media (max-width: 480px) { .ag-grid { grid-template-columns: 1fr; } }
   .card .mirasim-windows { margin-top: 4px; padding-top: 4px; border-top: 1px dashed var(--border-subtle); }
   .tr-summary { display: flex; align-items: baseline; gap: 6px; font-size: 12px; margin-top: 6px; }
   .tr-sum-txt { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -648,14 +663,6 @@
                   <option value="collapsed" data-i18n="默认收起">默认收起</option>
                 </select>
               </div>
-              <div class="field">
-                <label data-i18n="AutoClaw 邀请码预填">AutoClaw 邀请码预填</label>
-                <div style="display:flex;gap:8px;align-items:center">
-                  <input class="input" id="cfg-ac-invite-default" style="width:180px" placeholder="CN5RTLJH">
-                  <button class="btn" id="cfg-ac-invite-ok" data-i18n="保存">保存</button>
-                </div>
-                <div class="hint" data-i18n="填写邀请码弹窗默认填入的码（通常填自己的码，给别的账号绑）；留空保存 = 清除预填。">填写邀请码弹窗默认填入的码（通常填自己的码，给别的账号绑）；留空保存 = 清除预填。</div>
-              </div>
               <div class="field" id="cfg-update-silent-field" hidden>
                 <label data-i18n="软件更新">软件更新</label>
                 <label class="check"><input type="checkbox" id="cfg-update-silent"> <span data-i18n="后台静默下载最新版本">后台静默下载最新版本</span></label>
@@ -670,11 +677,13 @@
                 <div class="hint" data-i18n="作用于所有出网请求：ZCode 上游、Qoder 国际版登录与凭据探测（按 IP 识别地区，国内直连会被拦）等。留空 = 清除代理，退回 HTTPS_PROXY 环境变量。">作用于所有出网请求：ZCode 上游、Qoder 国际版登录与凭据探测（按 IP 识别地区，国内直连会被拦）等。留空 = 清除代理，退回 HTTPS_PROXY 环境变量。</div>
                 <div style="display:flex;gap:8px;align-items:center;margin-top:6px"><button class="btn primary" id="znet-ok" data-i18n="保存出口">保存出口</button><span class="hint" id="znet-state"></span></div>
               </div>
-              <div class="field" id="cfg-client-dirs-field" hidden>
+              <div class="field" id="cfg-client-dirs-field">
                 <label data-i18n="自定义安装目录">自定义安装目录</label>
-                <div class="hint" data-i18n="客户端装在非常规位置（如 D:\Apps）导致「本机扫描不到」时，在这里手填各产品的安装目录（含 exe 的那一级）。留空 = 用默认探测。">客户端装在非常规位置（如 D:\Apps）导致「本机扫描不到」时，在这里手填各产品的安装目录（含 exe 的那一级）。留空 = 用默认探测。</div>
-                <div id="cfg-client-dirs" style="display:flex;flex-direction:column;gap:6px;margin-top:8px"></div>
-                <div style="display:flex;gap:8px;align-items:center;margin-top:8px"><button class="btn primary" id="cfg-client-dirs-ok" data-i18n="保存目录">保存目录</button><span class="hint" id="cfg-client-dirs-state"></span></div>
+                <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                  <button class="btn" id="cfg-client-dirs-open" data-i18n="配置安装目录">配置安装目录</button>
+                  <span class="hint" id="cfg-client-dirs-summary"></span>
+                </div>
+                <div class="hint" data-i18n="客户端装在非常规位置（如 D:\Apps）导致「本机扫描不到」时，点此在弹窗中手填各产品安装目录。">客户端装在非常规位置（如 D:\Apps）导致「本机扫描不到」时，点此在弹窗中手填各产品安装目录。</div>
               </div>
             </div>
         
@@ -872,7 +881,10 @@
             <button class="btn" id="dmt-open" style="display:none"></button>
           </span>
           <span id="qwk-actions" style="display:none"><button class="btn" id="qwkt-open" style="display:none"></button></span>
-          <span id="ac-actions" style="display:none"><button class="btn" id="act-open" style="display:none"></button></span>
+          <span id="ac-actions" style="display:none">
+            <button class="btn" id="act-invite-cfg"></button>
+            <button class="btn" id="act-open" style="display:none"></button>
+          </span>
           <span id="w-actions" style="display:none">
             <button class="btn" id="wt-act" title="领取临时活动（额外补偿 / 首月赠礼），用已存凭据批量领，免逐个网页点击"></button>
           </span>
@@ -1330,6 +1342,36 @@
     <div class="hint" id="my-invite-hint" style="white-space:pre-wrap"></div>
     <div id="my-invite-list" style="margin-top:10px;display:flex;flex-direction:column;gap:8px"></div>
     <div class="hint" id="my-invite-foot" style="margin-top:10px" data-i18n="好友用邀请码注册并登录后，双方各得 +5000 永久积分（每个邀请码名额有限，用完即止）。">好友用邀请码注册并登录后，双方各得 +5000 永久积分（每个邀请码名额有限，用完即止）。</div>
+  </div>
+</div>
+
+<!-- AutoClaw 邀请码预填（从面板设置移入 AutoClaw 产品线内：2026-12-07） -->
+<div class="mask" id="m-ac-invite-cfg">
+  <div class="modal sm" style="width:440px">
+    <div class="modal-title"><span data-i18n="AutoClaw 邀请码预填">AutoClaw 邀请码预填</span><button class="close" data-close>✕</button></div>
+    <div class="field" style="margin-bottom:0">
+      <label data-i18n="默认预填邀请码">默认预填邀请码</label>
+      <input class="input" id="cfg-ac-invite-default" placeholder="CN5RTLJH">
+      <div class="hint" data-i18n="填写邀请码弹窗默认填入的码（通常填自己的码，给别的账号绑）；留空保存 = 清除预填。">填写邀请码弹窗默认填入的码（通常填自己的码，给别的账号绑）；留空保存 = 清除预填。</div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn" data-close data-i18n="关闭">关闭</button>
+      <button class="btn primary" id="cfg-ac-invite-ok" data-i18n="保存">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- 自定义客户端安装目录（2026-12-07 由设置面板内联平铺拆为独立弹窗） -->
+<div class="mask" id="m-client-dirs">
+  <div class="modal">
+    <div class="modal-title"><span data-i18n="自定义安装目录">自定义安装目录</span><button class="close" data-close>✕</button></div>
+    <div class="hint" data-i18n="客户端装在非常规位置（如 D:\Apps）导致「本机扫描不到」时，在这里手填各产品的安装目录（含 exe 的那一级）。留空 = 用默认探测。">客户端装在非常规位置（如 D:\Apps）导致「本机扫描不到」时，在这里手填各产品的安装目录（含 exe 的那一级）。留空 = 用默认探测。</div>
+    <div id="cfg-client-dirs" style="display:flex;flex-direction:column;gap:6px;margin-top:10px"></div>
+    <div class="modal-actions">
+      <span class="hint" id="cfg-client-dirs-state" style="margin-right:auto"></span>
+      <button class="btn" data-close data-i18n="关闭">关闭</button>
+      <button class="btn primary" id="cfg-client-dirs-ok" data-i18n="保存目录">保存目录</button>
+    </div>
   </div>
 </div>
 
@@ -1946,12 +1988,14 @@ async function loadSettings() {
   try {
     const d = await api('/api/settings');
     state.sec = { enabled: Boolean(d.panelKeyEnabled), loaded: true };
-    // AutoClaw 绑码弹窗的默认预填码（面板设置 → 通用 里维护；空 = 不预填）
+    // AutoClaw 绑码弹窗的默认预填码（AutoClaw 产品页「邀请码预填」里维护；空 = 不预填）
     state.acInviteDefault = typeof d.autoclawInviteDefault === 'string' ? d.autoclawInviteDefault : '';
+    syncAcInviteCfgBtn();
     // 后台静默下载更新开关（桌面壳更新行为；缺省 true = 静默下载现状）
     state.updateSilentDownload = d.updateSilentDownload !== false;
-    // 自定义客户端安装目录（设置→通用，2026-11-30 通用机制）
+    // 自定义客户端安装目录（设置→通用入口打开独立弹窗维护，2026-11-30 通用机制）
     state.clientInstallDirs = d.clientInstallDirs && typeof d.clientInstallDirs === 'object' ? d.clientInstallDirs : {};
+    fillClientDirsSummary();
     if (!d.panelKeyEnabled) setKey('');   // 关闭后清掉本地缓存的旧密钥
     if (d.locale) renderLocale(d.locale);
     setLoadError('settings', null);
@@ -2044,9 +2088,8 @@ document.getElementById('cfg-update-silent')?.addEventListener('change', async (
 // ── 自定义客户端安装目录（设置 → 通用，2026-11-30 通用机制）：装在 D:/E: 盘等
 // 非常规位置导致「本机扫描不到」时的手填兜底。整份 map 存 settings.clientInstallDirs，
 // daemon 校验存在性并即时刷新进程内缓存（detect 家族全同步，只吃缓存）。
-// 渐进披露（2026-11-30 用户口径「自动检测不到再提示才合理」）：整块默认隐藏，只有
-// ①已配置过（必须可改可清）或 ②用户点过某页的「自定义安装目录」入口（检测失败那一刻）
-// 才出现；行清单默认只列「已配置 ∪ 库里有该线账号且客户端扫不到」，其余收进「显示全部」。
+// 2026-12-07：设置 → 通用常驻全量产品线输入框，不再依赖渐进隐藏（此前 .field 的
+// display:flex 压过 [hidden] 导致只剩标题/说明/保存按钮而输入框空白）。
 const CLIENT_DIR_LINES = [
   ['zcode', 'ZCode'], ['qoder', 'Qoder'], ['qwenwork', 'QwenWork'], ['workbuddy', 'WorkBuddy'],
   ['mirasim', 'mirasim'], ['catpaw', '妙手'], ['trae', 'Trae'], ['minimax', 'MiniMax'],
@@ -2064,31 +2107,25 @@ const CLIENT_DIR_PROVIDER_PREFIX = {
 };
 // 线 id → 该线是否有账号（provider 前缀匹配：qoder-cn/trae-intl/autoclaw-cn 都算本线）
 const hasLineAccount = (id) => (state.accounts || []).some((a) => String(a.provider || '').startsWith(CLIENT_DIR_PROVIDER_PREFIX[id]));
-// 线 id → 客户端扫不到（status 未回或显式 false 都算；undefined 时保守当扫不到？不——
-// 没跑过 status 就断「扫不到」是瞎报，只有 installed === false 才算数）
+// 线 id → 客户端扫不到：入口 chip 仍用它标「未检测到」，但输入框清单恒为全量。
 const lineUndetected = (id) => {
   const c = (state.status || {})[CLIENT_DIR_STATUS_KEY[id]];
   return Boolean(c) && c.installed === false;
 };
-// 默认列表 = 已配置 ∪ （有该线账号且扫不到）∪ 本次入口指定的线
-function clientDirsRelevant(forced) {
+let clientDirsReturnToSettings = false;
+function fillClientDirsSummary() {
+  const el = document.getElementById('cfg-client-dirs-summary');
+  if (!el) return;
   const map = state.clientInstallDirs || {};
-  return CLIENT_DIR_LINES.map(([id]) => id).filter((id) =>
-    map[id] || (hasLineAccount(id) && lineUndetected(id)) || id === forced);
+  const count = CLIENT_DIR_LINES.filter(([id]) => typeof map[id] === 'string' && map[id].trim()).length;
+  el.textContent = count > 0 ? T('已配置 {n} 项', { n: count }) : T('未配置（默认探测）');
 }
-let clientDirsShowAll = false;
 function fillClientDirs(opts) {
   const box = document.getElementById('cfg-client-dirs');
-  const field = document.getElementById('cfg-client-dirs-field');
-  if (!box || !field) return;
+  if (!box) return;
   const map = state.clientInstallDirs || {};
-  const configured = Object.keys(map).length > 0;
-  // 整块可见性：已配置（必须可改可清）或用户点过入口（检测失败那一刻才提示）
-  field.hidden = !(configured || state.clientDirsHint);
-  if (field.hidden) { box.innerHTML = ''; return; }
   const forced = opts && opts.focus;
-  const relevant = clientDirsRelevant(forced);
-  const lines = clientDirsShowAll ? CLIENT_DIR_LINES.map(([id]) => id) : relevant;
+  const lines = CLIENT_DIR_LINES.map(([id]) => id);
   box.innerHTML = lines.map((id) => {
     const label = (CLIENT_DIR_LINES.find((x) => x[0] === id) || [id, id])[1];
     const v = typeof map[id] === 'string' ? map[id] : '';
@@ -2097,18 +2134,21 @@ function fillClientDirs(opts) {
       + '<span style="min-width:84px;font-weight:600">' + esc(label) + (undetected ? ' <span class="dim">' + T('未检测到') + '</span>' : '') + '</span>'
       + '<input class="input cd-dir" data-product="' + id + '" style="flex:1" placeholder="' + esc(T('留空 = 默认探测')) + '" value="' + esc(v) + '">'
       + '</div>';
-  }).join('')
-    + '<div style="margin-top:4px"><button class="btn" id="cfg-client-dirs-all">'
-    + (clientDirsShowAll ? T('仅显示扫描不到的产品线') : T('显示全部产品线')) + '</button></div>';
+  }).join('');
   if (forced) {
     const el = box.querySelector('.cd-dir[data-product="' + forced + '"]');
     if (el) { el.focus(); el.scrollIntoView({ block: 'center' }); }
   }
 }
-// 切换钮渲染在 box 内，委托绑 box（别绑 field：公告用例的 vm 沙箱桩没有 .closest，
-// 链式 ?.closest 会当场 TypeError 拖挂整个脚本评估）
-document.getElementById('cfg-client-dirs')?.addEventListener('click', (e) => {
-  if (e.target.closest && e.target.closest('#cfg-client-dirs-all')) { clientDirsShowAll = !clientDirsShowAll; fillClientDirs(); }
+function openClientDirsModal(opts) {
+  clientDirsReturnToSettings = Boolean(opts && opts.returnToSettings);
+  const stateEl = document.getElementById('cfg-client-dirs-state');
+  if (stateEl) stateEl.textContent = '';
+  openModal('m-client-dirs');
+  fillClientDirs(opts && opts.focus ? { focus: opts.focus } : undefined);
+}
+document.getElementById('cfg-client-dirs-open')?.addEventListener('click', () => {
+  openClientDirsModal({ returnToSettings: true });
 });
 document.getElementById('cfg-client-dirs-ok')?.addEventListener('click', async () => {
   const stateEl = document.getElementById('cfg-client-dirs-state');
@@ -2121,9 +2161,11 @@ document.getElementById('cfg-client-dirs-ok')?.addEventListener('click', async (
   try {
     const r = await api('/api/settings', { method: 'PUT', json: { clientInstallDirs: map } });
     state.clientInstallDirs = map;
+    fillClientDirsSummary();
     if (stateEl) stateEl.textContent = '';
     const resolved = r && r.resolved ? r.resolved : {};
     const missing = Object.keys(map).filter((p) => !resolved[p]);
+    closeModal('m-client-dirs');
     toast(missing.length
       ? T('已保存，但 {lines} 的目录里没找到客户端 exe（装好后即生效）', { lines: missing.join('、') })
       : T('已保存，本机扫描立即按新目录生效'), !missing.length);
@@ -2135,12 +2177,20 @@ document.getElementById('cfg-client-dirs-ok')?.addEventListener('click', async (
 });
 
 // 产品页「客户端：未安装」/扫描空结果处的入口（渐进披露：失败那一刻才提示）。
-// 点击 = 展开设置里的「自定义安装目录」并定位到该线（hint 让整块可见）。
+// 点击 = 打开「自定义安装目录」弹窗并定位到该线。
 function clientDirsEntry(id) {
   return ' <button class="btn" data-cd-entry="' + esc(id) + '" style="margin-left:6px">' + T('自定义安装目录') + '</button>';
 }
 
-// AutoClaw 邀请码预填（面板设置 → 通用）：保存/清空都走 settings.autoclawInviteDefault
+// AutoClaw 邀请码预填（AutoClaw 产品线内）：保存/清空都走 settings.autoclawInviteDefault
+function syncAcInviteCfgBtn() {
+  const btn = document.getElementById('act-invite-cfg');
+  if (!btn) return;
+  btn.innerHTML = I.gift + T('邀请码预填');
+  btn.title = state.acInviteDefault
+    ? T('当前默认预填：{code}（点此修改或清除）', { code: state.acInviteDefault })
+    : T('设置填写好友邀请码时的默认预填码');
+}
 function fillAcInviteDefault() {
   const el = document.getElementById('cfg-ac-invite-default');
   if (el) el.value = String(state.acInviteDefault || '');
@@ -2152,8 +2202,13 @@ document.getElementById('cfg-ac-invite-ok')?.addEventListener('click', async () 
     const r = await api('/api/settings', { method: 'PUT', json: { autoclawInviteDefault: el.value.trim() } });
     state.acInviteDefault = String(r.autoclawInviteDefault ?? el.value.trim());
     el.value = state.acInviteDefault;
+    syncAcInviteCfgBtn();
+    closeModal('m-ac-invite-cfg');
     toast(state.acInviteDefault ? T('已保存') : T('已清除预填'), true);
   } catch (err) { toast(err.message, false); }
+});
+document.getElementById('cfg-ac-invite-default')?.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') document.getElementById('cfg-ac-invite-ok')?.click();
 });
 
 // ── 主题 ──
@@ -2202,7 +2257,7 @@ function initTheme() {
   document.addEventListener('click', (e) => {
     const st = $('m-settings');
     // target 已脱离 DOM = 点击者所在区域刚被重渲染（如组件显隐切换重建 comp-menu），不算「点外面」
-    if (st && st.classList.contains('show') && e.target.isConnected && !e.target.closest('#m-settings') && !e.target.closest('.head-setpop')) closeModal('m-settings');
+    if (st && st.classList.contains('show') && e.target.isConnected && !e.target.closest('#m-settings') && !e.target.closest('.head-setpop') && !e.target.closest('#m-client-dirs')) closeModal('m-settings');
   });
   window.addEventListener('scroll', closeHmenu, true);
   // 菜单项图标：与头部按钮同款 Lucide 描边（静态文字前插图标）
@@ -2470,6 +2525,19 @@ function trMeter(pct) {
   const w = Math.min(100, Math.max(0, pct)).toFixed(1);
   return '<div class="tr-meter"><span class="' + meterCls(pct) + '" style="width:' + w + '%"></span></div>';
 }
+// 官方 Usage 弹层同款环形百分比：SVG 描边弧长 = 剩余比例；
+// 反重力配色规则：≥70% 绿色（hi）、0%<额度<70% 橙色（mid，不用红色）、0% 置灰（zero）。
+function agRing(pct) {
+  const p = Math.min(100, Math.max(0, Number(pct) || 0));
+  const cls = p <= 0 ? 'zero' : p >= 70 ? 'hi' : 'mid';
+  const c = 2 * Math.PI * 6.5; // r=6.5，周长对齐 stroke-dasharray
+  const dash = (c * p / 100).toFixed(2);
+  return '<span class="tr-ring' + (p <= 0 ? ' is-zero' : '') + '" title="' + esc(fmtNum(pct) + '% ' + T('剩余')) + '">'
+    + '<svg viewBox="0 0 18 18" aria-hidden="true"><circle class="ring-bg" cx="9" cy="9" r="6.5"/>'
+    + '<circle class="ring-fg ' + cls + '" cx="9" cy="9" r="6.5" transform="rotate(-90 9 9)"'
+    + ' stroke-dasharray="' + dash + ' ' + c.toFixed(2) + '"/></svg>'
+    + '<span class="ring-val ' + cls + '">' + esc(fmtNum(pct) + '%') + '</span></span>';
+}
 function trLine(name, valHtml, title) {
   return '<div class="tr-line"' + (title ? ' title="' + esc(title) + '"' : '') + '><span class="tr-q-name">' + esc(name) + '</span><span class="tr-q-val">' + valHtml + '</span></div>';
 }
@@ -2480,17 +2548,13 @@ function creditHtml(a) {
   if (q.error) return '<div class="credit-line"><span class="dim" title="' + esc(T(q.error)) + '">' + T('积分读取失败：') + esc(q.error.slice(0, 40)) + '</span></div><div class="bar"></div>';
   if (q.empty) return T('<div class="credit-line"><span class="dim">无有效套餐（仅免费额度）</span></div><div class="bar"></div>');
 
-  // Antigravity（反重力）：账号一行卡，四个原生窗口桶横排在右侧。
-  // 每桶保留百分比、三档粗条与倒计时；短名给窄列看，完整桶名进 title 悬停可见。
+  // Antigravity（反重力）：账号一行卡，四个原生窗口桶 2×2 排列。
+  // 每桶按官方 Usage 弹层同款显示「环形百分比 + 剩余%」，并保留倒计时；
+  // 短名给窄列看，完整桶名进 title 悬停可见。
   // 上游某窗口无数据（用户截图 .ai 缺 Claude·GPT·5h）时补 0% 占位卡，保持每行四块。
   if (a.product === 'antigravity' && Array.isArray(q.parts) && q.parts.length) {
     const pctOf = (p) => Number.isFinite(p.remainingPercentage) ? Math.max(0, Math.min(100, p.remainingPercentage))
       : (p.total > 0 ? Math.max(0, Math.min(100, (p.remaining / p.total) * 100)) : 0);
-    const cell = (short, pct, p) => '<div class="ag-cell">'
-      + trLine(short, '<span class="' + meterCls(pct) + '">' + fmtNum(pct) + '%</span>', p ? p.name : T('该窗口暂无额度数据'))
-      + trMeter(pct)
-      + (p && p.resetAt ? '<div class="tr-reset" title="' + esc(fmtTime(p.resetAt)) + '">' + esc(relReset(p)?.text || '') + '</div>' : '')
-      + '</div>';
     const slots = [
       ['Gemini · 5h', (p) => !/每周|week/i.test(p.name || '') && !/claude|gpt/i.test(p.name || '')],
       ['Gemini · ' + T('每周'), (p) => /每周|week/i.test(p.name || '') && !/claude|gpt/i.test(p.name || '')],
@@ -2517,16 +2581,20 @@ function creditHtml(a) {
         const wk = found[fam === 0 ? 1 : 3];
         resetHtml = '<div class="tr-reset dim" title="' + esc(wk && wk.resetAt ? fmtTime(wk.resetAt) : T('随每周窗口重置恢复')) + '">' + T('随每周窗口重置恢复') + '</div>';
       } else if (p && p.resetAt) {
-        resetHtml = '<div class="tr-reset" title="' + esc(fmtTime(p.resetAt)) + '">' + esc(relReset(p)?.text || '') + '</div>';
+        const r = relReset(p);
+        const txt = r?.text || '';
+        resetHtml = '<div class="tr-reset' + (r?.soon ? ' soon' : '') + '" title="' + esc(fmtTime(p.resetAt) + (txt ? ' · ' + txt : '')) + '">' + esc(txt) + '</div>';
       } else if (p && p.unlimited) {
         resetHtml = '<div class="tr-reset dim">' + T('不限量') + '</div>';
       } else {
         resetHtml = '<div class="tr-reset dim">' + T('暂无重置信息') + '</div>';
       }
-      return '<div class="ag-cell">'
-        + trLine(short, '<span class="' + meterCls(pct) + '">' + fmtNum(pct) + '%</span>', p ? p.name : T('该窗口暂无额度数据'))
-        + trMeter(pct)
+      return '<div class="ag-cell' + (pct <= 0 ? ' is-zero' : '') + '">'
+        + '<div class="ag-info" title="' + esc(p ? p.name : T('该窗口暂无额度数据')) + '">'
+        + '<span class="tr-q-name">' + esc(short) + '</span>'
         + resetHtml
+        + '</div>'
+        + agRing(pct)
         + '</div>';
     }).join('');
     return '<div class="ag-grid">' + cells + '</div>';
@@ -3122,6 +3190,7 @@ function renderProd() {
   }
   $('ac-actions').style.display = prod === 'autoclaw' ? 'contents' : 'none';
   if (prod === 'autoclaw') {
+    syncAcInviteCfgBtn();
     const ac = (state.status && state.status.autoclawClient) || {};
     const canOpen = ac.installed && window.creditdaddy && typeof window.creditdaddy.openAutoclawClient === 'function';
     $('act-open').style.display = canOpen ? '' : 'none';
@@ -3579,6 +3648,12 @@ document.addEventListener('click', async (e) => {
       if (r && r.ok) toast(T('已启动 DuMate 客户端'));
       else toast((r && r.error) || T('无法打开 DuMate 客户端'), false);
     } catch (err) { toast(String(err && err.message || err), false); }
+    return;
+  }
+  if (e.target.closest('#act-invite-cfg')) {
+    fillAcInviteDefault();
+    openModal('m-ac-invite-cfg');
+    setTimeout(() => $('cfg-ac-invite-default')?.focus(), 30);
     return;
   }
   if (e.target.closest('#act-open')) {
@@ -5578,7 +5653,7 @@ async function autoclawInvite(id) {
   const prefill = preset && preset.toUpperCase() !== String(a.acInviteCode || '').toUpperCase() ? preset : '';
   const opts = {
     message: preset
-      ? T('默认填入预存的邀请码 {code}（可在面板设置 → 通用里修改）。绑定后邀请方得 1000 积分（上限 15 人、30 天内有效），每个账号只能被邀请一次，绑定后不可撤销。', { code: suggested })
+      ? T('默认填入预存的邀请码 {code}（可在 AutoClaw 页「邀请码预填」里修改）。绑定后邀请方得 1000 积分（上限 15 人、30 天内有效），每个账号只能被邀请一次，绑定后不可撤销。', { code: suggested })
       : suggested
         ? T('推荐使用邀请码 {code}（复制到下方即可）。绑定后邀请方得 1000 积分（上限 15 人、30 天内有效），每个账号只能被邀请一次，绑定后不可撤销。', { code: suggested })
         : T('绑定后邀请方得 1000 积分（上限 15 人、30 天内有效），每个账号只能被邀请一次，绑定后不可撤销。'),
@@ -6266,7 +6341,20 @@ function openModal(id) {
   if (id !== 'm-settings') { const st = $('m-settings'); if (st) st.classList.remove('show'); }
   $(id).classList.add('show');
 }
-function closeModal(id) { $(id).classList.remove('show'); if (id === 'm-add') deviceStop(); if (id === 'm-dialog') settleDialog(null); }
+function closeModal(id) {
+  $(id).classList.remove('show');
+  if (id === 'm-add') deviceStop();
+  if (id === 'm-dialog') settleDialog(null);
+  if (id === 'm-client-dirs' && clientDirsReturnToSettings) {
+    clientDirsReturnToSettings = false;
+    fillClientDirsSummary();
+    // 延后一拍再回显设置面板，避免同一次 click 冒泡到 document 误触「点外部关闭设置」
+    setTimeout(() => {
+      const m = $('m-client-dirs');
+      if (!m || !m.classList.contains('show')) openModal('m-settings');
+    }, 0);
+  }
+}
 
 // 页面内对话框（替代原生 confirm / prompt：面板嵌在飞牛桌面窗口里是跨域 iframe，原生弹框可能被浏览器拦截）
 // 返回 Promise：确认 → true / 输入的文本；取消 → false / null
@@ -7694,21 +7782,18 @@ $('set-tabs').addEventListener('click', (e) => {
   document.querySelectorAll('#set-tabs .tab').forEach((x) => x.classList.toggle('active', x === b));
   document.querySelectorAll('#m-settings .pane[data-set-pane]').forEach((p) => p.classList.toggle('active', p.dataset.setPane === b.dataset.setTab));
 });
-// 打开设置弹层（齿轮与「自定义安装目录」入口共用）。opts.clientDirsFocus：
-// 展开安装目录区块并定位到该产品线（渐进披露的入口路径——检测失败那一刻才提示）。
-async function openSettingsModal(opts) {
+// 打开设置弹层（右上角齿轮）
+async function openSettingsModal() {
   renderCompMenu();
   openModal('m-settings');
   // 每次打开都回到「通用」页签
   document.querySelectorAll('#set-tabs .tab').forEach((x) => x.classList.toggle('active', x.dataset.setTab === 'net'));
   document.querySelectorAll('#m-settings .pane[data-set-pane]').forEach((p) => p.classList.toggle('active', p.dataset.setPane === 'net'));
   await loadSettings();
-  if (opts && opts.clientDirsFocus) state.clientDirsHint = true;
   renderCompMenu();
   fillAutoCheckin();
-  fillAcInviteDefault();
   fillUpdateSilent();
-  fillClientDirs(opts && opts.clientDirsFocus ? { focus: opts.clientDirsFocus } : undefined);
+  fillClientDirsSummary();
   $('cfg-logs-display').value = logsDisplayDefault();
   // 网络出口（全局）：预填当前顺序与脱敏代理地址
   await loadZNet();
@@ -7727,7 +7812,7 @@ $('btn-comp').addEventListener('click', async () => {
 document.addEventListener('click', (e) => {
   const b = e.target.closest && e.target.closest('[data-cd-entry]');
   if (!b) return;
-  openSettingsModal({ clientDirsFocus: b.dataset.cdEntry });
+  openClientDirsModal({ focus: b.dataset.cdEntry });
 });
 $('comp-menu').addEventListener('click', (e) => {
   const toggle = e.target.closest && e.target.closest('[data-comp-toggle]');

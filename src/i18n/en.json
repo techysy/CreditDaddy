@@ -2937,5 +2937,14 @@
   "随每周窗口重置恢复": "Recovers when the weekly window resets",
   "暂无重置信息": "No reset info",
   "不限量": "Unlimited",
-  "账号套餐档位：": "Account plan tier: "
+  "账号套餐档位：": "Account plan tier: ",
+  "配置安装目录": "Configure directories",
+  "已配置 {n} 项": "{n} configured",
+  "未配置（默认探测）": "Not configured (default detection)",
+  "客户端装在非常规位置（如 D:\\Apps）导致「本机扫描不到」时，点此在弹窗中手填各产品安装目录。": "If a client is installed outside the usual locations (e.g. D:\\Apps) and local scanning cannot find it, click here to enter product install directories in a dialog.",
+  "邀请码预填": "Invite code preset",
+  "默认预填邀请码": "Default preset invite code",
+  "当前默认预填：{code}（点此修改或清除）": "Current preset: {code} (click to edit or clear)",
+  "设置填写好友邀请码时的默认预填码": "Set the default code prefilled when binding a friend's invite code",
+  "默认填入预存的邀请码 {code}（可在 AutoClaw 页「邀请码预填」里修改）。绑定后邀请方得 1000 积分（上限 15 人、30 天内有效），每个账号只能被邀请一次，绑定后不可撤销。": "The saved invite code {code} is filled in by default (editable via \"Invite code preset\" on the AutoClaw page). After binding, the inviter earns 1000 points (up to 15 invitees, valid 30 days); each account can be invited only once, and binding cannot be undone."
 }

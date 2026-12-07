@@ -28,7 +28,7 @@ process.env.CREDITDADDY_HOME = await fs.mkdtemp(path.join(os.tmpdir(), 'creditda
 
 const { DavTransport, DavError } = await import('../src/webdav.js');
 const wd = await import('../src/webdavBackup.js');
-const { sealTransfer, buildExportPayload } = await import('../src/transfer.js');
+const { sealTransfer, buildExportPayload, parseImport } = await import('../src/transfer.js');
 const { withAccounts, withState, saveSettings, normalizeAccountInput } = await import('../src/store.js');
 
 const md5 = (s) => crypto.createHash('md5').update(s).digest('hex');
@@ -306,8 +306,8 @@ test('C2 非备份格式 / 损坏文件 / 404 拒绝', async () => {
   const url = await s.url;
   try {
     await saveSettings({ webdav: { url, user: 'u', password: 'p', fileName: 'bad.json', lastBackupAt: null } });
-    // 远端是别的格式（10router 账号导出信封）：不是本工具的备份
-    const alien = sealTransfer(buildExportPayload([normalizeAccountInput({ provider: 'zcode', token: 'zcode-token-bad-1' })]), 'abcd');
+    // 远端是别的工具的信封载荷（本工具认识的信封里装着无关 format）：拒
+    const alien = sealTransfer({ format: 'someone-else-backup', accounts: [] }, 'abcd');
     s.store.set('/creditdaddy/bad.json', { body: Buffer.from(JSON.stringify(alien)), authz: '' });
     await assert.rejects(wd.restoreFromWebdav({ password: 'abcd' }), (e) => e.code === 'BAD_FORMAT');
     // 远端不是 JSON
@@ -319,6 +319,30 @@ test('C2 非备份格式 / 损坏文件 / 404 拒绝', async () => {
     // 测试连接（配好了才走得到网络层）
     await saveSettings({ webdav: { url, user: 'u', password: 'p', fileName: 'backup.json', lastBackupAt: null } });
     assert.equal(await wd.testWebdav(), true);
+  } finally { s.srv.close(); }
+});
+
+test('C3 互通：WebDAV 恢复可吃迁移导出文件（仅账号）；备份文件走导入链路来源标记正确', async () => {
+  const s = davServer();
+  const url = await s.url;
+  try {
+    await fs.rm(path.join(process.env.CREDITDADDY_HOME, 'accounts.json'), { force: true });
+    await saveSettings({ webdav: undefined });
+    // 导出格式（creditdaddy-accounts）信封放到远端：WebDAV 恢复应恢复账号、跳过设置/状态
+    const alien = sealTransfer(buildExportPayload([normalizeAccountInput({ provider: 'zcode', token: 'zcode-token-c3-1' })]), 'abcd');
+    s.store.set('/creditdaddy/mix.json', { body: Buffer.from(JSON.stringify(alien)), authz: '' });
+    await saveSettings({ webdav: { url, user: 'u', password: 'p', fileName: 'mix.json', lastBackupAt: null } });
+    const r = await wd.restoreFromWebdav({ password: 'abcd' });
+    assert.equal(r.added, 1);
+    assert.equal(r.settingsRestored, 0, '导出文件不带设置');
+    assert.equal(r.stateRestored, false, '导出文件不带状态');
+
+    // 反向：备份文件（creditdaddy-backup 信封）走导入链路（/api/import 同款 parseImport）
+    const bak = sealTransfer(await wd.buildBackupPayload(), 'abcd');
+    const parsed = parseImport(bak, { password: 'abcd' });
+    assert.equal(parsed.source, 'creditdaddy', '备份文件来源标 creditdaddy 而非 10router');
+    assert.equal(parsed.accounts.length, 1);
+    assert.equal(parsed.accounts[0].token, 'zcode-token-c3-1');
   } finally { s.srv.close(); }
 });
 

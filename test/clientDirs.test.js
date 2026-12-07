@@ -121,23 +121,32 @@ test('C daemon：GET 回显 + PUT 校验 + 缓存刷新 + 单独保存回 200', 
     '单独保存安装目录必须回 200（autoclawInviteDefault 400 误报同款教训）');
 });
 
-test('D 面板：区块/保存/回滚在场，线名清单与 clientDirs 在册产品线一致', () => {
+test('D 面板：设置里收成弹窗入口 + 独立弹窗全量渲染/保存回滚/返回设置 + 线名清单一致', () => {
   const p = read('src', 'panel.html');
-  assert.match(p, /id="cfg-client-dirs"/, '安装目录区块没渲染容器');
-  assert.match(p, /id="cfg-client-dirs-ok"/, '保存按钮丢了');
+  const settingsBlock = p.slice(p.indexOf('id="m-settings"'), p.indexOf('<!-- 聚合菜单'));
+  const modalBlock = p.slice(p.indexOf('id="m-client-dirs"'), p.indexOf('<!-- ZCode 自动领取计划'));
+  assert.match(settingsBlock, /id="cfg-client-dirs-open"/, '设置面板缺少「配置安装目录」弹窗入口按钮');
+  assert.match(settingsBlock, /id="cfg-client-dirs-summary"/, '设置面板缺少已配置数量摘要');
+  assert.ok(!/id="cfg-client-dirs"/.test(settingsBlock), '13 条安装目录输入框不应再直接平铺在设置面板内');
+  assert.match(modalBlock, /id="cfg-client-dirs"/, '独立弹窗缺安装目录容器');
+  assert.match(modalBlock, /id="cfg-client-dirs-ok"/, '独立弹窗缺保存按钮');
   assert.match(p, /state\.clientInstallDirs = d\.clientInstallDirs/, 'loadSettings 没灌 state');
-  assert.match(p, /fillClientDirs\(opts && opts\.clientDirsFocus \? \{ focus: opts\.clientDirsFocus \} : undefined\);/, '打开设置弹窗没按入口渲染清单');
+  assert.match(p, /openClientDirsModal\(\{ returnToSettings: true \}\)/, '从设置面板打开弹窗未标记返回设置');
+  assert.match(p, /closeModal\('m-client-dirs'\)/, '保存目录成功后未关闭独立弹窗');
+  assert.match(p, /if \(id === 'm-client-dirs' && clientDirsReturnToSettings\)/, '关闭安装目录弹窗未处理返回设置面板');
   assert.match(p, /method: 'PUT', json: \{ clientInstallDirs: map \}/, '保存没发全量 map');
   assert.match(p, /fillClientDirs\(\);\s*\/\/ 存失败回滚/, '存失败没回滚输入框');
-  // 渐进披露（2026-11-30 用户口径「自动检测不到再提示才合理」）：
-  // 整块默认隐藏，只有已配置或点过入口才可见；入口挂在「未安装」chip 与扫描空结果处。
-  assert.match(p, /id="cfg-client-dirs-field" hidden/, '区块必须默认隐藏');
-  assert.match(p, /field\.hidden = !\(configured \|\| state\.clientDirsHint\)/,
-    '可见性规则丢了：已配置（可改可清）∪ 点过入口才显示');
+  const fill = p.slice(p.indexOf('function fillClientDirs('), p.indexOf('function openClientDirsModal('));
+  assert.match(fill, /if \(!box\) return;/, '缺少 DOM 守卫');
+  assert.match(fill, /const lines = CLIENT_DIR_LINES\.map\(\(\[id\]\) => id\);/, '必须直接渲染全部产品线输入框');
+  assert.match(fill, /box\.innerHTML = lines\.map/, '输入框清单没写进容器');
+  assert.ok(!/clientDirsShowAll|cfg-client-dirs-all/.test(fill), '残留「显示全部」折叠会再次让输入框看不见');
+  assert.ok(!/state\.clientDirsHint/.test(p), '残留 clientDirsHint 隐藏条件会让输入框再次消失');
+  // 产品页「未安装」/扫描空结果处的快捷入口仍保留：点击直接打开独立弹窗并定位到对应产品线。
   assert.match(p, /function clientDirsEntry\(id\)/, '入口按钮辅助丢了');
   assert.match(p, /data-cd-entry="/, '入口按钮标记丢了');
   assert.match(p, /closest\('\[data-cd-entry\]'\)/, '入口点击委托丢了');
-  assert.match(p, /openSettingsModal\(\{ clientDirsFocus: b\.dataset\.cdEntry \}\)/, '入口没定位到设置里的该线');
+  assert.match(p, /openClientDirsModal\(\{ focus: b\.dataset\.cdEntry \}\)/, '入口没打开弹窗并定位到该线');
   assert.match(p, /clientDirsEntry\('workbuddy'\)|clientDirsEntry\('loomy'\)|clientDirsEntry\('catpaw'\)|clientDirsEntry\('mirasim'\)/,
     '产品页「未安装」处没挂入口');
   assert.match(p, /clientDirsEntry\(state\.addProduct/, '本机导入扫描空结果处没挂入口');

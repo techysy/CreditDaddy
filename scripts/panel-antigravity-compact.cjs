@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /**
- * 反重力额度卡「示意图复刻」DOM 桩（零依赖）：
- * 从 src/panel.html 抽真实内联脚本，在 vm 里跑三个账号的真实 renderProd / creditHtml，
- * 核对你批准的那张图：账号一行卡，右侧四个**独立浅灰圆角小卡**横排，每桶大字百分比
- * 按绿/黄/红分档上色、粗水位条、重置倒计时、完整桶名进 title；不是小字细线版。
- * 出口码 0 + stdout 含 ANTIGRAVITY COMPACT OK 表示全部断言通过。
+ * 反重力额度卡「官方环形百分比」DOM 桩（零依赖）：
+ * 从 src/panel.html 抽真实内联脚本，在 vm 里跑五个账号的真实 renderProd / creditHtml，
+ * 核对优化后布局：账号两列并排、桶卡 2×2，左列上下放「模型·周期 + 重置时间」（常规流不重叠），
+ * 右列放「SVG 圆环 + 三态彩色百分比」（≥70 绿 / 0<p<70 橙 / 0% 置灰并隐去圆点留空轨）；
+ * 完整桶名进 title，族零传染/缺桶 0% 逻辑保留。出口码 0 + stdout 含 ANTIGRAVITY COMPACT OK。
  */
 'use strict';
 const fs = require('node:fs');
@@ -77,8 +77,8 @@ const accounts = [
   ['ag-dev', '.dev', [100, 100, 100, 100]],
   ['ag-cn', '余师洋', [100, 100, 100, 100]],
   ['ag-ai', '.ai', [100, 0, 0, 0]],  // 12-04 截图实况：Gemini·每周真 0 → 同族 Gemini·5h 强制 0；Claude 族两桶本来 0
-  ['ag-mid', '.mid', [85.35, 59.17, 100, 100]],  // 中段档大字统一黑、水位条仍三档着色
-  ['ag-partial', '.partial', [100, 26.57], true],  // 只回 2 桶，另 2 桶应补 0% 占位
+  ['ag-mid', '.mid', [85.35, 59.17, 100, 100]],  // 圆环与百分比数字按三态着色（≥70 绿 / 0<p<70 橙 / 0% 置灰）
+  ['ag-partial', '.partial', [100, 26.57], true],  // 只回 2 桶（26.57% 也走橙色不用红），另 2 桶应补 0% 占位并置灰
 ];
 const names = ['Gemini Models · 5 小时窗口', 'Gemini Models · 每周窗口', 'Claude and GPT models · 5 小时窗口', 'Claude and GPT models · 每周窗口'];
 const shortNames = ['Gemini · 5h', 'Gemini · 每周', 'Claude · GPT · 5h', 'Claude · 每周'];
@@ -97,16 +97,18 @@ check(elemFor('list').classList.contains('ag-list'), '反重力列表容器没�
 const cards = listHtml.split('<div class="card"').slice(1);
 check(cards.length === accounts.length, `反重力页应渲染 ${accounts.length} 张卡，实际 ${cards.length} 张`);
 
-const tier = (p) => (p >= 70 ? 'hi' : p >= 30 ? 'mid' : 'low');
+const tier = (p) => (p <= 0 ? 'zero' : p >= 70 ? 'hi' : 'mid');
 for (const [idx, [id, name, pcts, partial]] of accounts.entries()) {
   const card = cards[idx] || '';
   check(card.includes(`data-id="${id}"`), `第 ${idx + 1} 张卡不是 ${id}`);
   check(card.includes(`>${name}<`) || card.includes(name), `${name} 账号名未渲染`);
   check(card.includes('<div class="ag-grid">'), `${name} 未使用 ag-grid 小卡行`);
-  check((card.match(/class="ag-cell"/g) || []).length === 4, `${name} 的 ag-cell 不是 4 个`);
-  const cells = card.split('<div class="ag-cell">').slice(1);
+  check((card.match(/class="ag-cell(?:\s+is-zero)?"/g) || []).length === 4, `${name} 的 ag-cell 不是 4 个`);
+  const cells = card.split(/<div class="ag-cell(?:\s+is-zero)?">/).slice(1);
+  const rawCells = card.match(/<div class="ag-cell(?:\s+is-zero)?">/g) || [];
   for (let i = 0; i < 4; i++) {
     const cell = cells[i] || '';
+    const rawOpen = rawCells[i] || '';
     check(cell.includes(shortNames[i]) || cell.includes(names[i]), `${name} 第 ${i + 1} 桶缺短名`);
     if (partial && i >= 2) {
       check(cell.includes('该窗口暂无额度数据'), `${name} 第 ${i + 1} 个缺桶未标「暂无额度数据」`);
@@ -118,9 +120,21 @@ for (const [idx, [id, name, pcts, partial]] of accounts.entries()) {
     const famIdx = i < 2 ? 0 : 1;
     const shown = (id === 'ag-ai' && i === 0) ? 0 : expected;  // ag-ai 每周真 0 → 同族 5h 被传染为 0
     const shownCls = tier(shown);
-    check(cell.includes('">' + String(shown) + '%</span>'), `${name} 第 ${i + 1} 桶大字百分比数值不对（应为 ${shown}%）`);
-    check(/class="tr-q-val"[^>]*>/.test(cell) && !/class="tr-q-val (hi|mid|low)"/.test(cell), `${name} 第 ${i + 1} 桶大字不该带彩色类`);
-    check(new RegExp('tr-meter"><span class="' + shownCls + '" style="width:' + shown.toFixed(1) + '%"').test(cell), `${name} 第 ${i + 1} 桶水位条分档不对（应 ${shownCls} ${shown}%）`);
+    // 12-07 优化版：左列 ag-info（模型名+重置行）与右列 tr-ring（SVG 圆环+彩色百分比）并排不重叠
+    check(/<div class="ag-info"/.test(cell), `${name} 第 ${i + 1} 桶缺左列 ag-info 容器`);
+    check(/<span class="tr-ring/.test(cell), `${name} 第 ${i + 1} 桶缺 SVG 圆环`);
+    check(/<svg viewBox="0 0 18 18"/.test(cell), `${name} 第 ${i + 1} 桶圆环不是 SVG`);
+    check(new RegExp('class="ring-fg ' + shownCls + '"').test(cell), `${name} 第 ${i + 1} 桶圆环分档不对（应 ${shownCls}）`);
+    const circumference = 2 * Math.PI * 6.5;
+    const expectedDash = (circumference * shown / 100).toFixed(2);
+    check(cell.includes('stroke-dasharray="' + expectedDash + ' ' + circumference.toFixed(2) + '"'), `${name} 第 ${i + 1} 桶圆环弧长不对（应 ${expectedDash}/${circumference.toFixed(2)}）`);
+    check(cell.includes('<span class="ring-val ' + shownCls + '">' + String(shown) + '%</span>'), `${name} 第 ${i + 1} 桶环形百分比数值或分档类不对（应为 ${shownCls} ${shown}%）`);
+    if (shown === 0) {
+      check(rawOpen.includes('is-zero'), `${name} 第 ${i + 1} 桶 0% 桶卡容器未标 is-zero 置灰`);
+      check(cell.includes('class="tr-ring is-zero"'), `${name} 第 ${i + 1} 桶 0% 未标 is-zero`);
+    } else {
+      check(!rawOpen.includes('is-zero'), `${name} 第 ${i + 1} 桶非 0% 不应标 is-zero`);
+    }
     // 12-04 test.16：重置行每桶必有，绝不留白——被传染显「随每周窗口重置恢复」，
     // 正常显倒计时，其余（含缺桶占位）显「暂无重置信息」灰字
     check(/<div class="tr-reset/.test(cell), `${name} 第 ${i + 1} 桶缺重置行（0% 也不能空着）`);
@@ -133,8 +147,9 @@ for (const [idx, [id, name, pcts, partial]] of accounts.entries()) {
   if (!partial) check(card.includes('7 天 后重置'), `${name} 缺每周倒计时`);
   if (id === 'ag-ai') {
     // 12-04 test.15：每周真 0（数据在、值为 0）→ 同族 5h 显示 0%；
-    // test.16：被传染桶改显「随每周窗口重置恢复」，每周桶自己的倒计时保留
-    check(card.includes('>0%<'), '.ai 族零传染后 5h 桶没显示 0%');
+    // test.16：被传染桶改显「随每周窗口重置恢复」，每周桶自己的倒计时保留；
+    // 12-07 置灰规则：0% 整体置灰（ring-val.zero），不再用红色
+    check(card.includes('ring-val zero">0%</span>'), '.ai 族零传染后 5h 桶没显示灰色 0%');
     check(card.includes('随每周窗口重置恢复'), '.ai 缺「随每周窗口重置恢复」行');
   }
   check(card.includes('data-act="quota"'), `${name} 的手动刷新按钮丢了`);
@@ -157,12 +172,20 @@ evalIn(`state.view = 'qoder'; state.accounts = [{ id: 'q1', provider: 'qoder', p
 check(!elemFor('list').classList.contains('ag-list'), '切到 Qoder 页后 ag-list 没摘掉');
 check(!elemFor('list')._innerHTML.includes('ag-grid'), 'Qoder 页混进了反重力额度卡');
 
-// CSS 门钉（test.17 收紧口径）：浅灰圆角小卡 + 15px 大字统一正文色 + 4px 水位条三档配色 + 重置行右上角
-check(/\.ag-cell\s*\{[^}]*border-radius:\s*8px[^}]*background:\s*var\(--tertiary\)/.test(html), 'ag-cell 的浅灰圆角小卡样式不在样式表（底色用面板 --tertiary）');
-check(/\.ag-cell \.tr-q-val\s*\{[^}]*font-size:\s*15px[^}]*color:\s*var\(--text\)/.test(html), '大字百分比未收紧到 15px / 未统一正文色');
-check(!/\.ag-cell \.tr-q-val\.(mid|low)\s*\{/.test(html), '大字百分比仍带 mid/low 彩色类（应统一黑色）');
-check(/\.ag-cell \.tr-meter\s*\{[^}]*height:\s*4px/.test(html), '4px 水位条样式不在样式表');
-check(/\.ag-cell \.tr-reset\s*\{[^}]*position:\s*absolute[^}]*top:\s*4px[^}]*right:\s*8px/.test(html), '重置行未挪到桶卡右上角（绝对定位小字）');
+// CSS 门钉：浅灰圆角小卡 flex 左右双区 + 绿色(≥70)/橙色(0<p<70)/置灰(0%)三态配色 + 禁止反重力卡出现红色 var(--err)
+check(/\.ag-cell\s*\{[^}]*display:\s*flex[^}]*justify-content:\s*space-between[^}]*border-radius:\s*9px[^}]*background:\s*var\(--tertiary\)/.test(html), 'ag-cell 的 flex 左右双区样式不在样式表');
+check(/\.ag-cell\.is-zero\s*\{[^}]*background:/.test(html), 'ag-cell 0% 置灰弱化背景样式不在样式表');
+check(/\.ag-cell\.is-zero \.tr-q-name\s*\{\s*color:\s*var\(--text-3\)/.test(html), 'ag-cell 0% 标题置灰样式不在样式表');
+check(/\.ag-cell \.ag-info\s*\{[^}]*flex-direction:\s*column/.test(html), 'ag-info 左侧上下排版样式不在样式表');
+check(!/\.ag-cell \.tr-reset\s*\{[^}]*position:\s*absolute/.test(html), 'tr-reset 仍为绝对定位（会与右侧圆环重叠）');
+check(/\.ag-cell \.tr-reset\.soon\s*\{\s*color:\s*var\(--ok\)/.test(html), 'ag-cell 临近重置高亮未使用绿色 var(--ok)');
+check(/\.ag-cell \.tr-ring\s*\{[^}]*display:\s*inline-flex[^}]*gap:\s*5px/.test(html), '环形百分比容器样式不在样式表（圆环+文字并排、不撑宽）');
+check(/\.ag-cell \.tr-ring \.ring-fg\.mid\s*\{\s*stroke:\s*var\(--warn\)/.test(html), '圆环橙色档配色不在样式表');
+check(/\.ag-cell \.tr-ring \.ring-val\s*\{[^}]*color:\s*var\(--ok\)/.test(html), '百分比数字默认绿档配色不在样式表');
+check(/\.ag-cell \.tr-ring \.ring-val\.mid\s*\{\s*color:\s*var\(--warn\)/.test(html), '百分比数字橙色档配色不在样式表');
+check(/\.ag-cell \.tr-ring \.ring-val\.zero\s*\{\s*color:\s*var\(--text-3\)/.test(html), '百分比数字 0% 置灰配色不在样式表');
+check(/\.ag-cell \.tr-ring\.is-zero \.ring-fg\s*\{\s*opacity:\s*0/.test(html), '0% 圆环未隐藏起点圆点');
+check(!/\.ag-cell[^}]*var\(--err\)/.test(html), 'ag-cell 样式中仍残留红色 var(--err)');
 check(/\.ag-tier\s*\{[^}]*border:\s*1px solid var\(--border\)[^}]*border-radius:\s*6px/.test(html), 'Pro 档位描边小徽标样式不在样式表');
 
 Date.now = origNow;
@@ -170,5 +193,5 @@ if (fails.length) {
   console.error('COMPACT FAIL:\n- ' + fails.join('\n- '));
   process.exit(1);
 }
-console.log('ANTIGRAVITY COMPACT OK: 账号卡硬两列并排、桶卡 2×2（5h+每周同系列同排），大字统一正文黑+整卡再收紧（重置行右上角小字、底部行省掉），族零传染且重置行每桶必有（0% 显「随每周窗口重置恢复」/无数据显「暂无重置信息」，不留白），呼吸灯/Pro/缺桶补 0% 齐全');
+console.log('ANTIGRAVITY COMPACT OK: 账号卡硬两列并排、桶卡 2×2（5h+每周同系列同排），左右双区布局（左列模型·周期+重置行不重叠，右列 18px SVG 圆环+绿/橙/置灰三态百分比），0% 整体置灰，呼吸灯/Pro/缺桶补 0% 齐全');
 process.exit(0);

@@ -13,7 +13,7 @@
  */
 
 import { DavTransport, DavError } from './webdav.js';
-import { sealTransfer, openTransfer, parseImport, TransferError, buildExportPayload } from './transfer.js';
+import { sealTransfer, openTransfer, parseImport, TransferError, buildExportPayload, EXPORT_FORMAT } from './transfer.js';
 import { importAccounts } from './accounts.js';
 import { loadAccounts, loadSettings, saveSettings, loadState, withState } from './store.js';
 import { normalizeLocale } from './i18n.js';
@@ -201,19 +201,24 @@ function findAccount(list, item) {
 /**
  * 应用备份载荷：账号走 parseImport → importAccounts（去重合并），设置按白名单校验后合并，
  * state 按账号 ID 重绑后写入（新机器导入会生成新 ID，旧 ID 的签到/网关/风控标记必须跟过去）。
+ * 与导出备份互通：creditdaddy-accounts（含更名前的 qoderdaddy）迁移文件也能恢复——
+ * 这类文件只带账号，设置 / 状态按不存在处理。
  */
+const OWN_BACKUP_FORMATS = new Set([BACKUP_FORMAT, EXPORT_FORMAT, 'qoderdaddy-accounts']);
+
 export async function applyBackup(payload) {
-  if (!payload || payload.format !== BACKUP_FORMAT) {
+  if (!payload || !OWN_BACKUP_FORMATS.has(payload.format)) {
     throw new WebdavError('BAD_FORMAT', '不是 CreditDaddy 备份文件（format 不符）');
   }
-  if (payload.version !== BACKUP_VERSION) {
+  const full = payload.format === BACKUP_FORMAT;
+  if (full && payload.version !== BACKUP_VERSION) {
     throw new WebdavError('BAD_VERSION', `不支持的备份版本 ${payload.version}`);
   }
   if (!Array.isArray(payload.accounts)) {
     throw new WebdavError('BAD_FORMAT', '备份文件缺少账号列表');
   }
-  const s = payload.settings && typeof payload.settings === 'object' ? payload.settings : {};
-  const patch = validateTransferableSettings(s);       // 先校验，失败时一个字节都不写
+  const s = full && payload.settings && typeof payload.settings === 'object' ? payload.settings : {};
+  const patch = full ? validateTransferableSettings(s) : {};       // 先校验，失败时一个字节都不写
   const before = await loadAccounts();
   const parsed = parseImport(payload.accounts, {});
   // parseImport 会重建账号行并丢掉 id，所以旧 ID 必须从原始备份行取；
@@ -231,7 +236,7 @@ export async function applyBackup(payload) {
   }
 
   if (Object.keys(patch).length) await saveSettings(patch);
-  const stateRestored = payload.state && typeof payload.state === 'object' && Object.keys(payload.state).length > 0;
+  const stateRestored = full && payload.state && typeof payload.state === 'object' && Object.keys(payload.state).length > 0;
   if (stateRestored) {
     // 走队列合并：state.json 还有签到轮/网关等写入方，不能整份覆盖（store.js:390）。
     await withState((fresh) => {
