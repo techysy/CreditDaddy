@@ -2280,6 +2280,42 @@ async function handleApi(req, res, url) {
     }
   }
 
+  // ── Loomy 2.0 微信扫码登录（官网 workspace 协议）──
+  if (p === '/api/loomy/wechat/qr' && method === 'POST') {
+    try {
+      const { createLoomyWechatQr } = await import('./loomyWechat.js');
+      return json(res, 200, { success: true, ...(await createLoomyWechatQr()) });
+    } catch (e) {
+      return json(res, 400, { error: e.message });
+    }
+  }
+  if (p === '/api/loomy/wechat/login' && method === 'POST') {
+    const body = await readBody(req).catch(() => ({}));
+    try {
+      const { exchangeLoomyWechat } = await import('./loomyWechat.js');
+      const { credential, webCookie } = await exchangeLoomyWechat(body?.callback);
+      const result = await addAccount({
+        provider: 'loomy',
+        token: credential.session,
+        uid: credential.userId || null,
+        name: credential.userId ? `Loomy (${credential.userId.slice(-8)})` : 'Loomy (微信)',
+        expiresAt: Number.isFinite(credential.expiresAt) ? new Date(credential.expiresAt).toISOString() : null,
+        source: 'wechat-qr',
+        meta: {
+          loomyVersion: 2,
+          loomyCoreSession: credential,
+          ...(webCookie ? { loomyWebSession: { cookie: webCookie, capturedAt: new Date().toISOString() } } : {}),
+          loggedInAt: new Date().toISOString(),
+        },
+      }, { trusted: true });
+      const account = result.account;
+      logger.info('DAEMON', 'Loomy 微信扫码登录成功:{name}{dup}', { name: account.name || account.uid, dup: result.duplicate ? '(已有账号,凭据已更新)' : '' });
+      return json(res, 200, { success: true, duplicate: Boolean(result.duplicate), account: publicAccount(account) });
+    } catch (e) {
+      return json(res, 400, { error: e.message, ...(e.needPhone ? { needPhone: true } : {}) });
+    }
+  }
+
   // ── AutoClaw 国内版（+86）短信直登：CD 独占的小号（口径 (a)，见 docs/autoclaw-login-invite-sync-feasibility.md） ──
   if (p === '/api/autoclaw-cn/sms/send' && method === 'POST') {
     const body = await readBody(req).catch(() => ({}));
