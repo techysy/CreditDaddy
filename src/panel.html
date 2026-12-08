@@ -1786,7 +1786,7 @@ const PROV = {
   lobsterai: { prod: 'lobsterai', prodLabel: 'LobsterAI', region: '', cls: '' },
 };
 // 支持每日签到的产品（ZCode / mirasim / 妙手 额度靠套餐、按笔额度或滚动窗口发放，不做签到）
-const CHECKIN_PRODUCTS = new Set(['qoder', 'workbuddy', 'trae', 'minimax', 'quwork', 'autoclaw', 'lobsterai']);
+const CHECKIN_PRODUCTS = new Set(['qoder', 'workbuddy', 'trae', 'minimax', 'loomy', 'quwork', 'autoclaw', 'lobsterai']);
 // 账号会话卡支持「立即签到」的站点：provider 在 providers.js 挂了 checkin 且非 entryOnly
 const FREE_CHECKIN_SITES = new Set(['lingxi', 'meoo', 'doubao']);
 const CLIENT_LABEL = { qoder: 'Qoder', qwenwork: 'QwenWork', workbuddy: 'WorkBuddy', zcode: 'ZCode', mirasim: 'mirasim', catpaw: '妙手', trae: 'Trae', minimax: 'MiniMax', loomy: 'Loomy', dumate: 'DuMate', quwork: 'QuWork', autoclaw: 'AutoClaw', meoo: 'Meoo', doubao: '豆包' };
@@ -2889,7 +2889,7 @@ function cardHtml(a) {
     + (a.product === 'lobsterai' ? T('<button class="icon-btn" data-act="my-invite" title="我的邀请码（查看本账号的邀请码、已邀请人数与阶段奖励，复制分享）">') + I.invite + '</button>' : '')
     + (canCheckin && a.provider !== 'workbuddy-intl' ? '<button class="icon-btn' + (state.busy[a.id] ? ' busy' : '') + '" data-act="checkin" title="' + T('立即领取') + '">' + (state.busy[a.id] ? I.refresh : I.play) + '</button>' : '')
     + (a.qoderWebDead ? '<button class="icon-btn" data-act="webrenew" title="' + T('账号会话已失效——打开登录窗口重新授权，关闭窗口时自动补 cookie（API token 不受影响）') + '">' + I.swap + '</button>' : '')
-    + (a.canSwitch && !isCurrent && st.cls !== 'fail' ? (a.codebuddyIdeFlavor ? '<button class="icon-btn" data-act="switch" title="' + esc(T('切换 CodeBuddy IDE 到此账号')) + '">' + I.swap + '</button>' : T('<button class="icon-btn" data-act="switch" title="切换 ') + (CLIENT_LABEL[a.product] ? T(CLIENT_LABEL[a.product]) : prodLabel(a.product)) + T(' 客户端到此账号">') + I.swap + '</button>') : '')
+    + (a.canSwitch && !isCurrent && st.cls !== 'fail' && !(a.product === 'loomy' && state.status?.loomyClient?.isV2) ? (a.codebuddyIdeFlavor ? '<button class="icon-btn" data-act="switch" title="' + esc(T('切换 CodeBuddy IDE 到此账号')) + '">' + I.swap + '</button>' : T('<button class="icon-btn" data-act="switch" title="切换 ') + (CLIENT_LABEL[a.product] ? T(CLIENT_LABEL[a.product]) : prodLabel(a.product)) + T(' 客户端到此账号">') + I.swap + '</button>') : '')
     + T('<button class="icon-btn" data-act="quota" title="刷新积分">') + I.refresh + '</button>'
     + T('<button class="icon-btn del" data-act="del" title="删除（点两次确认）">') + I.trash + '</button>'
     + '</div></div>'
@@ -3063,7 +3063,7 @@ const EMPTY_TIP = {
   catpaw: '还没有妙手账号。<br>点「添加账号」可读取本机妙手（美团 CatPaw）客户端当前登录的账号（本地解密凭据，token 不出本机）。',
   trae: '还没有 Trae 账号。<br>点「添加账号 → 本机导入」可读取本机 Trae 客户端当前登录的账号（本地解密 storage.json 凭据，token 不出本机），或用「浏览器登录」走官方授权码流程直接添加（无需客户端）。多账号可混合两种方式逐个添加。',
   minimax: '还没有 MiniMax 账号。<br>点「添加账号 → 本机导入」可读取本机 MiniMax Code 客户端当前登录的账号，或用浏览器登录 / 粘贴 Bearer Token 添加。',
-  loomy: '还没有 Loomy 账号。<br>点「添加账号 → 本机导入」可读取本机 Loomy 客户端当前登录的账号（Token 有效期约 14 天，免客户端运行），支持多账号保存切换，并可一键同步给 10Router 网关。',
+  loomy: '还没有 Loomy 账号。<br>点「添加账号 → 本机导入」可读取本机 Loomy 客户端当前登录的账号（支持 Loomy 2.0 ~/.loomy 本地解密，Token 有效期约 14 天），每日签到可领 5,000 积分，并可一键同步给 10Router 网关。',
   dumate: '还没有 DuMate 账号。<br>点「添加账号 → 本机导入」可读取本机 DuMate 百度搭子客户端当前登录的账号（本地解密会话 Cookie，凭据不出本机）；或在「账号会话」页走浏览器登录个人版入口捕获。每日自动领取登录赠送积分，并可一键同步给 10Router 网关。',
   quwork: '还没有 QuWork 账号。<br>点「添加账号 → 本机导入」读取本机 QuWork 客户端（人人租 QurWork）当前登录的账号（本地只读 %APPDATA%\\qurwork-desktop\\qurwork-desktop.sqlite，凭据不出本机）。每日自动签到领积分，可查看/填写邀请码（订单号/积分兑换码/邀请码均可兑换），并可一键同步给 10Router 网关。',
   meoo: '还没有 Meoo 账号。<br>到「账号会话」页点 Meoo 行的「网页版」登录 meoo.com（阿里云账号手机号 + 短信）后自动捕获，每日首登积分自动领取。',
@@ -3535,7 +3535,7 @@ function renderStatus() {
     n.innerHTML = T('<div class="z-row"><span class="z-label">浏览器登录</span><span class="z-text">CD 自持 LobsterAI 登录凭据（与桌面端、10Router 各登各的，互不作废），每日自动签到 +100 积分（奖励积分 30 天有效）；余额 = 免费积分 + 奖励积分。</span></div>');
   } else if (state.view === 'loomy') {
     n.style.display = '';
-    n.innerHTML = T('<div class="z-row"><span class="z-label">本机凭据</span><span class="z-text">由本机 Loomy 客户端读取导入，约 14 天有效；支持多账号切换，可一键同步 10Router。</span></div>')
+    n.innerHTML = T('<div class="z-row"><span class="z-label">本机凭据</span><span class="z-text">由本机 Loomy 客户端读取导入（兼容 2.0），约 14 天有效；每日自动/手动签到领 5,000 积分，可一键同步 10Router。</span></div>')
       + loomyClientChip(s);
   } else if (state.view === 'dumate') {
     // 客户端安装/运行状态不再写文字——头部「打开客户端」按钮的状态灯已覆盖，信息条只留凭据线说明
@@ -6982,7 +6982,7 @@ const LOCAL_HINT = {
   catpaw: '读取本机妙手（美团 CatPaw）客户端当前登录的账号（本地解密 %APPDATA%\\catpaw-moon\\catx-credential.json），token 不出本机。',
   trae: '读取本机 Trae 客户端当前登录的账号（本地解密 <客户端数据目录>\\User\\globalStorage\\storage.json 的 tc 信封），token 不出本机。',
   minimax: '读取本机 MiniMax Code 客户端当前登录的账号（~/.minimax/auth/.../auth.json），token 不出本机。',
-  loomy: '读取本机 Loomy 客户端当前登录的账号（自动读取 Windows 本机 Public\\Loomy 用户凭据），Session 有效期约 14 天，支持一键同步至 10Router。',
+  loomy: '读取本机 Loomy 客户端当前登录的账号（支持 Loomy 2.0 ~/.loomy 本地解密与旧版 Public\\Loomy 凭据），Session 有效期约 14 天，支持每日签到领 5,000 积分与一键同步至 10Router。',
   dumate: '读取本机 DuMate 百度搭子客户端当前登录的账号（本地解密 %APPDATA%\\qianfan-desktop-app\\auth.json 会话 Cookie，密钥与凭据不出本机），支持一键同步至 10Router。',
   quwork: '读取本机 QuWork（人人租 QurWork）客户端当前登录的账号（本地只读 %APPDATA%\\qurwork-desktop\\qurwork-desktop.sqlite 的 auth_session 明文快照，凭据不出本机）。',
   autoclaw: '读取本机 AutoClaw（智谱澳龙 / AutoGLM）客户端当前登录的账号（本地解密 %APPDATA%\\autoclaw\\auth.json 的 safeStorage 凭据，密钥与 token 不出本机）。国际版（Z.AI 账号）与国内版（+86 短信号）按凭据自动归线。不支持从面板换号——请在客户端登录后再导入。',

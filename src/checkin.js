@@ -39,7 +39,7 @@ const ZCODE_FIRST_DELAY_MS = 2 * 60 * 1000;
 const DAY_REFRESH_HOUR_UTC8 = { qoder: 10, 'qoder-cn': 10 };
 // 领取日志的积分单位：默认 Credits（Qoder/WorkBuddy 系），账号会话线各自带单位
 // （按 provider 取值，双线要各登记一次）
-const CHECKIN_UNIT = { lingxi: '灵点', doubao: '额度', meoo: '秒悟积分', dumate: '积分', quwork: '积分', autoclaw: '积分', 'autoclaw-cn': '积分', lobsterai: '积分' };
+const CHECKIN_UNIT = { lingxi: '灵点', doubao: '额度', meoo: '秒悟积分', loomy: '积分', dumate: '积分', quwork: '积分', autoclaw: '积分', 'autoclaw-cn': '积分', lobsterai: '积分' };
 
 let timerHandle = null;
 let zcodeTimerHandle = null;

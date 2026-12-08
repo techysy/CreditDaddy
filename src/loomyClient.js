@@ -1,31 +1,27 @@
 /**
- * 讯飞 Loomy API 客户端 — 模型接口探活、账号信息校验与积分查询。
+ * 讯飞 Loomy API 客户端 — 模型接口探活、账号信息校验、积分查询与每日手动签到（适配 Loomy 2.0）。
  *
- * 端点（协议逆向自 Loomy 客户端 points-service.js / LoginPage，2026-10-31 从 app.asar 实证）：
- *   GET  https://loomyad.xunfei.cn/api/v1/models                     模型列表（Header: token）
- *   GET  {pointsBase}/api/v1/points/records?pageNo=1&pageSize=1&recordType=all
- *        积分余额（Header: token）——客户端没有 /points/balance 端点！余额字段就挂在
- *        records 响应 data.data 上：balance（永久积分）/ dailyBalance（每日赠送剩余）/
- *        dailyLimitPoints（每日上限）/ dailyConsumedPoints / dailyRemainingPoints。
- *        V2 records（/api/v2/points/records?direction&granularity）同样带 balance/dailyBalance。
- *   POST {pointsBase}/api/v1/points/first-login  body {}              积分档案初始化（幂等，
- *        客户端每次手机号登录成功后必调；100002 时补调一次再重试余额）
- *        pointsBase = https://loomyad.xunfei.cn（生产；2026-10-31 实测 wire 证据：客户端运行期
- *        只连 loomyad 不连 ossptest，且同一 session 在 loomyad 上 records 直接返回
- *        code=000000、balance=10500 与客户端 UI 一致）
- *   POST https://account.xfinfr.com/userinfo/query/baseInfo          会话校验 / 昵称（HMAC 签名，见 loomyAuth.js）
+ * Loomy 2.0 Workspace 端点（https://loomy.xunfei.cn/api/workspace，Header: token + X-Loomy-Client）：
+ *   GET  /api/workspace/auth/points-summary      积分汇总 + 每日签到状态 { permanent, daily, dailyCheckIn }
+ *   POST /api/workspace/points/daily-check-in    每日手动签到 { businessDate: 'YYYY-MM-DD' } → +5000 每日积分
+ *   POST /api/workspace/points/first-login       积分档案初始化（幂等）
+ *   GET  /api/workspace/invitation-codes         我的邀请码列表
+ *   GET/POST /api/workspace/points/activation    邀请码激活状态 / 绑定
  *
- * 已知坑（2026-10-31 实测）：客户端 points-config.js 的 DEFAULT_BASE_URL 是
- * ossptest.voicecloud.cn/loomy/integration —— 那是开发/测试环境，积分会话表与生产独立，
- * 拿生产 session 打它必得 100002「登录已失效」（认证层 baseInfo 却是活的，极具迷惑性）。
- * 生产积分服务与 models/auth 同域 loomyad.xunfei.cn。之前 100002 的真正根因就是打错了环境，
- * 而不是会话失效。V1 records 响应不回 dailyLimitPoints（客户端 UI 的 /5000 上限来自文案口径）。
- * 无论如何，绝不再拿 /models 的模型数量冒充积分（v1.6.5 初版显示「剩余 13」就是这么来的）。
+ * Loomy Core 模型端点（https://loomyad.xunfei.cn/api/v1）：
+ *   GET  /api/v1/desktop/models                  Loomy 2.0 模型目录（Bearer token）
+ *   GET  /api/v1/models                          兼容旧版模型目录（Header: token）
+ *   GET  /api/v1/points/records                  兼容旧版积分流水（可由 meta.pointsBaseUrl 覆盖）
+ *
+ * 认证服务（https://account.xfinfr.com）：
+ *   POST /userinfo/query/baseInfo                会话校验 / 昵称（HMAC 签名，见 loomyAuth.js）
  */
 
 import { fetchLoomyIdentity } from './loomyAuth.js';
 
 export const LOOMY_BASE_URL = 'https://loomyad.xunfei.cn/api/v1';
+export const LOOMY_WORKSPACE_BASE = 'https://loomy.xunfei.cn/api/workspace';
+export const LOOMY_CLIENT_IDENTITY = 'loomy-desktop/2.0.0';
 /** 积分服务 base（生产域，与 models/auth 同域；可通过账号 meta.pointsBaseUrl 覆盖） */
 export const LOOMY_POINTS_BASE = 'https://loomyad.xunfei.cn';
 /** 客户端 points-config 的测试环境默认值——会话表独立，别用（留作显式覆盖的参考） */
@@ -41,17 +37,73 @@ function sessionOf(account) {
   return String(token || '').trim();
 }
 
-/** 验证 Loomy 凭据有效性并获取可用模型数量 */
+function workspaceHeaders(token, hasBody = false) {
+  return {
+    token,
+    Accept: 'application/json',
+    'X-Loomy-Client': LOOMY_CLIENT_IDENTITY,
+    ...(hasBody ? { 'Content-Type': 'application/json', Origin: 'https://loomy.xunfei.cn' } : {}),
+  };
+}
+
+async function workspaceCall(path, token, { method, body } = {}) {
+  const hasBody = body !== undefined;
+  let res;
+  try {
+    res = await fetch(`${LOOMY_WORKSPACE_BASE}/${path}`, {
+      method: method || (hasBody ? 'POST' : 'GET'),
+      headers: workspaceHeaders(token, hasBody),
+      ...(hasBody ? { body: JSON.stringify(body) } : {}),
+      signal: AbortSignal.timeout(12000),
+    });
+  } catch (e) {
+    const err = new Error(`Loomy 接口网络失败: ${e.message}`);
+    err.transient = true;
+    throw err;
+  }
+  const text = await res.text().catch(() => '');
+  let payload = null;
+  if (text) { try { payload = JSON.parse(text); } catch { payload = null; } }
+  const code = typeof payload?.code === 'string' ? payload.code : '';
+  if (res.status === 401 || code === 'UNAUTHENTICATED') {
+    const err = new Error('Loomy session 已失效，请重新登录');
+    err.auth = true;
+    err.status = res.status;
+    err.serverCode = code || 'UNAUTHENTICATED';
+    throw err;
+  }
+  if (!res.ok || payload?.success !== true) {
+    const err = new Error(payload?.error || payload?.desc || payload?.message || `Loomy Workspace 接口 HTTP ${res.status}`);
+    err.status = res.status;
+    if (code) err.serverCode = code;
+    throw err;
+  }
+  return payload.data;
+}
+
+/** 验证 Loomy 凭据有效性并获取可用模型列表（优先 Loomy 2.0 /desktop/models，404 时回退 /models） */
 export async function fetchLoomyModels(token) {
   if (!token) throw new Error('缺少 Loomy session token');
-  const res = await fetch(`${LOOMY_BASE_URL}/models`, {
+  const clean = String(token).trim();
+  let res = await fetch(`${LOOMY_BASE_URL}/desktop/models`, {
     method: 'GET',
     headers: {
-      'Content-Type': 'application/json',
-      token: String(token).trim(),
+      Accept: 'application/json',
+      Authorization: `Bearer ${clean}`,
+      'X-Loomy-Client': LOOMY_CLIENT_IDENTITY,
     },
     signal: AbortSignal.timeout(10000),
   });
+  if (res.status === 404) {
+    res = await fetch(`${LOOMY_BASE_URL}/models`, {
+      method: 'GET',
+      headers: {
+        'Content-Type': 'application/json',
+        token: clean,
+      },
+      signal: AbortSignal.timeout(10000),
+    });
+  }
 
   if (res.status === 401 || res.status === 403) {
     const err = new Error('Loomy session 已过期或无效，请在 Loomy 客户端重新登录');
@@ -110,36 +162,44 @@ export async function verifyLoomyAccount(account) {
 }
 
 /**
- * records V1 → 统一 quota。字段与客户端「积分详情」页完全同源（侧边栏
- * permanentPointsLabel=ly(balance)、dailyPointsLabel=ly(dailyBalance)）：
- *   永久积分 = balance（服务端总账，客户端就把它标成「永久积分」）
- *   每日赠送积分 = dailyBalance / dailyLimitPoints（每日登录自动刷新为 5000）
- * 兼容少量旧字段名；每日上限缺省按客户端文案口径 5000。
+ * 统一 quota 归一化（兼容 Loomy 2.0 auth/points-summary 与 1.x points/records）：
+ *   - 2.0 points-summary：{ permanent, daily, dailyCheckIn: { status, amount, businessDate, resetsAt } }
+ *   - 1.x points/records：{ balance, dailyBalance, dailyLimitPoints, dailyConsumedPoints }
  */
 export function normalizePointsBalance(data) {
   const d = data?.data || data || {};
   const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
-  const permanent = num(d.balance ?? d.permanentPoints ?? d.currentBalance ?? d.longTermPoints);
-  const daily = num(d.dailyBalance ?? d.dailyPoints ?? d.dailyGiftPoints);
-  // 每日上限：服务端显式给了就用它的值（哪怕是 0）；没给才按客户端文案口径缺省 5000——
-  // 且只在账号确实有积分活动时缺省，零余额空号不再被捏造出「0/5000 已用 5000」的幻影额度
+  const permanent = num(d.permanent ?? d.balance ?? d.permanentPoints ?? d.currentBalance ?? d.longTermPoints);
+  const daily = num(d.daily ?? d.dailyBalance ?? d.dailyPoints ?? d.dailyGiftPoints);
+  const ci = d.dailyCheckIn && typeof d.dailyCheckIn === 'object' ? d.dailyCheckIn : null;
+  const ciAmount = ci && Number.isFinite(Number(ci.amount)) ? Number(ci.amount) : 5000;
+  // Loomy 2.0 手动签到未领前（status==='available' && daily===0）不倒推「已用 5000」，避免进度条全红误导
+  const waitingCheckin = Boolean(ci && ci.status === 'available' && daily === 0);
   const limitRaw = d.dailyLimitPoints ?? d.dailyLimit ?? d.daily_limit;
   const hasLimit = limitRaw !== undefined && limitRaw !== null && limitRaw !== '';
-  const dailyLimit = hasLimit ? num(limitRaw) : ((permanent > 0 || daily > 0) ? 5000 : 0);
-  // 总额 = 永久 + 每日上限（容量口径），remaining = 永久 + 每日剩余（余额口径）——
-  // 两者相等会让进度条恒满、used 段永远看不见（#审查）
+  const dailyLimit = hasLimit
+    ? num(limitRaw)
+    : waitingCheckin
+      ? 0
+      : (ci && (ci.status === 'claimed' || daily > 0)
+        ? Math.max(daily, ciAmount)
+        : ((permanent > 0 || daily > 0) ? 5000 : 0));
   const total = permanent + dailyLimit;
   const remaining = permanent + daily;
   const parts = [];
   if (permanent > 0) parts.push({ name: '永久积分', total: permanent, used: 0, remaining: permanent, expiresAt: null, recurring: false, unit: '积分' });
-  // 服务端上报的 dailyConsumedPoints 存在即直读（哪怕是 0——「今日确实没消耗」），
-  // 缺字段才按 dailyLimit - daily 倒推；|| 链会把如实上报的 0 当缺失，
-  // 倒推出「已用 2000」的幻影（#42）。顶层 used 同口径：永久积分无消耗数据，总已用 = 每日已用。
   const hasConsumed = d.dailyConsumedPoints !== undefined && d.dailyConsumedPoints !== null;
-  const dailyUsed = hasConsumed ? num(d.dailyConsumedPoints) : Math.max(0, dailyLimit - daily);
-  if (daily > 0 || dailyLimit > 0) {
-    parts.push({ name: '每日赠送积分', total: dailyLimit, used: dailyUsed, remaining: daily, expiresAt: null, recurring: true, unit: '积分' });
+  const dailyUsed = waitingCheckin ? 0 : (hasConsumed ? num(d.dailyConsumedPoints) : Math.max(0, dailyLimit - daily));
+  if (!waitingCheckin && (daily > 0 || dailyLimit > 0)) {
+    parts.push({ name: '每日赠送积分', total: dailyLimit, used: dailyUsed, remaining: daily, expiresAt: ci?.resetsAt || null, recurring: true, unit: '积分' });
   }
+  const checkin = ci ? {
+    done: ci.status === 'claimed',
+    status: ci.status || null,
+    reward: ciAmount,
+    businessDate: ci.businessDate || null,
+    resetsAt: ci.resetsAt || null,
+  } : null;
   return {
     total,
     used: dailyUsed,
@@ -147,7 +207,8 @@ export function normalizePointsBalance(data) {
     unit: '积分',
     plan: null,
     parts,
-    empty: total === 0 && parts.length === 0,
+    ...(checkin ? { checkin } : {}),
+    empty: total === 0 && parts.length === 0 && !checkin,
     exceeded: false,
   };
 }
@@ -184,7 +245,15 @@ async function pointsRecordsCall(base, token) {
 export async function fetchLoomyFirstLogin(account) {
   const token = sessionOf(account);
   if (!token) throw new Error('账号缺少 session token');
-  await pointsFirstLogin(pointsBaseOf(account), token);
+  if (account?.meta?.pointsBaseUrl) {
+    await pointsFirstLogin(pointsBaseOf(account), token);
+    return;
+  }
+  try {
+    await workspaceCall('points/first-login', token, { method: 'POST', body: {} });
+  } catch {
+    await pointsFirstLogin(pointsBaseOf(account), token);
+  }
 }
 
 async function pointsFirstLogin(base, token) {
@@ -198,10 +267,7 @@ async function pointsFirstLogin(base, token) {
   } catch { /* 初始化失败不阻断流程 */ }
 }
 
-/** 积分余额查询：records V1（余额字段挂在响应上）→ 100002 时按客户端协议补 first-login 再重试一次。 */
-export async function fetchLoomyPoints(account) {
-  const token = sessionOf(account);
-  if (!token) throw new Error('账号缺少 session token');
+async function fetchLegacyLoomyPoints(account, token) {
   const base = pointsBaseOf(account);
 
   let data = await pointsRecordsCall(base, token);
@@ -232,6 +298,127 @@ export async function fetchLoomyPoints(account) {
     throw new Error(data.desc || data.message || `Loomy 积分接口错误 (${data.code})`);
   }
   return normalizePointsBalance(data);
+}
+
+/** 积分余额查询：优先 Loomy 2.0 Workspace auth/points-summary，显式覆盖 pointsBaseUrl 或 404 时走 V1 records。 */
+export async function fetchLoomyPoints(account) {
+  const token = sessionOf(account);
+  if (!token) throw new Error('账号缺少 session token');
+  if (account?.meta?.pointsBaseUrl) {
+    return fetchLegacyLoomyPoints(account, token);
+  }
+  try {
+    let summary = await workspaceCall('auth/points-summary', token);
+    if (summary && summary.permanent == null && summary.daily == null) {
+      await workspaceCall('points/first-login', token, { method: 'POST', body: {} }).catch(() => {});
+      summary = await workspaceCall('auth/points-summary', token);
+    }
+    if (summary && (summary.permanent != null || summary.daily != null || summary.dailyCheckIn)) {
+      return normalizePointsBalance(summary);
+    }
+  } catch (e) {
+    if (e.auth) throw e;
+    if (e.status !== 404) throw e;
+  }
+  return fetchLegacyLoomyPoints(account, token);
+}
+
+function todayUtc8() {
+  return new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10);
+}
+
+/**
+ * Loomy 2.0 每日手动积分签到（status 门控：never blind-fire）：
+ *   1. GET /api/workspace/auth/points-summary → 检查 dailyCheckIn.status
+ *   2. available → POST /api/workspace/points/daily-check-in { businessDate }
+ */
+export async function checkinLoomy(account) {
+  const token = sessionOf(account);
+  if (!token) return { status: 'failed', authExpired: true, message: '缺少 Loomy session token' };
+
+  let summary;
+  try {
+    summary = await workspaceCall('auth/points-summary', token);
+    if (summary && summary.permanent == null && summary.daily == null && !summary.dailyCheckIn) {
+      await workspaceCall('points/first-login', token, { method: 'POST', body: {} }).catch(() => {});
+      summary = await workspaceCall('auth/points-summary', token);
+    }
+  } catch (e) {
+    return { status: 'failed', ...(e.auth ? { authExpired: true } : {}), message: e.message };
+  }
+
+  const permanent = Number.isFinite(Number(summary?.permanent)) ? Number(summary.permanent) : 0;
+  const daily = Number.isFinite(Number(summary?.daily)) ? Number(summary.daily) : 0;
+  const ci = summary?.dailyCheckIn;
+  if (!ci || typeof ci !== 'object') {
+    return { status: 'no-activity', message: '未返回每日签到状态' };
+  }
+  if (ci.status === 'claimed') {
+    return { status: 'already', message: '今日已签到', claimedAmount: 0, balanceAfter: permanent + daily };
+  }
+  if (ci.status === 'inactive') {
+    return { status: 'no-activity', message: '今日签到活动未开启' };
+  }
+  if (ci.status !== 'available') {
+    return { status: 'no-activity', message: `当前签到状态不可领取 (${ci.status})` };
+  }
+
+  let businessDate = typeof ci.businessDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(ci.businessDate)
+    ? ci.businessDate
+    : todayUtc8();
+
+  const submit = (date) => workspaceCall('points/daily-check-in', token, { method: 'POST', body: { businessDate: date } });
+
+  let result;
+  try {
+    result = await submit(businessDate);
+  } catch (e) {
+    if (e.serverCode === 'DAILY_CHECK_IN_DATE_CHANGED') {
+      try {
+        const refreshed = await workspaceCall('auth/points-summary', token);
+        const rci = refreshed?.dailyCheckIn;
+        if (rci?.status === 'claimed') {
+          const p2 = Number(refreshed?.permanent) || 0;
+          const d2 = Number(refreshed?.daily) || 0;
+          return { status: 'already', message: '今日已签到', claimedAmount: 0, balanceAfter: p2 + d2 };
+        }
+        if (rci?.status === 'available' && typeof rci.businessDate === 'string') {
+          businessDate = rci.businessDate;
+          result = await submit(businessDate);
+        } else {
+          return { status: 'failed', message: e.message };
+        }
+      } catch (e2) {
+        return { status: 'failed', ...(e2.auth ? { authExpired: true } : {}), message: e2.message };
+      }
+    } else if (e.serverCode === 'FREE_REWARD_VERIFICATION_REQUIRED') {
+      return { status: 'failed', message: '今日签到需要安全验证，请在 Loomy 客户端内手动领取' };
+    } else if (e.serverCode === 'FREE_REWARD_REJECTED') {
+      return { status: 'failed', riskBlocked: true, riskBrief: '风控限制', message: e.message || '当前账号暂不满足领取条件' };
+    } else {
+      return { status: 'failed', ...(e.auth ? { authExpired: true } : {}), message: e.message };
+    }
+  }
+
+  const afterCi = result?.dailyCheckIn;
+  if (afterCi?.status === 'claimed') {
+    const amount = Number.isFinite(Number(afterCi.amount)) ? Number(afterCi.amount) : (Number(ci.amount) || 5000);
+    let balanceAfter = permanent + Math.max(daily, amount);
+    try {
+      const afterSum = await workspaceCall('auth/points-summary', token);
+      if (afterSum && afterSum.permanent != null && afterSum.daily != null) {
+        balanceAfter = Number(afterSum.permanent) + Number(afterSum.daily);
+      }
+    } catch { /* 查询最新余额失败不影响签到结果 */ }
+    return {
+      status: 'checked-in',
+      claimedAmount: amount,
+      amount,
+      balanceAfter,
+      message: `签到成功 +${amount} 积分`,
+    };
+  }
+  return { status: 'failed', message: '签到结果暂未确认，请刷新积分' };
 }
 
 /** quota 接口：CreditDaddy 配额总览 —— 真实积分口径，失败如实上抛 */

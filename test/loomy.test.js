@@ -70,7 +70,69 @@ test('#42：dailyConsumedPoints=0 如实直读——不再倒推出幻影「已�
   assert.equal(q2.parts.find((p) => p.name === '每日赠送积分').used, 1494);
 });
 
-test('Loomy 积分查询：records 直接成功时只打一次接口', async () => {
+test('Loomy 2.0 积分口径：normalizePointsBalance 支持 Workspace points-summary（已签到 / 待签到 / 未开启）', async () => {
+  const { normalizePointsBalance } = await import('../src/loomyClient.js');
+  const claimed = normalizePointsBalance({
+    permanent: 22107,
+    daily: 5000,
+    dailyCheckIn: { status: 'claimed', amount: 5000, businessDate: '2026-12-08', resetsAt: '2026-12-08T16:00:00.000Z' },
+  });
+  assert.equal(claimed.remaining, 27107);
+  assert.equal(claimed.total, 27107);
+  assert.equal(claimed.used, 0);
+  assert.equal(claimed.checkin.done, true);
+  assert.equal(claimed.parts.find((p) => p.name === '永久积分').remaining, 22107);
+  assert.equal(claimed.parts.find((p) => p.name === '每日赠送积分').remaining, 5000);
+
+  // 未签到且每日积分 0：不倒推出「已用 5000」幻影进度条
+  const available = normalizePointsBalance({
+    permanent: 22107,
+    daily: 0,
+    dailyCheckIn: { status: 'available', amount: 5000, businessDate: '2026-12-08', resetsAt: '2026-12-08T16:00:00.000Z' },
+  });
+  assert.equal(available.remaining, 22107);
+  assert.equal(available.used, 0);
+  assert.equal(available.checkin.done, false);
+  assert.equal(available.checkin.status, 'available');
+  assert.equal(available.parts.some((p) => p.name === '每日赠送积分'), false);
+});
+
+test('Loomy 2.0 积分查询：Workspace auth/points-summary 主路径及未建档 first-login 重试', async () => {
+  const { fetchLoomyPoints } = await import('../src/loomyClient.js');
+  const calls = [];
+  const realFetch = globalThis.fetch;
+  let sumCount = 0;
+  globalThis.fetch = async (url, opts = {}) => {
+    const u = String(url);
+    calls.push({ url: u, method: opts.method || 'GET', headers: opts.headers || {} });
+    if (u.includes('/api/workspace/auth/points-summary')) {
+      sumCount++;
+      if (sumCount === 1) {
+        return new Response(JSON.stringify({ success: true, data: { permanent: null, daily: null } }));
+      }
+      return new Response(JSON.stringify({
+        success: true,
+        data: {
+          permanent: 1000,
+          daily: 5000,
+          dailyCheckIn: { status: 'claimed', amount: 5000, businessDate: '2026-12-08', resetsAt: '2026-12-08T16:00:00.000Z' },
+        },
+      }));
+    }
+    if (u.includes('/api/workspace/points/first-login')) {
+      return new Response(JSON.stringify({ success: true, data: { alreadyProcessed: false } }));
+    }
+    throw new Error('unexpected url ' + u);
+  };
+  try {
+    const q = await fetchLoomyPoints({ token: 'sess-v2', meta: {} });
+    assert.equal(q.remaining, 6000);
+    assert.equal(calls.filter((c) => c.url.includes('/api/workspace/points/first-login')).length, 1);
+    assert.equal(calls[0].headers['X-Loomy-Client'], 'loomy-desktop/2.0.0');
+  } finally { globalThis.fetch = realFetch; }
+});
+
+test('Loomy 积分查询（V1 兼容兜底）：records 直接成功时只打一次接口', async () => {
   const { fetchLoomyPoints } = await import('../src/loomyClient.js');
   const calls = [];
   const realFetch = globalThis.fetch;
@@ -82,7 +144,7 @@ test('Loomy 积分查询：records 直接成功时只打一次接口', async () 
     throw new Error('unexpected url ' + url);
   };
   try {
-    const q = await fetchLoomyPoints({ token: 'sess-x', meta: {} });
+    const q = await fetchLoomyPoints({ token: 'sess-x', meta: { pointsBaseUrl: 'https://loomyad.xunfei.cn' } });
     assert.equal(q.remaining, 14006);
     assert.equal(calls.length, 1);
     assert.ok(calls[0].url.includes('/api/v1/points/records?pageNo=1&pageSize=1&recordType=all'));
@@ -90,7 +152,7 @@ test('Loomy 积分查询：records 直接成功时只打一次接口', async () 
   } finally { globalThis.fetch = realFetch; }
 });
 
-test('Loomy 积分查询：100002 时按客户端协议补 first-login 后重试', async () => {
+test('Loomy 积分查询（V1 兼容兜底）：100002 时按客户端协议补 first-login 后重试', async () => {
   const { fetchLoomyPoints } = await import('../src/loomyClient.js');
   const calls = [];
   const realFetch = globalThis.fetch;
@@ -110,11 +172,87 @@ test('Loomy 积分查询：100002 时按客户端协议补 first-login 后重试
     throw new Error('unexpected url ' + u);
   };
   try {
-    const q = await fetchLoomyPoints({ token: 'sess-x', meta: {} });
+    const q = await fetchLoomyPoints({ token: 'sess-x', meta: { pointsBaseUrl: 'https://loomyad.xunfei.cn' } });
     assert.equal(q.parts.find((p) => p.name === '永久积分').remaining, 800);
     assert.equal(q.parts.find((p) => p.name === '每日赠送积分').remaining, 0);
     assert.ok(calls.some((c) => c.url.includes('/api/v1/points/first-login')), '应补调 first-login 初始化');
   } finally { globalThis.fetch = realFetch; }
+});
+
+test('Loomy 2.0 手动每日签到（checkinLoomy）：状态门控、领取成功、已签到、风控验证码与跨日重试', async () => {
+  const { checkinLoomy } = await import('../src/loomyClient.js');
+  const realFetch = globalThis.fetch;
+  try {
+    // 1) available → POST daily-check-in → checked-in (+5000)
+    let phase = 0;
+    globalThis.fetch = async (url, opts = {}) => {
+      const u = String(url);
+      if (u.includes('/api/workspace/auth/points-summary')) {
+        phase++;
+        return new Response(JSON.stringify({
+          success: true,
+          data: phase === 1
+            ? { permanent: 2000, daily: 0, dailyCheckIn: { status: 'available', amount: 5000, businessDate: '2026-12-08', resetsAt: '2026-12-08T16:00:00.000Z' } }
+            : { permanent: 2000, daily: 5000, dailyCheckIn: { status: 'claimed', amount: 5000, businessDate: '2026-12-08', resetsAt: '2026-12-08T16:00:00.000Z' } },
+        }));
+      }
+      if (u.includes('/api/workspace/points/daily-check-in')) {
+        assert.equal(opts.method, 'POST');
+        assert.equal(JSON.parse(opts.body).businessDate, '2026-12-08');
+        return new Response(JSON.stringify({
+          success: true,
+          data: { dailyCheckIn: { status: 'claimed', amount: 5000, businessDate: '2026-12-08', resetsAt: '2026-12-08T16:00:00.000Z' } },
+        }));
+      }
+      throw new Error('unexpected ' + u);
+    };
+    const r1 = await checkinLoomy({ token: 'tok-1' });
+    assert.equal(r1.status, 'checked-in');
+    assert.equal(r1.claimedAmount, 5000);
+    assert.equal(r1.balanceAfter, 7000);
+
+    // 2) claimed → already（不打 POST）
+    let postHit = false;
+    globalThis.fetch = async (url, opts = {}) => {
+      if ((opts.method || 'GET') === 'POST') postHit = true;
+      return new Response(JSON.stringify({
+        success: true,
+        data: { permanent: 2000, daily: 5000, dailyCheckIn: { status: 'claimed', amount: 5000, businessDate: '2026-12-08', resetsAt: '2026-12-08T16:00:00.000Z' } },
+      }));
+    };
+    const r2 = await checkinLoomy({ token: 'tok-1' });
+    assert.equal(r2.status, 'already');
+    assert.equal(postHit, false);
+
+    // 3) FREE_REWARD_VERIFICATION_REQUIRED → failed + 引导在客户端内手动领取
+    globalThis.fetch = async (url) => {
+      if (String(url).includes('points-summary')) {
+        return new Response(JSON.stringify({
+          success: true,
+          data: { permanent: 0, daily: 0, dailyCheckIn: { status: 'available', amount: 5000, businessDate: '2026-12-08', resetsAt: '2026-12-08T16:00:00.000Z' } },
+        }));
+      }
+      return new Response(JSON.stringify({ success: false, code: 'FREE_REWARD_VERIFICATION_REQUIRED', error: '需人机验证' }), { status: 409 });
+    };
+    const r3 = await checkinLoomy({ token: 'tok-1' });
+    assert.equal(r3.status, 'failed');
+    assert.match(r3.message, /安全验证/);
+
+    // 4) 401 UNAUTHENTICATED → authExpired
+    globalThis.fetch = async () => new Response(JSON.stringify({ success: false, code: 'UNAUTHENTICATED', error: '请先登录' }), { status: 401 });
+    const r4 = await checkinLoomy({ token: 'tok-1' });
+    assert.equal(r4.status, 'failed');
+    assert.equal(r4.authExpired, true);
+  } finally { globalThis.fetch = realFetch; }
+});
+
+test('Loomy 2.0 签到挂点：providers.js 与 panel.html CHECKIN_PRODUCTS 均已接入', async () => {
+  const fs = await import('node:fs');
+  const impl = productImpl('loomy');
+  assert.equal(typeof impl.checkin, 'function');
+  const panel = fs.readFileSync(new URL('../src/panel.html', import.meta.url), 'utf8');
+  const m = panel.match(/const CHECKIN_PRODUCTS = new Set\(\[([^\]]+)\]\)/);
+  assert.ok(m && /'loomy'/.test(m[1]), 'panel.html CHECKIN_PRODUCTS 必须包含 loomy');
 });
 
 test('ZCode 不再依赖硬编码活动 ID——兜底清单必须为空', async () => {
@@ -285,4 +423,62 @@ test('hardSwitchLoomy：未装客户端时报 LOOMY_NOT_INSTALLED 而非假成�
   await assert.rejects(
     () => hardSwitchLoomy({ token: 'e'.repeat(32), uid: 'uid-e' }, { requireClient: true }),
     (e) => e.loomyNotInstalled === true);
+});
+
+test('Loomy 2.0 本机导入：读取 ~/.loomy 加密 session.enc + profile.json + device-id', async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const { detectLoomy, currentLoomyUid, liveToAccount, _setCodecForTests } = await import('../src/loomyLocal.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'loomy-v2-'));
+  const prevV2 = process.env.LOOMY_V2_DATA_DIR;
+  const prevCred = process.env.LOOMY_CREDENTIAL_FILE;
+  delete process.env.LOOMY_CREDENTIAL_FILE;
+  process.env.LOOMY_V2_DATA_DIR = dir;
+  _setCodecForTests({
+    decrypt: (buf) => buf.toString('utf8'),
+  });
+  try {
+    fs.mkdirSync(path.join(dir, 'Cache', 'official-models'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'Cache', 'auth'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'device-id'), 'dev-loomy-v2-123');
+    fs.writeFileSync(path.join(dir, 'Cache', 'auth', 'profile.json'), JSON.stringify({
+      version: 2,
+      account: { userId: '261030162018707426', serviceUrl: 'https://loomy.xunfei.cn' },
+      identity: { maskedPhone: '131****3656' },
+      profile: { nickname: '测试用户' },
+    }));
+    const expMs = Date.now() + 14 * 86400e3;
+    fs.writeFileSync(path.join(dir, 'Cache', 'official-models', 'session.enc'), JSON.stringify({
+      version: 2,
+      account: { userId: '261030162018707426', serviceUrl: 'https://loomy.xunfei.cn' },
+      checkedAt: Date.now(),
+      value: {
+        userId: '261030162018707426',
+        session: 's'.repeat(32),
+        baseUrl: 'https://loomyad.xunfei.cn/api/v1',
+        expiresAt: expMs,
+      },
+    }));
+
+    const det = detectLoomy();
+    assert.equal(det.isV2, true);
+    assert.equal(det.signedIn, true);
+    assert.equal(det.credential.userid, '261030162018707426');
+    assert.equal(currentLoomyUid(), '261030162018707426');
+
+    const acc = await liveToAccount();
+    assert.equal(acc.provider, 'loomy');
+    assert.equal(acc.token, 's'.repeat(32));
+    assert.equal(acc.uid, '261030162018707426');
+    assert.equal(acc.name, 'Loomy (测试用户)');
+    assert.equal(acc.meta.loomyVersion, 2);
+    assert.equal(acc.meta.deviceId, 'dev-loomy-v2-123');
+    assert.equal(acc.meta.maskedPhone, '131****3656');
+  } finally {
+    _setCodecForTests(null);
+    if (prevV2 === undefined) delete process.env.LOOMY_V2_DATA_DIR; else process.env.LOOMY_V2_DATA_DIR = prevV2;
+    if (prevCred !== undefined) process.env.LOOMY_CREDENTIAL_FILE = prevCred;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

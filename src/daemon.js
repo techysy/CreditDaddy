@@ -1428,7 +1428,8 @@ async function handleApi(req, res, url) {
         return json(res, 200, { ok: true, ...r });
       } catch (e) {
         logger.warn('DAEMON', 'Loomy 切换到 {name} 失败:{err}', { name: target.name || target.id, err: e.message });
-        return json(res, e.loomyNotInstalled ? 409 : 400, { error: e.message, code: e.loomyNotInstalled ? 'LOOMY_NOT_INSTALLED' : undefined });
+        const code = e.loomyNotInstalled ? 'LOOMY_NOT_INSTALLED' : e.loomyV2Unsupported ? 'LOOMY_V2_UNSUPPORTED' : undefined;
+        return json(res, code ? 409 : 400, { error: e.message, code });
       }
     }
     if (target.provider === 'dumate') {
@@ -2475,11 +2476,11 @@ async function handleApi(req, res, url) {
         ...(mmBuild === 'cn' ? { intlWarning: '当前安装的 MiniMax Code 是国内版构建（更新源 minimax.chat），国际版账号在该客户端里无法登录——请到国际站 agent.minimax.io 安装英文版客户端（覆盖安装即可，两套凭据互不干扰）' } : {}),
       });
     } catch (e) { errors.push({ file: '~/.minimax/auth/prod/en/.../auth.json', error: e.message }); }
-    // 8) 讯飞 Loomy 客户端：读取 Public\Loomy\userData\auth-session.json 当前登录
+    // 8) 讯飞 Loomy 客户端：优先读取 Loomy 2.0 (~/.loomy/Cache/official-models/session.enc)，回退 1.x Public\Loomy
     try {
       const lm = await loomyLiveAccount();
       if (lm) addRecord(lm, { source: 'Loomy 当前登录', current: true });
-    } catch (e) { errors.push({ file: 'loomy/auth-session.json', error: e.message }); }
+    } catch (e) { errors.push({ file: 'loomy/session.enc', error: e.message }); }
     // 8.5) DuMate 百度搭子客户端：本地解密 qianfan-desktop-app/auth.json（AES-256-GCM，密钥不出本机）
     try {
       const dm = await dumateLiveAccount();
@@ -2855,7 +2856,7 @@ async function handleApi(req, res, url) {
       minimaxGlobalCurrentUid: mmgLiveUid,
       minimaxClient: (() => { const d = detectMiniMax('cn'); return { installed: d.installed, signedIn: d.signedIn, running: d.running, buildLang: d.buildLang }; })(),
       loomyCurrentUid: currentLoomyUid(),
-      loomyClient: (() => { const d = detectLoomy(); return { installed: d.clientInstalled, signedIn: d.signedIn, running: d.running }; })(),
+      loomyClient: (() => { const d = detectLoomy(); return { installed: d.clientInstalled, signedIn: d.signedIn, running: d.running, isV2: Boolean(d.isV2) }; })(),
       dumateClient: (() => { const d = detectDumate(); return { installed: d.clientInstalled, signedIn: d.signedIn, running: d.running }; })(),
       dumateCurrentUid: readDumateCredential()?.uid || null,
       // QuWork 客户端态：installed/dbExists 来自 quworkLocal 只读探测，running 走 winProc 快照

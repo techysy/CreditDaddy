@@ -2955,5 +2955,15 @@
   "5h / 每周窗口百分比": "5h / Weekly %",
   "按模型族展示 5 小时 / 每周窗口百分比（仅监控额度，无每日签到）": "Shows 5-hour / weekly window percentages per model family (quota monitoring only, no daily check-in)",
   "专属邀请码": "Invite codes",
-  "点击邀请码快速复制（在 LobsterAI 桌面端登录页填写可得 300 积分新人礼包）": "Click a code to copy quickly (enter it on the LobsterAI desktop sign-in page for a 300-credit starter bonus)"
+  "点击邀请码快速复制（在 LobsterAI 桌面端登录页填写可得 300 积分新人礼包）": "Click a code to copy quickly (enter it on the LobsterAI desktop sign-in page for a 300-credit starter bonus)",
+  "未返回每日签到状态": "Daily check-in status was not returned",
+  "今日签到活动未开启": "Daily check-in is not active today",
+  "今日签到需要安全验证，请在 Loomy 客户端内手动领取": "Security verification is required for today's check-in — please claim it manually inside the Loomy client",
+  "风控限制": "Risk control",
+  "当前账号暂不满足领取条件": "This account does not currently meet the claim requirements",
+  "签到结果暂未确认，请刷新积分": "Check-in result not confirmed yet — please refresh points",
+  "Loomy 2.0 已改用 Workspace 登录态，不支持通过写入本地文件切换账号；多账号可直接在 CreditDaddy 签领与同步至 10Router": "Loomy 2.0 uses Workspace session login and does not support switching accounts via local credential files; manage check-ins and 10Router sync directly in CreditDaddy",
+  "还没有 Loomy 账号。<br>点「添加账号 → 本机导入」可读取本机 Loomy 客户端当前登录的账号（支持 Loomy 2.0 ~/.loomy 本地解密，Token 有效期约 14 天），每日签到可领 5,000 积分，并可一键同步给 10Router 网关。": "No Loomy accounts yet.<br>Use \"Add account → Local import\" to read the account currently signed in to the local Loomy client (supports Loomy 2.0 ~/.loomy local decryption, token valid ~14 days), claim 5,000 daily check-in points, and sync to the 10Router gateway in one click.",
+  "<div class=\"z-row\"><span class=\"z-label\">本机凭据</span><span class=\"z-text\">由本机 Loomy 客户端读取导入（兼容 2.0），约 14 天有效；每日自动/手动签到领 5,000 积分，可一键同步 10Router。</span></div>": "<div class=\"z-row\"><span class=\"z-label\">Local credentials</span><span class=\"z-text\">Imported from the local Loomy client (2.0 compatible), valid ~14 days; auto/manual daily check-in for 5,000 points, with one-click 10Router sync.</span></div>",
+  "读取本机 Loomy 客户端当前登录的账号（支持 Loomy 2.0 ~/.loomy 本地解密与旧版 Public\\Loomy 凭据），Session 有效期约 14 天，支持每日签到领 5,000 积分与一键同步至 10Router。": "Reads the account currently signed in to the local Loomy client (supports Loomy 2.0 ~/.loomy local decryption and legacy Public\\Loomy credentials); session valid ~14 days, with daily 5,000-point check-in and one-click 10Router sync."
 }

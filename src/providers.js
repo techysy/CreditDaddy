@@ -25,7 +25,7 @@ import { checkinLingxi, fetchLingxiQuota } from './lingxiClient.js';
 import { checkinMeoo, fetchMeooQuota } from './meooClient.js';
 import { checkinDumate, fetchDumateQuota } from './dumateClient.js';
 import { checkinAutoclaw, fetchAutoclawQuotaForAccount, verifyAutoclawAccount } from './autoclawClient.js';
-import { fetchLoomyQuota, verifyLoomyAccount } from './loomyClient.js';
+import { fetchLoomyQuota, verifyLoomyAccount, checkinLoomy } from './loomyClient.js';
 import { fetchUserinfo as fetchQwenworkUserinfo, fetchQuotaUsage as fetchQwenworkQuota } from './qwenworkClient.js';
 import { checkinQuwork, fetchQuworkQuota, verifyQuworkAccount } from './quworkClient.js';
 import { fetchAntigravityQuota, verifyAntigravityAccount } from './antigravityClient.js';
@@ -339,6 +339,7 @@ const PRODUCTS = {
   },
   loomy: {
     label: '讯飞 Loomy',
+    checkin: (account, ctx) => checkinLoomy(account, ctx),
     quota: (account) => fetchLoomyQuota(account),
     verify: (account) => verifyLoomyAccount(account),
   },
