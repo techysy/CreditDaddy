@@ -916,7 +916,7 @@
     </div>
 
     <div class="pane" data-pane="loomy-wechat">
-      <div class="hint" style="margin-bottom:10px">Loomy 2.0 微信扫码登录：打开官网扫码页，用微信扫码确认；若提示绑定手机号，请先在官网完成绑定。扫码后把浏览器跳到的 loomy.xunfei.cn 回调地址复制粘贴到下面提交，凭据会存入账号库并同步给 10Router。</div>
+      <div class="hint" style="margin-bottom:10px">Loomy 2.0 微信扫码登录：打开官网扫码页，用微信扫码确认；若提示绑定手机号，请先在官网完成绑定。扫码成功后授权码会自动回传填入下方，点「登录并导入」即可；没有自动填入时可手动粘贴官网回调地址。凭据会存入账号库并同步给 10Router。</div>
       <div class="row"><button class="btn" id="btn-loomy-wechat-qr">打开微信扫码页</button></div>
       <div class="field" id="loomy-wechat-callback-field" style="display:none">
         <label>扫码后的回调地址</label>
@@ -7022,6 +7022,14 @@ $('btn-loomy-login').addEventListener('click', async () => {
   }
 });
 
+// 官网回调页扫码成功后用 window.opener.postMessage 交还 code/state——自动填入。
+window.addEventListener('message', (e) => {
+  if (e.origin !== 'https://loomy.xunfei.cn' || !e.data || e.data.type !== 'loomy:wechat-binding') return;
+  if (typeof e.data.code !== 'string' || typeof e.data.state !== 'string' || !e.data.code || !e.data.state) return;
+  $('loomy-wechat-callback').value = `https://loomy.xunfei.cn/oauth/wechat/callback?code=${encodeURIComponent(e.data.code)}&state=${encodeURIComponent(e.data.state)}`;
+  $('loomy-wechat-callback-field').style.display = '';
+});
+
 // Loomy 2.0 微信扫码登录：官网回调不在 CD 域下，用户把回调地址粘回来换凭据。
 $('btn-loomy-wechat-qr').addEventListener('click', async () => {
   const btn = $('btn-loomy-wechat-qr');
@@ -7029,7 +7037,8 @@ $('btn-loomy-wechat-qr').addEventListener('click', async () => {
   btn.textContent = T('生成中…');
   try {
     const r = await api('/api/loomy/wechat/qr', { method: 'POST', timeoutMs: 45_000 });
-    window.open(r.url, '_blank', 'noopener,noreferrer');
+    // 不要带 noopener：官网回调页通过 window.opener.postMessage 把 code 交还发起页。
+    window.open(r.url, '_blank');
     $('loomy-wechat-callback-field').style.display = '';
     btn.textContent = T('重新生成扫码页');
   } catch (e) {
