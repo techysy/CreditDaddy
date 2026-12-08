@@ -965,6 +965,7 @@
       <button class="tab" data-tab="qr" data-i18n="扫码登录">扫码登录</button>
       <button class="tab" data-tab="web" data-i18n="网页版">网页版</button>
       <button class="tab" data-tab="sms" data-i18n="手机登录" id="tab-sms">手机登录</button>
+      <button class="tab" data-tab="loomy-wechat" id="tab-loomy-wechat">Loomy 微信扫码</button>
       <button class="tab" data-tab="ac-sms" data-i18n="AutoClaw 手机登录" id="tab-ac-sms">AutoClaw 手机登录</button>
       <button class="tab" data-tab="device" data-i18n="浏览器登录">浏览器登录</button>
       <button class="tab" data-tab="token" data-i18n="粘贴 Token">粘贴 Token</button>
@@ -1011,6 +1012,16 @@
       </div>
       <div class="modal-actions" id="loomy-login-actions" style="display:none">
         <button class="btn primary" id="btn-loomy-login">登录并导入</button>
+      </div>
+    </div>
+
+    <div class="pane" data-pane="loomy-wechat">
+      <div class="hint" style="margin-bottom:10px">Loomy 2.0 微信扫码登录：打开官网扫码页，用微信扫码确认；若提示绑定手机号，请先在官网完成绑定。扫码成功后授权码会自动回传填入下方，点「登录并导入」即可；没有自动填入时可手动粘贴官网回调地址。凭据会存入账号库并同步给 10Router。</div>
+      <div class="row"><button class="btn" id="btn-loomy-wechat-qr">打开微信扫码页</button></div>
+      <div class="field" id="loomy-wechat-callback-field" style="display:none">
+        <label>扫码后的回调地址</label>
+        <input class="input" id="loomy-wechat-callback" placeholder="https://loomy.xunfei.cn/oauth/wechat/callback?code=...&state=...">
+        <div class="modal-actions"><button class="btn primary" id="btn-loomy-wechat-login">登录并导入</button></div>
       </div>
     </div>
 
@@ -7007,6 +7018,7 @@ function openAdd(product) {
     token: product !== 'zcode' && product !== 'mirasim' && product !== 'catpaw' && product !== 'trae' && product !== 'dumate' && product !== 'autoclaw' && product !== 'antigravity' && product !== 'lobsterai',
     // 「手机登录」页签是 Loomy 的；AutoClaw 用自己的那个（同一个页签位放两套线会串参数）
     sms: isLoomy || !product,
+    'loomy-wechat': isLoomy,
     'ac-sms': product === 'autoclaw',
   };
   document.querySelectorAll('#m-add .tab').forEach((t) => { t.style.display = tabShown[t.dataset.tab] ? '' : 'none'; });
@@ -7329,6 +7341,54 @@ $('btn-loomy-login').addEventListener('click', async () => {
     btn.disabled = false;
     btn.textContent = T('登录并导入');
     toast(e.message, false);
+  }
+});
+
+// 官网回调页扫码成功后用 window.opener.postMessage 交还 code/state——自动填入。
+window.addEventListener('message', (e) => {
+  if (e.origin !== 'https://loomy.xunfei.cn' || !e.data || e.data.type !== 'loomy:wechat-binding') return;
+  if (typeof e.data.code !== 'string' || typeof e.data.state !== 'string' || !e.data.code || !e.data.state) return;
+  $('loomy-wechat-callback').value = `https://loomy.xunfei.cn/oauth/wechat/callback?code=${encodeURIComponent(e.data.code)}&state=${encodeURIComponent(e.data.state)}`;
+  $('loomy-wechat-callback-field').style.display = '';
+});
+
+// Loomy 2.0 微信扫码登录：官网回调不在 CD 域下，用户把回调地址粘回来换凭据。
+$('btn-loomy-wechat-qr').addEventListener('click', async () => {
+  const btn = $('btn-loomy-wechat-qr');
+  btn.disabled = true;
+  btn.textContent = T('生成中…');
+  try {
+    const r = await api('/api/loomy/wechat/qr', { method: 'POST', timeoutMs: 45_000 });
+    // 不要带 noopener：官网回调页通过 window.opener.postMessage 把 code 交还发起页。
+    window.open(r.url, '_blank');
+    $('loomy-wechat-callback-field').style.display = '';
+    btn.textContent = T('重新生成扫码页');
+  } catch (e) {
+    toast(e.message, false);
+    btn.textContent = T('打开微信扫码页');
+  } finally {
+    btn.disabled = false;
+  }
+});
+$('btn-loomy-wechat-login').addEventListener('click', async () => {
+  const callback = $('loomy-wechat-callback').value.trim();
+  if (!callback) return toast(T('请粘贴扫码后的回调地址'), false);
+  const btn = $('btn-loomy-wechat-login');
+  btn.disabled = true;
+  btn.textContent = T('登录中…');
+  try {
+    const r = await api('/api/loomy/wechat/login', { json: { callback }, timeoutMs: 45_000 });
+    toast(r.duplicate ? T('账号已存在，登录凭据已更新') : T('Loomy 微信扫码登录成功！'));
+    closeModal('m-add');
+    $('loomy-wechat-callback').value = '';
+    $('loomy-wechat-callback-field').style.display = 'none';
+    await loadAccounts();
+    render();
+  } catch (e) {
+    toast(e.message, false);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = T('登录并导入');
   }
 });
 
