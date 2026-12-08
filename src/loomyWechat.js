@@ -16,6 +16,32 @@ const WORKSPACE_BASE = 'https://loomy.xunfei.cn';
 const CALLBACK_PATH = '/oauth/wechat/callback';
 const STATE_RE = /^[a-f0-9]{48}$/;
 
+/**
+ * start 端点会种一个 HttpOnly `loomy_wechat_login` cookie（600s）——它就是登录握手的
+ * 客户端会话：不带它调 login 官网直接回 WECHAT_LOGIN_EXPIRED（实测：带 cookie → 270101
+ * 进入业务校验；不带 → 409 过期）。扫码页在用户浏览器（另一个源），cookie 到不了那边，
+ * 所以由服务端按 state 保存并在换凭据时回放。
+ */
+const COOKIE_TTL_MS = 10 * 60 * 1000;
+const sessionCookies = new Map();
+
+function rememberCookie(state, cookie) {
+  const now = Date.now();
+  for (const [key, entry] of sessionCookies) if (now - entry.at > COOKIE_TTL_MS) sessionCookies.delete(key);
+  if (cookie) sessionCookies.set(state, { cookie, at: now });
+}
+
+function takeCookie(state) {
+  const entry = sessionCookies.get(state);
+  if (!entry) return '';
+  if (Date.now() - entry.at > COOKIE_TTL_MS) {
+    sessionCookies.delete(state);
+    return '';
+  }
+  sessionCookies.delete(state);
+  return entry.cookie;
+}
+
 export function parseLoomyCallback(rawUrl) {
   const text = String(rawUrl || '').trim();
   if (!text || text.length > 4096) throw new Error('请粘贴微信登录完成后的浏览器地址');
@@ -43,12 +69,24 @@ export async function createLoomyWechatQr() {
       !d.authorizationUrl.startsWith('https://open.weixin.qq.com/connect/qrconnect')) throw new Error('微信登录配置响应无效');
   const expiresIn = Number(d.expiresIn);
   if (!Number.isFinite(expiresIn) || expiresIn <= 0 || expiresIn > 600) throw new Error('微信登录配置响应无效');
+  const startCookie = (res.headers.getSetCookie?.() ?? [])
+    .map((c) => c.split(';')[0])
+    .filter((c) => c.startsWith('loomy_wechat_login='))
+    .join('; ');
+  rememberCookie(d.state, startCookie);
   return { url: d.authorizationUrl, state: d.state, expiresIn };
 }
 
 function newJar() {
   const cookies = new Map();
   return {
+    seed(raw) {
+      for (const part of String(raw || '').split(';')) {
+        const trimmed = part.trim();
+        const i = trimmed.indexOf('=');
+        if (i > 0) cookies.set(trimmed.slice(0, i), trimmed.slice(i + 1));
+      }
+    },
     header() { return cookies.size ? [...cookies].map(([k, v]) => `${k}=${v}`).join('; ') : ''; },
     absorb(res) {
       const raw = typeof res.headers.getSetCookie === 'function' ? res.headers.getSetCookie() : [];
@@ -85,6 +123,8 @@ async function workspacePost(path, body, jar) {
 export async function exchangeLoomyWechat(callbackUrl) {
   const { code, state } = parseLoomyCallback(callbackUrl);
   const jar = newJar();
+  const startCookie = takeCookie(state);
+  if (startCookie) jar.seed(startCookie);
   const login = await workspacePost('auth/wechat/login', { code, state }, jar);
   if (login?.status === 'phone_required') {
     const e = new Error('该微信账号需先在 Loomy 官网绑定手机号后重试扫码');
