@@ -252,31 +252,68 @@ test('自动回调：生产默认换票走代理兜底（直连失败也能入�
 });
 
 test('粘贴回调：完整 localhost URL 换票成功，state 错配被拒', async () => {
+  // 换票通道必须注入 fetchImpl：生产默认走 fetchJsonRace（直连 + 代理兜底），直连腿是
+  // 真 fetch——GitHub runner 能直连 oauth2.googleapis.com，对假 code 回 400
+  // invalid_grant；HTTP 响应算「送达」不会回退代理腿，2026-12-10 CI 四 job 全红就挂在
+  // 这条和「重复消费」那条。本机直连 Google 失败才回退，所以本地一直绿。
+  // 生产默认链路（粘贴路径同样走代理兜底）由下一条用例钉住。
+  let exchangeBody = '';
+  const fetchImpl = async (_url, fields) => {
+    exchangeBody = new URLSearchParams(fields).toString();
+    return { ok: true, status: 200, body: { access_token: 'ya29.pasted', refresh_token: 'rt-paste', expires_in: 3600 }, text: '' };
+  };
   const startOk = await startAntigravityLogin({ ports: [0], stateHint: 'state-ok', userinfoFetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ sub: 'u-paste', email: 'paste@example.com' }) }) });
   const u = new URL(startOk.url);
   const redirect = u.searchParams.get('redirect_uri');
   // 错配用例要有另一个存活会话：否则没有 session 可比，粘贴路径会按「重启后补贴」放行
   await startAntigravityLogin({ ports: [0], stateHint: 'state-wrong' });
-  // 生产路径走 fetchJsonRace（代理兜底）；测试注入可替换 fetchJsonRace 的底层代理实现
-  const { _setViaProxyForTests } = await import('../src/zcodeClient.js');
-  let exchangeBody = '';
-  _setViaProxyForTests(async (url, opts) => {
-    exchangeBody = opts.body || '';
-    return new Response(JSON.stringify({ access_token: 'ya29.pasted', refresh_token: 'rt-paste', expires_in: 3600 }), { status: 200, headers: { 'Content-Type': 'application/json' } });
-  });
   try {
-    const result = await completeAntigravityFromCallback(`${redirect}?code=ac-paste&state=state-ok`);
+    const result = await completeAntigravityFromCallback(`${redirect}?code=ac-paste&state=state-ok`, { fetchImpl });
     assert.equal(result.status, 'ok');
     assert.equal(result.input.token, 'ya29.pasted');
     assert.equal(result.input.uid, 'u-paste');
     assert.match(exchangeBody, /redirect_uri=/);
     assert.match(exchangeBody, /grant_type=authorization_code/);
     await assert.rejects(
-      () => completeAntigravityFromCallback(`${redirect}?code=ac-paste&state=wrong`),
+      () => completeAntigravityFromCallback(`${redirect}?code=ac-paste&state=wrong`, { fetchImpl }),
       /state/,
     );
   } finally {
+    _resetForTests();
+  }
+});
+
+test('粘贴回调：生产默认换票同样走代理兜底（直连失败也能入库）', async () => {
+  // 上一条注入了 fetchImpl，这条专门钉生产默认链路：粘贴路径不传 fetchImpl 时必须走
+  // fetchJsonRace 的代理腿（2026-12-02 自动回调路径的教训不能在这条路上回退）。
+  // 代理优先 + 死端口代理：代理腿先出场，直连腿不会被尝试，测试不碰真网络。
+  const zc = await import('../src/zcodeClient.js');
+  const { _setViaProxyForTests } = zc;
+  let exchangeBody = '';
+  let proxyHits = 0;
+  const originalHome = process.env.CREDITDADDY_HOME;
+  const originalProxy = process.env.HTTPS_PROXY;
+  process.env.CREDITDADDY_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'creditdaddy-ag-paste-'));
+  process.env.HTTPS_PROXY = 'http://127.0.0.1:9';
+  zc.setProxyFirst(true);
+  _setViaProxyForTests(async (url, opts) => {
+    proxyHits++;
+    if (String(url).includes('oauth2.googleapis.com/token')) exchangeBody = String(opts.body || '');
+    return new Response(JSON.stringify({ access_token: 'ya29.proxy', refresh_token: 'rt-proxy', expires_in: 3600 }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  });
+  try {
+    const start = await startAntigravityLogin({ ports: [0], stateHint: 'st-paste-proxy', userinfoFetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ sub: 'u-proxy' }) }) });
+    const redirect = new URL(start.url).searchParams.get('redirect_uri');
+    const result = await completeAntigravityFromCallback(`${redirect}?code=ac-paste-proxy&state=st-paste-proxy`);
+    assert.equal(result.status, 'ok');
+    assert.equal(result.input.token, 'ya29.proxy');
+    assert.equal(result.input.refreshToken, 'rt-proxy');
+    assert.match(exchangeBody, /grant_type=authorization_code/, '粘贴路径必须走代理通道换票');
+    assert.ok(proxyHits > 0, '代理通道确实被调用');
+  } finally {
     _setViaProxyForTests(null);
+    if (originalProxy === undefined) delete process.env.HTTPS_PROXY; else process.env.HTTPS_PROXY = originalProxy;
+    if (originalHome === undefined) delete process.env.CREDITDADDY_HOME; else process.env.CREDITDADDY_HOME = originalHome;
     _resetForTests();
   }
 });
@@ -324,17 +361,19 @@ test('消费级共享项目：loadCodeAssist 无 project 时用 aicode-consumers
 });
 
 test('重复消费：粘贴回调先换票后，自动回调不再拿同一 code 报 invalid_grant', async () => {
+  // 两条换票入口都注入 fetchImpl（自动回调经 startAntigravityLogin、粘贴经
+  // completeAntigravityFromCallback 的第二参）：生产默认链路的直连腿是真 fetch，
+  // runner 上会真打到 Google，测试不拿真网络当桩（见上一条用例的注释）。
   let exchangeCalls = 0;
-  const start = await startAntigravityLogin({ ports: [0], stateHint: 'st-paste-then-auto' });
+  const fetchImpl = async (url) => {
+    if (String(url).includes('/token')) exchangeCalls++;
+    return { ok: true, status: 200, body: { access_token: 'ya29.pasted', refresh_token: 'rt-paste', expires_in: 3600 }, text: '' };
+  };
+  const start = await startAntigravityLogin({ ports: [0], stateHint: 'st-paste-then-auto', fetchImpl, userinfoFetchImpl: async () => ({ ok: true, status: 200, json: async () => ({}) }) });
   const u = new URL(start.url);
   const port = new URL(u.searchParams.get('redirect_uri')).port;
-  const { _setViaProxyForTests } = await import('../src/zcodeClient.js');
-  _setViaProxyForTests(async (url) => {
-    if (String(url).includes('/token')) exchangeCalls++;
-    return new Response(JSON.stringify({ access_token: 'ya29.pasted', refresh_token: 'rt-paste', expires_in: 3600 }), { status: 200, headers: { 'Content-Type': 'application/json' } });
-  });
   try {
-    await completeAntigravityFromCallback(`http://localhost:${port}/callback?code=ac-reused`);
+    await completeAntigravityFromCallback(`http://localhost:${port}/callback?code=ac-reused`, { fetchImpl });
     assert.equal(exchangeCalls, 1);
     await new Promise((resolve) => {
       const check = () => fetch(`http://127.0.0.1:${port}/callback?ping=1`).then(async r => { await r.arrayBuffer(); resolve(); }).catch(() => setTimeout(check, 20));
@@ -347,7 +386,6 @@ test('重复消费：粘贴回调先换票后，自动回调不再拿同一 code
     assert.equal(result.input.codeAlreadyUsed, true);
     assert.equal(exchangeCalls, 1, '同一 code 第二次换票不该打给 Google（否则必报 invalid_grant）');
   } finally {
-    _setViaProxyForTests(null);
     _resetForTests();
   }
 });

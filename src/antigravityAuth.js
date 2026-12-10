@@ -373,7 +373,7 @@ function antigravityLoginInput(tokens, ui) {
  * state 校验：粘贴路径没有会话对象可比，但可以比对最近一次发起的登录 state
  *（session.state），防止把别的浏览器窗口的 code 粘进来。会话过期则拒绝。
  */
-export async function completeAntigravityFromCallback(raw) {
+export async function completeAntigravityFromCallback(raw, { fetchImpl = null } = {}) {
   const text = String(raw || '').trim();
   if (!text) throw new Error(t('请粘贴回调地址或授权码'));
   let code = null;
@@ -402,7 +402,7 @@ export async function completeAntigravityFromCallback(raw) {
     throw new Error(t('回调 state 与本次登录不匹配（CSRF 防护），请重新发起'));
   }
   if (completedCodes.has(code)) return { status: 'ok', input: { provider: 'antigravity', codeAlreadyUsed: true } };
-  const tokens = await exchangeCode(code, session?.redirectUri || redirectUri || 'http://localhost:52778/callback');
+  const tokens = await exchangeCode(code, session?.redirectUri || redirectUri || 'http://localhost:52778/callback', { fetchImpl });
   completedCodes.add(code);
   const ui = await fetchUserInfo(tokens.access_token, { fetchImpl: session?.userinfoFetchImpl || null });
   return antigravityLoginInput(tokens, ui);
