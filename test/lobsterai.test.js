@@ -127,6 +127,28 @@ test('粘贴兜底：格式错 / state 不符同步报错；正确地址 → pol
   await assert.rejects(A.pollLobsteraiLogin({ loginId }), /会话不存在/);   // 一次性
 });
 
+test('换票失败不销毁会话：网络抖动后下一次轮询拿同一个授权码重试成功', async () => {
+  const start = await A.startLobsteraiLogin('lobsterai', { listen: false });
+  const { loginId } = start.data;
+  const state = new URLSearchParams(new URL(start.url).hash.split('?')[1]).get('state');
+  A.submitLobsteraiCallback(loginId, `http://127.0.0.1:1/auth/callback?code=c-retry&state=${state}`);
+  let calls = 0;
+  const f = mockFetch({
+    '/api/auth/exchange': (url, init) => {
+      calls++;
+      assert.deepEqual(JSON.parse(init.body), { authCode: 'c-retry' }, '重试必须还是同一个授权码');
+      if (calls === 1) throw new TypeError('fetch failed');   // 第一次换票网络抖动
+      return ok({ accessToken: freshAccess('u-retry'), refreshToken: 'rt-retry', user: { userId: 'u-retry', nickname: '重试用户', accountMode: 'personal' } });
+    },
+  });
+  await assert.rejects(A.pollLobsteraiLogin({ loginId }, { fetchImpl: f }), /服务器连不上/);
+  const r = await A.pollLobsteraiLogin({ loginId }, { fetchImpl: f });
+  assert.equal(r.status, 'ok');
+  assert.equal(r.input.uid, 'u-retry');
+  assert.equal(calls, 2);
+  await assert.rejects(A.pollLobsteraiLogin({ loginId }), /会话不存在/, '换票成功后才销毁');
+});
+
 test('换票 40102（授权码过期）→ 人话错误，提示重新发起', async () => {
   const f = mockFetch({ '/api/auth/exchange': resp(200, { code: 40102, message: 'invalid auth code' }) });
   await assert.rejects(C.exchangeLobsteraiCode('c-old', { fetchImpl: f }), /授权码无效或已过期/);

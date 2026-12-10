@@ -51,6 +51,7 @@ let mainHiddenToTray = false;   // 主窗是否被用户主动收进托盘（区
 let childClosingAt = 0;         // 最近一次登录子窗 close 的时间戳：主窗 close 落在其后 1.5s 内视为级联而非用户点 X
 let hideRecycleTimer = null;    // 托盘轻量化：面板隐藏后的渲染进程回收定时器（默认 10 分钟）
 let trayRendererRecycle = true; // 托盘时回收面板渲染进程（面板设置→通用，缺省开；只作用于桌面壳）
+let openLoginWindows = 0;       // 在途的登录 / 扫码子窗数：有子窗开着时不回收面板渲染进程（回收会把扫码握手打断）
 let lastSummary = '';
 // Loomy 2.0 微信扫码登录：官网回调页靠 window.opener.postMessage 把 code/state 交回
 // 面板（见 10Router 同款协议考古）。一旦把扫码页丢给系统浏览器，opener 就断了，
@@ -974,6 +975,10 @@ async function openIncognitoWindow(url, { persistKey, browse = false } = {}) {
     const hit = loomyWechatCallback(navUrl);
     if (!hit || !win || win.isDestroyed()) return false;
     win.webContents.send('loomy:wechat-binding', hit);
+    // 同步写一份给 daemon：面板「查看扫码状态」兜底读的是 daemon 进程内的 receivedCodes，
+    // 不写的话内置窗这条路它永远查不到（面板漏收 IPC 时用户只能重扫）。回环兜底路由只认
+    // 已登记的 state，失败就算了——主路径已经推给面板。
+    fetch(panelUrl() + 'oauth/wechat/callback?code=' + encodeURIComponent(hit.code) + '&state=' + encodeURIComponent(hit.state)).catch(() => {});
     // 完成页走项目统一模板（src/authCallbackPage.js 的 72×72 内联 SVG 圆徽），
     // 别再自己画一个字符 ✓——同一套成功页在不同产品线里长得不一样。
     const title = Tt('微信授权已完成，CreditDaddy 正在自动完成登录，请回到面板查看结果。');
@@ -1095,6 +1100,13 @@ async function openIncognitoWindow(url, { persistKey, browse = false } = {}) {
     }
   });
   guardMainAfterClose(authWin);
+  // 登录 / 扫码子窗开着期间不回收面板渲染进程（scheduleHideRecycle 读这个计数）：
+  // 渲染进程销毁后，扫码回调截获的 code 推不回面板，在途的握手直接作废。
+  // 浏览窗（browse）不需要面板在场，不计数。
+  if (!browse) {
+    openLoginWindows++;
+    authWin.on('closed', () => { openLoginWindows = Math.max(0, openLoginWindows - 1); });
+  }
   // 登录窗口按目标站点登记收割器(#23 通用 cookie 捕获;Qoder 维持专属通道)
   // （cookieSite 已在开窗前计算：捕获窗的出口代理也按它显式设置）
   // 浏览窗（browse）不收割——「仅查看页面」承诺了在里面登录不会被收割进账号库；
@@ -2374,6 +2386,10 @@ function scheduleHideRecycle() {
   if (!trayRendererRecycle || quitting) return;
   hideRecycleTimer = setTimeout(() => {
     hideRecycleTimer = null;
+    // 有登录 / 扫码子窗开着：跳过本轮。面板渲染进程销毁后，Loomy 微信扫码回调截获的
+    // code/state 推不回面板（deliverLoomyWechat 见 win 已销毁就放弃），在途握手作废。
+    // 下次面板再收进托盘时重新计时。
+    if (openLoginWindows > 0) return;
     try {
       const target = win;
       if (target && !target.isDestroyed() && !target.isVisible() && mainHiddenToTray) target.destroy();

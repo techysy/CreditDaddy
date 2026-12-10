@@ -158,11 +158,17 @@ export async function pollLobsteraiLogin(data, { fetchImpl = null } = {}) {
     return { status: 'pending' };
   }
   const info = session.result;
-  sessions.delete(data.loginId);
-  try { session.server?.close(); } catch {}
-  if (info.error) throw new Error(t('LobsterAI 授权被拒绝：{err}', { err: info.error }));
-  if (info.state !== session.state) throw new Error(t('回调里的 state 与本次登录不匹配：请粘贴本次登录跳转后的地址'));
+  const destroy = () => {
+    sessions.delete(data.loginId);
+    try { session.server?.close(); } catch {}
+  };
+  if (info.error) { destroy(); throw new Error(t('LobsterAI 授权被拒绝：{err}', { err: info.error })); }
+  if (info.state !== session.state) { destroy(); throw new Error(t('回调里的 state 与本次登录不匹配：请粘贴本次登录跳转后的地址')); }
+  // 换票成功后才销毁会话：授权码一次性，换票因网络抖动抛错时留着它，下一次轮询还能拿
+  // 同一个码重试（此前先删后换，一次抖动就得整轮重来）。终态失败（被拒绝 / state 不匹配）
+  // 照旧立即销毁。会话超时仍由 gcSessions 兜底。
   const tokens = await exchangeLobsteraiCode(info.code, { fetchImpl });
+  destroy();
   return { status: 'ok', input: lobsteraiLoginToAccount(tokens) };
 }
 
