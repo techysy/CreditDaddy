@@ -985,7 +985,7 @@ async function openIncognitoWindow(url, { persistKey, browse = false } = {}) {
     const body = Tt('本窗口可以关闭了');
     const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const html = authCallbackPageLib && typeof authCallbackPageLib.renderAuthCallbackPage === 'function'
-      ? authCallbackPageLib.renderAuthCallbackPage({ pageTitle: 'Loomy 微信扫码', heading: title, body, ok: true })
+      ? authCallbackPageLib.renderAuthCallbackPage({ pageTitle: Tt('Loomy 微信扫码'), heading: title, body, ok: true })
       : ('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CreditDaddy</title>'
         + '<body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#fafafa;font-family:system-ui,-apple-system,\'Segoe UI\',sans-serif">'
         + '<div style="text-align:center;padding:36px 44px;background:#fff;border:1px solid #e5e7eb;border-radius:16px;box-shadow:0 8px 30px rgba(0,0,0,.06)">'

@@ -965,7 +965,7 @@
       <button class="tab" data-tab="qr" data-i18n="扫码登录">扫码登录</button>
       <button class="tab" data-tab="web" data-i18n="网页版">网页版</button>
       <button class="tab" data-tab="sms" data-i18n="手机登录" id="tab-sms">手机登录</button>
-      <button class="tab" data-tab="loomy-wechat" id="tab-loomy-wechat">Loomy 微信扫码</button>
+      <button class="tab" data-tab="loomy-wechat" data-i18n="Loomy 微信扫码" id="tab-loomy-wechat">Loomy 微信扫码</button>
       <button class="tab" data-tab="ac-sms" data-i18n="AutoClaw 手机登录" id="tab-ac-sms">AutoClaw 手机登录</button>
       <button class="tab" data-tab="device" data-i18n="浏览器登录">浏览器登录</button>
       <button class="tab" data-tab="token" data-i18n="粘贴 Token">粘贴 Token</button>
@@ -1016,7 +1016,7 @@
     </div>
 
     <div class="pane" data-pane="loomy-wechat">
-      <div class="hint" style="margin-bottom:10px">Loomy 2.0 微信扫码登录：打开官网扫码页，用微信扫码确认；若提示绑定手机号，请先在官网完成绑定。扫码成功后授权码会自动回传填入下方，点「登录并导入」即可；没有自动填入时可手动粘贴官网回调地址。凭据会存入账号库并同步给 10Router。</div>
+      <div class="hint" style="margin-bottom:10px">Loomy 2.0 微信扫码登录：打开官网扫码页，用微信扫码确认；若提示绑定手机号，请先在官网完成绑定。扫码成功后授权码会自动回传并完成登录；没有自动完成时可手动粘贴官网回调地址后点「登录并导入」。凭据会存入账号库并同步给 10Router。</div>
       <div class="row"><button class="btn" id="btn-loomy-wechat-qr">打开微信扫码页</button><button class="btn" id="btn-loomy-wechat-status" style="display:none">查看扫码状态</button></div>
       <div class="hint" id="loomy-wechat-status-text" style="display:none"></div>
       <div class="field" id="loomy-wechat-callback-field" style="display:none">
@@ -7355,7 +7355,6 @@ $('btn-loomy-login').addEventListener('click', async () => {
 // 桌面壳改为从子窗导航 URL 截获 code/state，经 preload IPC 推来。保留 message 监听
 // 兼容未来官网修正目标 origin 的情形，两条路都只认当前 state，绝不跨会话填码。
 let loomyWechatStatusState = '';
-let loomyWechatAutoLogged = false;
 function fillLoomyWechatCode(code, state, auto) {
   if (typeof code !== 'string' || typeof state !== 'string' || !code || !state) return;
   if (loomyWechatStatusState && state !== loomyWechatStatusState) return;

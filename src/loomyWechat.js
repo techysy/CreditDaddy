@@ -68,17 +68,6 @@ function rememberCookie(state, cookie) {
   if (cookie) sessionCookies.set(state, { cookie, at: now });
 }
 
-function takeCookie(state) {
-  const entry = sessionCookies.get(state);
-  if (!entry) return '';
-  if (Date.now() - entry.at > COOKIE_TTL_MS) {
-    sessionCookies.delete(state);
-    return '';
-  }
-  sessionCookies.delete(state);
-  return entry.cookie;
-}
-
 /** 只读不删：换票失败（如账号操作未完成）时握手 cookie 必须留着，
  *  否则用户重试会因「无 cookie」被官网回 WECHAT_LOGIN_EXPIRED，把真实原因盖掉。 */
 function peekCookie(state) {

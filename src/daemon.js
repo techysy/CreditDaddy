@@ -658,7 +658,7 @@ const LOOMY_WECHAT_CALLBACK_PATH = '/oauth/wechat/callback';
 /** 回环兜底页也走项目统一模板（72×72 内联 SVG 圆徽），与其它授权完成页一致 */
 function renderLoomyWechatCallback() {
   return renderAuthCallbackPage({
-    pageTitle: 'Loomy 微信扫码',
+    pageTitle: tr('Loomy 微信扫码'),
     heading: tr('微信授权已完成'),
     body: tr('授权码已交给 CreditDaddy，请回到面板点「登录并导入」。'),
     ok: true,
@@ -2345,7 +2345,7 @@ async function handleApi(req, res, url) {
         provider: 'loomy',
         token: credential.session,
         uid: credential.userId || null,
-        name: credential.userId ? `Loomy (${credential.userId.slice(-8)})` : 'Loomy (微信)',
+        name: credential.userId ? `Loomy (${credential.userId.slice(-8)})` : tr('Loomy (微信)'),
         expiresAt: Number.isFinite(credential.expiresAt) ? new Date(credential.expiresAt).toISOString() : null,
         source: 'wechat-qr',
         meta: {

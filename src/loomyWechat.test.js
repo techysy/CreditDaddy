@@ -62,7 +62,7 @@ test('auto sign-in after scan; completion page uses the shared SVG badge', () =>
   assert.match(panel, /async function doLoomyWechatLogin\(\)/);
   const main = fs.readFileSync(path.join(shell, 'desktop', 'main.js'), 'utf8');
   // 完成页走 authCallbackPageLib 统一模板（72×72 内联 SVG），不再自绘字符 ✓
-  assert.match(main, /renderAuthCallbackPage\(\{ pageTitle: 'Loomy 微信扫码'/);
+  assert.match(main, /renderAuthCallbackPage\(\{ pageTitle: Tt\('Loomy 微信扫码'/);
   const daemon = fs.readFileSync(path.join(shell, 'src', 'daemon.js'), 'utf8');
   assert.match(daemon, /renderAuthCallbackPage\(\{/);
 });
@@ -78,16 +78,16 @@ test('exchange errors keep the official error code instead of a blanket expired 
   assert.doesNotMatch(src, /const startCookie = takeCookie\(state\)/);
 });
 
-test('托盘回收：有在途的登录/扫码子窗时跳过本轮', () => {
+test('tray recycle is skipped while a login / QR child window is open', () => {
   // 把 desktop/main.js 的 scheduleHideRecycle 抽出来用桩跑（Electron 主进程进不了 node:test）：
   // 面板收进托盘满 10 分钟时，有登录 / 扫码子窗开着就不得 destroy 面板——渲染进程一没，
   // 扫码回调截获的 code 推不回面板，在途的握手作废。
   let shell = ROOT;
   while (!fs.existsSync(path.join(shell, 'desktop', 'main.js')) && path.dirname(shell) !== shell) shell = path.dirname(shell);
   const main = fs.readFileSync(path.join(shell, 'desktop', 'main.js'), 'utf8');
-  assert.match(main, /if \(!browse\) \{\s*openLoginWindows\+\+;/, 'openIncognitoWindow 必须维护登录子窗计数');
+  assert.match(main, /if \(!browse\) \{\s*openLoginWindows\+\+;/, 'openIncognitoWindow must track the login child window count');
   const m = /function scheduleHideRecycle\(\) \{[\s\S]*?\n\}/.exec(main);
-  assert.ok(m, 'desktop/main.js 里找不到 scheduleHideRecycle');
+  assert.ok(m, 'scheduleHideRecycle not found in desktop/main.js');
   const fire = (openLoginWindows) => {
     let destroyed = false;
     const win = { isDestroyed: () => false, isVisible: () => false, destroy: () => { destroyed = true; } };
@@ -98,21 +98,21 @@ ${m[0]}
 scheduleHideRecycle();
 return hideRecycleTimer;`;
     const armed = new Function('__win', 'setTimeout', 'clearTimeout', src)(win, (fn) => { timer.fn = fn; return timer; }, () => {});
-    assert.ok(armed === timer && typeof timer.fn === 'function', '应挂上回收定时器');
+    assert.ok(armed === timer && typeof timer.fn === 'function', 'the recycle timer should be armed');
     timer.fn();
     return destroyed;
   };
-  assert.equal(fire(0), true, '没有子窗时照常回收');
-  assert.equal(fire(2), false, '有登录/扫码子窗开着时跳过本轮');
+  assert.equal(fire(0), true, 'recycles as usual when no child window is open');
+  assert.equal(fire(2), false, 'skips this round while a login / QR child window is open');
 });
 
-test('查看扫码状态：内置窗截获的 code 同步给 daemon 后，状态接口两条路都取得到', async () => {
+test('check-scan-status sees the code the built-in window syncs to the daemon', async () => {
   // 桌面壳主进程截获回调后除了推面板，还把 code/state 打到 daemon 的回环兜底路由；
   // 「查看扫码状态」读的就是 daemon 进程内的 receivedCodes——不写的话内置窗这条路永远查不到。
   let shell = ROOT;
   while (!fs.existsSync(path.join(shell, 'desktop', 'main.js')) && path.dirname(shell) !== shell) shell = path.dirname(shell);
   const main = fs.readFileSync(path.join(shell, 'desktop', 'main.js'), 'utf8');
-  assert.match(main, /fetch\(panelUrl\(\) \+ 'oauth\/wechat\/callback\?code='/, '主进程必须把截获的 code 同步给 daemon');
+  assert.match(main, /fetch\(panelUrl\(\) \+ 'oauth\/wechat\/callback\?code='/, 'the main process must sync the captured code to the daemon');
 
   const os = await import('node:os');
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'creditdaddy-loomy-status-'));
@@ -140,7 +140,7 @@ test('查看扫码状态：内置窗截获的 code 同步给 daemon 后，状态
       const base = `http://127.0.0.1:${port}`;
       const qr = await real(`${base}/api/loomy/wechat/qr`, { method: 'POST' });
       assert.equal(qr.status, 200);
-      assert.equal((await qr.json()).state, state, '扫码会话已登记');
+      assert.equal((await qr.json()).state, state, 'the scan session is registered');
 
       // 还没扫码：状态接口回 success 但没有 code
       const before = await (await real(`${base}/api/loomy/wechat/status`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ state }) })).json();
@@ -154,7 +154,7 @@ test('查看扫码状态：内置窗截获的 code 同步给 daemon 后，状态
 
       const after = await (await real(`${base}/api/loomy/wechat/status`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ state }) })).json();
       assert.equal(after.success, true);
-      assert.equal(after.code, code, '「查看扫码状态」必须取得到内置窗这条路同步过来的码');
+      assert.equal(after.code, code, 'check-scan-status must return the code synced from the built-in window path');
       assert.equal(after.state, state);
 
       // 没登记过的 state：兜底页照常 200（不泄露），状态接口 400
