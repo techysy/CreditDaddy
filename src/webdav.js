@@ -16,7 +16,14 @@ import { URL } from 'node:url';
 const MAX_REDIRECTS = 5;
 /** req.setTimeout 是 socket 分配后的空闲超时，不是建连超时；8s 只掐「有连接但不回包」，整体兜底 60s */
 const CONNECT_TIMEOUT_MS = 8_000;
+/** 元数据操作（OPTIONS / MKCOL）的整体墙钟 */
 const IO_TIMEOUT_MS = 60_000;
+/**
+ * 备份 / 恢复的整体墙钟：加密信封（多账号全库）动辄几十 MB 到数 MB，慢链路上 PUT/GET
+ * 收发轻松超过 60s，硬 60s 会在半途误杀一次本来正常的备份。req.setTimeout 是空闲超时
+ * 管不住「一直在流式收发但没停」，所以这里按操作类型放宽，另留 120s 兜底断线。
+ */
+const LARGE_IO_TIMEOUT_MS = 180_000;
 
 export class DavError extends Error {
   constructor(method, path, statusCode, reasonPhrase, cause) {
@@ -187,25 +194,26 @@ export class DavTransport {
     const buf = Buffer.isBuffer(body) ? body : Buffer.from(body);
     return this.send('PUT', path, {
       body: buf,
+      timeoutMs: LARGE_IO_TIMEOUT_MS,
       headers: { 'content-type': 'application/octet-stream', 'content-length': String(buf.length) },
       accept: new Set([200, 201, 204]),
     });
   }
 
   async get(path) {
-    const { statusCode, headers, body } = await this.send('GET', path, { accept: new Set([200, 206]) });
+    const { statusCode, headers, body } = await this.send('GET', path, { timeoutMs: LARGE_IO_TIMEOUT_MS, accept: new Set([200, 206]) });
     if (statusCode === 206 && !coversWhole(headers['content-range'], body.length)) {
       throw new DavError('GET', path, 206, headers.status || '');
     }
     return body;
   }
 
-  async send(method, path, { collection = false, body = null, headers = {}, accept } = {}) {
+  async send(method, path, { collection = false, body = null, headers = {}, accept, timeoutMs } = {}) {
     const origin = this.resolve(path, { collection });
     let uri = origin;
     let retriedAuth = false;
     for (let redirects = 0; ; redirects++) {
-      const response = await this.request(method, uri, origin, { body, headers });
+      const response = await this.request(method, uri, origin, { body, headers, timeoutMs });
       if (accept.has(response.statusCode)) return response;
       if (response.statusCode === 401 && !retriedAuth && this.adoptChallenge(response)) {
         retriedAuth = true;
@@ -220,7 +228,7 @@ export class DavTransport {
     }
   }
 
-  request(method, uri, origin, { body, headers }) {
+  request(method, uri, origin, { body, headers, timeoutMs = IO_TIMEOUT_MS }) {
     return new Promise((resolve, reject) => {
       // 每一跳（含 30x 落点）都过 SSRF 闸：远端服务器不能把请求指回本机
       if (!allowedForTests(uri) && isBlockedDavHost(uri.hostname)) {

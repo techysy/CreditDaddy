@@ -431,6 +431,19 @@ test('C4 恢复：备份里有被跳过的行（已下架 provider）时，状�
   assert.equal(st.qoderDailyDone['old-b'], undefined, '旧 ID 不残留');
 });
 
+test('A8 大备份墙钟：PUT / GET 用放宽预算，元数据操作维持原档', async () => {
+  // 加密信封动辄几十 MB，慢链路收发轻松超过 60s——硬 60s 会在半途误杀一次正常的
+  // 备份/恢复。put / get 走放宽档，OPTIONS / MKCOL 维持 60s。
+  const src = read('src', 'webdav.js');
+  const m = /const LARGE_IO_TIMEOUT_MS = ([\d_]+);/.exec(src);
+  assert.ok(m, 'webdav.js 应有放宽档常量');
+  assert.ok(Number(String(m[1]).replace(/_/g, '')) > 60_000, `LARGE_IO_TIMEOUT_MS(${m[1]}) 必须比元数据档 60000 更宽松`);
+  assert.match(src, /async put\(path, body\)[\s\S]*timeoutMs: LARGE_IO_TIMEOUT_MS/, 'PUT 必须用放宽档');
+  assert.match(src, /async get\(path\)[\s\S]*timeoutMs: LARGE_IO_TIMEOUT_MS/, 'GET 必须用放宽档');
+  assert.match(src, /async options\(path\)[^}]*send\('OPTIONS'[^)]*\)/s, 'OPTIONS 维持元数据档');
+  assert.match(src, /async mkcol\(path\)[^}]*send\('MKCOL'[^)]*\)/s, 'MKCOL 维持元数据档');
+});
+
 test('E daemon 路由：GET 脱敏回显 / PUT 校验 / 口令不回显', async () => {
   const { startDaemon } = await import('../src/daemon.js');
   const { server, port } = await startDaemon(0, '127.0.0.1');
