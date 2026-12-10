@@ -1017,7 +1017,8 @@
 
     <div class="pane" data-pane="loomy-wechat">
       <div class="hint" style="margin-bottom:10px">Loomy 2.0 微信扫码登录：打开官网扫码页，用微信扫码确认；若提示绑定手机号，请先在官网完成绑定。扫码成功后授权码会自动回传填入下方，点「登录并导入」即可；没有自动填入时可手动粘贴官网回调地址。凭据会存入账号库并同步给 10Router。</div>
-      <div class="row"><button class="btn" id="btn-loomy-wechat-qr">打开微信扫码页</button></div>
+      <div class="row"><button class="btn" id="btn-loomy-wechat-qr">打开微信扫码页</button><button class="btn" id="btn-loomy-wechat-status" style="display:none">查看扫码状态</button></div>
+      <div class="hint" id="loomy-wechat-status-text" style="display:none"></div>
       <div class="field" id="loomy-wechat-callback-field" style="display:none">
         <label>扫码后的回调地址</label>
         <input class="input" id="loomy-wechat-callback" placeholder="https://loomy.xunfei.cn/oauth/wechat/callback?code=...&state=...">
@@ -7344,13 +7345,32 @@ $('btn-loomy-login').addEventListener('click', async () => {
   }
 });
 
-// 官网回调页扫码成功后用 window.opener.postMessage 交还 code/state——自动填入。
+// 回填写码：官网回调页的 postMessage 目标 origin 写死成官网自身，送不到本地面板；
+// 桌面壳改为从子窗导航 URL 截获 code/state，经 preload IPC 推来。保留 message 监听
+// 兼容未来官网修正目标 origin 的情形，两条路都只认当前 state，绝不跨会话填码。
+let loomyWechatStatusState = '';
+let loomyWechatAutoLogged = false;
+function fillLoomyWechatCode(code, state, auto) {
+  if (typeof code !== 'string' || typeof state !== 'string' || !code || !state) return;
+  if (loomyWechatStatusState && state !== loomyWechatStatusState) return;
+  $('loomy-wechat-callback').value = `https://loomy.xunfei.cn/oauth/wechat/callback?code=${encodeURIComponent(code)}&state=${encodeURIComponent(state)}`;
+  $('loomy-wechat-callback-field').style.display = '';
+  $('loomy-wechat-status-text').style.display = '';
+  // 取到码就自动登录（用户只负责扫码，导入不该再让他点一次）；失败时保留输入框可重试。
+  if (auto !== false) {
+    $('loomy-wechat-status-text').textContent = T('已取回授权码，正在自动登录…');
+    doLoomyWechatLogin();
+  } else {
+    $('loomy-wechat-status-text').textContent = T('已取回授权码，点「登录并导入」完成登录。');
+  }
+}
 window.addEventListener('message', (e) => {
   if (e.origin !== 'https://loomy.xunfei.cn' || !e.data || e.data.type !== 'loomy:wechat-binding') return;
-  if (typeof e.data.code !== 'string' || typeof e.data.state !== 'string' || !e.data.code || !e.data.state) return;
-  $('loomy-wechat-callback').value = `https://loomy.xunfei.cn/oauth/wechat/callback?code=${encodeURIComponent(e.data.code)}&state=${encodeURIComponent(e.data.state)}`;
-  $('loomy-wechat-callback-field').style.display = '';
+  fillLoomyWechatCode(e.data.code, e.data.state);
 });
+if (window.creditdaddy && typeof window.creditdaddy.onLoomyWechatBinding === 'function') {
+  window.creditdaddy.onLoomyWechatBinding((p) => fillLoomyWechatCode(p && p.code, p && p.state));
+}
 
 // Loomy 2.0 微信扫码登录：官网回调不在 CD 域下，用户把回调地址粘回来换凭据。
 $('btn-loomy-wechat-qr').addEventListener('click', async () => {
@@ -7359,10 +7379,20 @@ $('btn-loomy-wechat-qr').addEventListener('click', async () => {
   btn.textContent = T('生成中…');
   try {
     const r = await api('/api/loomy/wechat/qr', { method: 'POST', timeoutMs: 45_000 });
-    // 不要带 noopener：官网回调页通过 window.opener.postMessage 把 code 交还发起页。
-    window.open(r.url, '_blank');
+    loomyWechatStatusState = r.state || '';
+    // 桌面壳走内置授权窗（主进程拦截回调 URL 把 code 推回来）；纯浏览器访问面板时
+    // 退回 window.open，用户从地址栏复制回调地址粘贴即可（官网 postMessage 不可靠）。
+    let opened = false;
+    if (window.creditdaddy && typeof window.creditdaddy.openLoomyWechatQr === 'function') {
+      const o = await window.creditdaddy.openLoomyWechatQr(r.url).catch(() => ({ ok: false }));
+      opened = Boolean(o && o.ok);
+    }
+    if (!opened) window.open(r.url, '_blank');
     $('loomy-wechat-callback-field').style.display = '';
     btn.textContent = T('重新生成扫码页');
+    $('btn-loomy-wechat-status').style.display = '';
+    $('loomy-wechat-status-text').style.display = '';
+    $('loomy-wechat-status-text').textContent = T('已在内置窗口打开扫码页；扫码完成后回这里点「查看扫码状态」。若窗口没有打开，可从系统浏览器地址栏复制回调地址粘贴到下面。');
   } catch (e) {
     toast(e.message, false);
     btn.textContent = T('打开微信扫码页');
@@ -7370,10 +7400,38 @@ $('btn-loomy-wechat-qr').addEventListener('click', async () => {
     btn.disabled = false;
   }
 });
-$('btn-loomy-wechat-login').addEventListener('click', async () => {
+// 兜底取码：内置子窗被关掉/系统浏览器扫码导致 postMessage 丢失时，面板主动拉一次
+// 官网「最近一次授权码」。服务端按 state 绑定，只交还本次扫码的 code。
+$('btn-loomy-wechat-status').addEventListener('click', async () => {
+  const state = loomyWechatStatusState;
+  const btn = $('btn-loomy-wechat-status');
+  const out = $('loomy-wechat-status-text');
+  if (!state) { out.textContent = T('还没有扫码会话，请先点「打开微信扫码页」。'); return; }
+  btn.disabled = true;
+  btn.textContent = T('查询中…');
+  try {
+    const r = await api('/api/loomy/wechat/status', { json: { state }, timeoutMs: 45_000 });
+    if (r && r.code) {
+      $('loomy-wechat-callback').value = `https://loomy.xunfei.cn/oauth/wechat/callback?code=${encodeURIComponent(r.code)}&state=${encodeURIComponent(state)}`;
+      $('loomy-wechat-callback-field').style.display = '';
+      out.textContent = T('已取回授权码，正在自动登录…');
+      await doLoomyWechatLogin();
+    } else {
+      out.textContent = T('官网还没有收到授权结果，请确认微信扫码已在刚才的窗口里完成。');
+    }
+  } catch (e) {
+    out.textContent = String(e && e.message || e);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = T('查看扫码状态');
+  }
+});
+/** 换票入库（手动按钮与自动流程共用）：成功关弹窗刷新列表，失败把官网真实原因留在提示行。 */
+async function doLoomyWechatLogin() {
   const callback = $('loomy-wechat-callback').value.trim();
-  if (!callback) return toast(T('请粘贴扫码后的回调地址'), false);
+  if (!callback) { toast(T('请粘贴扫码后的回调地址'), false); return false; }
   const btn = $('btn-loomy-wechat-login');
+  const out = $('loomy-wechat-status-text');
   btn.disabled = true;
   btn.textContent = T('登录中…');
   try {
@@ -7382,15 +7440,22 @@ $('btn-loomy-wechat-login').addEventListener('click', async () => {
     closeModal('m-add');
     $('loomy-wechat-callback').value = '';
     $('loomy-wechat-callback-field').style.display = 'none';
+    out.style.display = 'none';
     await loadAccounts();
     render();
+    return true;
   } catch (e) {
-    toast(e.message, false);
+    const msg = String((e && e.message) || e);
+    toast(msg, false);
+    out.style.display = '';
+    out.textContent = msg;
+    return false;
   } finally {
     btn.disabled = false;
     btn.textContent = T('登录并导入');
   }
-});
+}
+$('btn-loomy-wechat-login').addEventListener('click', () => { doLoomyWechatLogin(); });
 
 // ── AutoClaw 国内版（+86）短信直登：CD 独占小号（口径 (a)）──
 // 与 Loomy 那条完全独立（不同页签、不同 id、不同路由）：两套线的手机号规则不同、

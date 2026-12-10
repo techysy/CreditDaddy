@@ -5,6 +5,7 @@
 ---
 
 ## [Unreleased]
+- **修复 Loomy 微信扫码回调卡在「正在确认微信身份」（1.8.7-test.25）**：根因两层——桌面壳原本把扫码页丢给系统浏览器（opener 断开），改为内置授权窗后发现官网回调页的 `postMessage` 目标 origin 写死成官网自身，发不到本地面板。最终由桌面壳直接拦截授权窗导航到官网回调 URL 的 `code/state`，经 preload IPC 推给面板。取到授权码后**自动登录**（不再要用户点「登录并导入」），完成页改用项目统一的 72×72 内联 SVG 徽章（`src/authCallbackPage.js`），换票失败按官网真实错误码分流（会话过期 / state 不匹配 / 账号操作未完成各说各的话，不再一律回「已失效」），握手 cookie 失败不销毁以便重试，失败原因落运行日志。
 - **适配 Loomy 2.0 客户端与每日手动签到（1.8.7-test.24）**：适配 Loomy 2.0（`loomy-desktop-v2`、`authProtocol: workspace`）本机数据目录 `~/.loomy`——`src/loomyLocal.js` 优先读取并 DPAPI 解密 `Cache/official-models/session.enc`（合并 `Cache/auth/profile.json` 昵称/脱敏手机与 `device-id`），同时保留旧版 `Public\Loomy\...\auth-session.json` 回退并屏蔽 2.0 写文件换号；`src/loomyClient.js` 积分查询切换为主走 `https://loomy.xunfei.cn/api/workspace/auth/points-summary`（兼容 V1 `points/records`）、模型列表优先走 `/api/v1/desktop/models`（404 回退 `/models`），并新增 `checkinLoomy` 对接 `POST /api/workspace/points/daily-check-in`（状态门控、+5,000 每日积分、人机安全验证提示）；在 `providers.js`、`checkin.js` 与 `panel.html`（`CHECKIN_PRODUCTS`）接入 Loomy 每日自动/手动签到，同步四语 i18n 词典并补齐 2.0 回归单元测试。
 
 - **统一登录成功页 SVG 样式与 LobsterAI 邀请码快捷复制（1.8.7-test.23）**：新增公共模板 `src/authCallbackPage.js`，将 `lobsteraiAuth.js`（替换原纯文本 `LobsterAI ✓` 页）、`meooAuth.js`、`antigravityAuth.js`、`traeAuth.js` 及桌面壳 `desktop/main.js` 的 `authDonePage` 全部统一为项目现有的 72×72 内联 SVG 圆徽卡片样式（成功绿勾 / 异常琥珀感叹号，支持多语言并补齐回归单测）；同时在「添加账号 → 浏览器登录（LobsterAI）」弹窗内增加专属邀请码（`tjFw3Y`、`k9lGBg`）一键复制按钮及四语词条。

@@ -191,7 +191,10 @@ export function normalizePointsBalance(data) {
   const hasConsumed = d.dailyConsumedPoints !== undefined && d.dailyConsumedPoints !== null;
   const dailyUsed = waitingCheckin ? 0 : (hasConsumed ? num(d.dailyConsumedPoints) : Math.max(0, dailyLimit - daily));
   if (!waitingCheckin && (daily > 0 || dailyLimit > 0)) {
-    parts.push({ name: '每日赠送积分', total: dailyLimit, used: dailyUsed, remaining: daily, expiresAt: ci?.resetsAt || null, recurring: true, unit: '积分' });
+    // 每日赠送是「每日刷新」的口径，行上再写一个具体重置时刻只会误导（看着像额度到期）；
+    // 面板对 recurring 部分会渲染「重置时间」，所以这里不带 expiresAt。签到调度仍读
+    // 下方 checkin.resetsAt，不受影响。
+    parts.push({ name: '每日赠送积分', total: dailyLimit, used: dailyUsed, remaining: daily, expiresAt: null, recurring: true, unit: '积分' });
   }
   const checkin = ci ? {
     done: ci.status === 'claimed',

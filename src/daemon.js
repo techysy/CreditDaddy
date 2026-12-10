@@ -102,6 +102,7 @@ import { startDeviceFlow, pollDeviceFlow, completeLoginFromCallback, submitDevic
 import { detectInstalls, scanLocalTokens, putCandidate, peekCandidate } from './localDetect.js';
 import { PROVIDER_LABEL, APP_VERSION, PROVIDERS, PROJECT_URL } from './constants.js';
 import { getLocale, setLocale, normalizeLocale, loadDict, t as tr } from './i18n.js';
+import { renderAuthCallbackPage } from './authCallbackPage.js';
 import { getAnnouncements } from './announcements.js';
 
 const PRODUCT_IDS = ['qoder', 'qwenwork', 'workbuddy', 'zcode', 'mirasim', 'catpaw', 'trae', 'minimax', 'loomy', 'dumate', 'quwork', 'autoclaw', 'lobsterai'];
@@ -651,6 +652,28 @@ async function readBody(req) {
   }
   const raw = Buffer.concat(chunks).toString('utf8');
   try { return raw ? JSON.parse(raw) : {}; } catch { throw new HttpError(400, '请求体不是合法 JSON'); }
+}
+
+const LOOMY_WECHAT_CALLBACK_PATH = '/oauth/wechat/callback';
+/** 回环兜底页也走项目统一模板（72×72 内联 SVG 圆徽），与其它授权完成页一致 */
+function renderLoomyWechatCallback() {
+  return renderAuthCallbackPage({
+    pageTitle: 'Loomy 微信扫码',
+    heading: tr('微信授权已完成'),
+    body: tr('授权码已交给 CreditDaddy，请回到面板点「登录并导入」。'),
+    ok: true,
+  });
+}
+
+/** 官网回调页的兜底通道：把微信跳到官网的 code/state 接回本机，再交给面板。
+ *  仅认 state 已发起的两笔扫码（10 分钟内）、精确路径与单份 code/state；官网回调页
+ *  在扫码成功后把浏览器跳到这里（state 是发起时由我们生成、原样交给微信的）。 */
+function isLoomyWechatCallbackRequest(req, url) {
+  return req.method === 'GET'
+    && url.pathname === LOOMY_WECHAT_CALLBACK_PATH
+    && [...url.searchParams.keys()].every((k) => k === 'code' || k === 'state')
+    && url.searchParams.getAll('code').length === 1
+    && url.searchParams.getAll('state').length === 1;
 }
 
 /** 常量时间比较，避免通过响应时间逐字符猜出密钥；
@@ -2304,6 +2327,15 @@ async function handleApi(req, res, url) {
       return json(res, 400, { error: e.message });
     }
   }
+  if (p === '/api/loomy/wechat/status' && method === 'POST') {
+    const body = await readBody(req).catch(() => ({}));
+    try {
+      const { peekLoomyWechatCode } = await import('./loomyWechat.js');
+      return json(res, 200, { success: true, ...(peekLoomyWechatCode(body?.state) || {}) });
+    } catch (e) {
+      return json(res, 400, { error: e.message });
+    }
+  }
   if (p === '/api/loomy/wechat/login' && method === 'POST') {
     const body = await readBody(req).catch(() => ({}));
     try {
@@ -2327,7 +2359,10 @@ async function handleApi(req, res, url) {
       logger.info('DAEMON', 'Loomy 微信扫码登录成功:{name}{dup}', { name: account.name || account.uid, dup: result.duplicate ? '(已有账号,凭据已更新)' : '' });
       return json(res, 200, { success: true, duplicate: Boolean(result.duplicate), account: publicAccount(account) });
     } catch (e) {
-      return json(res, 400, { error: e.message, ...(e.needPhone ? { needPhone: true } : {}) });
+      // 官网真实错误码落日志：此前一律回「微信登录已失效」，把账号侧未完成/会话过期
+      // 两种真因盖掉，用户只能反复重扫也看不出差别。
+      logger.warn('DAEMON', 'Loomy 微信扫码登录失败：{err}（官网码 {code}）', { err: e.message, code: e.code || '—' });
+      return json(res, 400, { error: e.message, code: e.code || '', ...(e.needPhone ? { needPhone: true } : {}) });
     }
   }
 
@@ -3246,6 +3281,18 @@ export async function startDaemon(port = DEFAULT_PORT, host = '127.0.0.1') {
       return json(res, 400, { error: 'malformed request line' });
     }
     try {
+      // Loomy 微信回调兜底：必须在全局 Host/Origin 闸之前——系统浏览器从官网跳来时
+      // Host 是 127.0.0.1:port，Origin 是官网（或没有）；路由自身只认已登记的 state。
+      if (isLoomyWechatCallbackRequest(req, url)) {
+        try {
+          const { receiveLoomyWechatCode } = await import('./loomyWechat.js');
+          receiveLoomyWechatCode(url.searchParams.get('code'), url.searchParams.get('state'));
+        } catch (e) {
+          logger.warn('DAEMON', 'Loomy 微信回调无效：{err}', { err: e.message });
+        }
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+        return res.end(renderLoomyWechatCallback());
+      }
       const denied = rejectForeignRequest(req.headers, host, url.pathname);
       if (denied) {
         logger.warn('DAEMON', '拒绝请求 {method} {path}:{denied}(Host={host} Origin={origin})', { method: req.method, path: url.pathname, denied, host: req.headers.host || '', origin: req.headers.origin || '' });

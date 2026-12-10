@@ -83,6 +83,10 @@ test('Loomy 2.0 积分口径：normalizePointsBalance 支持 Workspace points-su
   assert.equal(claimed.checkin.done, true);
   assert.equal(claimed.parts.find((p) => p.name === '永久积分').remaining, 22107);
   assert.equal(claimed.parts.find((p) => p.name === '每日赠送积分').remaining, 5000);
+  // 每日赠送是每日刷新的额度，行上不该再挂具体「重置时间」（看着像到期，误导）；
+  // 但 checkin.resetsAt 仍保留给签到调度用
+  assert.equal(claimed.parts.find((p) => p.name === '每日赠送积分').expiresAt, null);
+  assert.equal(claimed.checkin.resetsAt, '2026-12-08T16:00:00.000Z');
 
   // 未签到且每日积分 0：不倒推出「已用 5000」幻影进度条
   const available = normalizePointsBalance({

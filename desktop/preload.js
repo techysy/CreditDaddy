@@ -64,6 +64,10 @@ contextBridge.exposeInMainWorld('creditdaddy', {
   },
   /** 打开外部 URL（捐赠按钮） */
   shellOpen: (url) => ipcRenderer.invoke('shell-open-external', url),
+  /** Loomy 微信扫码：在内置授权窗打开并保留 opener（主进程拦截回调，绕开官网 postMessage 的 origin 不匹配） */
+  openLoomyWechatQr: (url) => ipcRenderer.invoke('loomy-wechat-qr-open', String(url || '')),
+  /** 主进程收到官网回调 URL 后推来的 {code,state} */
+  onLoomyWechatBinding: (cb) => { const l = (_e, p) => cb(p); ipcRenderer.on('loomy:wechat-binding', l); return () => ipcRenderer.removeListener('loomy:wechat-binding', l); },
   openChangelogBrief: () => ipcRenderer.invoke('open-changelog-brief'),
   /** cookie 站点捕获成功（issue #23：桌面壳收割完成通知），cb({site, name}) */
   onCookieCaptured: (cb) => { const l = (_e, p) => cb(p); ipcRenderer.on('cookie-site:captured', l); return () => ipcRenderer.removeListener('cookie-site:captured', l); },

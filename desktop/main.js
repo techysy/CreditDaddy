@@ -52,6 +52,30 @@ let childClosingAt = 0;         // 最近一次登录子窗 close 的时间戳�
 let hideRecycleTimer = null;    // 托盘轻量化：面板隐藏后的渲染进程回收定时器（默认 10 分钟）
 let trayRendererRecycle = true; // 托盘时回收面板渲染进程（面板设置→通用，缺省开；只作用于桌面壳）
 let lastSummary = '';
+// Loomy 2.0 微信扫码登录：官网回调页靠 window.opener.postMessage 把 code/state 交回
+// 面板（见 10Router 同款协议考古）。一旦把扫码页丢给系统浏览器，opener 就断了，
+// 回调页永远停在「正在确认微信身份…」（2026-12-09 用户实测）。授权 URL 必须在
+// Electron 内开子窗保留 opener；其它外链照旧 shell.openExternal。
+// 微信回调落 Loomy 官网域（redirect_uri 锁死），另有回环兜底页由系统浏览器接住。
+const LOOMY_WECHAT_QR_HOST = 'open.weixin.qq.com';
+const LOOMY_WECHAT_QR_PATH = '/connect/qrconnect';
+const LOOMY_WECHAT_CALLBACK_HOST = 'loomy.xunfei.cn';
+const LOOMY_WECHAT_CALLBACK_PATH = '/oauth/wechat/callback';
+const isLoomyWechatQr = (u) => {
+  try { const p = new URL(String(u)); return p.protocol === 'https:' && p.hostname === LOOMY_WECHAT_QR_HOST && p.pathname === LOOMY_WECHAT_QR_PATH && p.search.length > 1; } catch { return false; }
+};
+/** 官网回调页 postMessage 的目标 origin 写死为官网自身，而 CD 面板在 127.0.0.1，
+ *  浏览器会按 origin 不匹配直接丢消息。改由主进程在子窗导航到回调 URL 时取 code/state。 */
+const loomyWechatCallback = (u) => {
+  try {
+    const p = new URL(String(u));
+    if (p.protocol !== 'https:' || p.hostname !== LOOMY_WECHAT_CALLBACK_HOST || p.pathname !== LOOMY_WECHAT_CALLBACK_PATH) return null;
+    const code = p.searchParams.get('code'), state = p.searchParams.get('state');
+    if (!code || !/^[\x21-\x7e]{1,1024}$/.test(code) || !state || !/^[a-f0-9]{48}$/.test(state)) return null;
+    if ([...p.searchParams.keys()].some((k) => k !== 'code' && k !== 'state')) return null;
+    return { code, state };
+  } catch { return null; }
+};
 const DEFAULT_HOMEPAGE = 'https://github.com/techysy/CreditDaddy';
 let daemonInfo = { version: app.getVersion(), dataDir: '', homepage: DEFAULT_HOMEPAGE };
 let updateState = { available: null, downloaded: null, fallback: null };
@@ -943,6 +967,33 @@ async function openIncognitoWindow(url, { persistKey, browse = false } = {}) {
     });
   };
   authWin.setMenuBarVisibility(false);
+  // Loomy 微信扫码：官网回调页的 postMessage 目标 origin 写死成官网，送不到 127.0.0.1
+  // 面板。主进程直接在授权窗导航到回调 URL 时取 code/state，推给面板并替换完成页。
+  // 只认官网 host/path + 48hex state + 单份 code/state，绝不处理其它回调。
+  const deliverLoomyWechat = (navUrl) => {
+    const hit = loomyWechatCallback(navUrl);
+    if (!hit || !win || win.isDestroyed()) return false;
+    win.webContents.send('loomy:wechat-binding', hit);
+    // 完成页走项目统一模板（src/authCallbackPage.js 的 72×72 内联 SVG 圆徽），
+    // 别再自己画一个字符 ✓——同一套成功页在不同产品线里长得不一样。
+    const title = Tt('微信授权已完成，CreditDaddy 正在自动完成登录，请回到面板查看结果。');
+    const body = Tt('本窗口可以关闭了');
+    const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const html = authCallbackPageLib && typeof authCallbackPageLib.renderAuthCallbackPage === 'function'
+      ? authCallbackPageLib.renderAuthCallbackPage({ pageTitle: 'Loomy 微信扫码', heading: title, body, ok: true })
+      : ('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CreditDaddy</title>'
+        + '<body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#fafafa;font-family:system-ui,-apple-system,\'Segoe UI\',sans-serif">'
+        + '<div style="text-align:center;padding:36px 44px;background:#fff;border:1px solid #e5e7eb;border-radius:16px;box-shadow:0 8px 30px rgba(0,0,0,.06)">'
+        + '<svg width="72" height="72" viewBox="0 0 72 72" fill="none" xmlns="http://www.w3.org/2000/svg"><circle cx="36" cy="36" r="34" fill="#22c55e"/><path d="M22 37.5 31.5 47 50 27" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+        + '<p style="margin:18px 0 6px;font-size:17px;font-weight:600;color:#111827">' + esc(title) + '</p>'
+        + '<p style="margin:0;font-size:14px;color:#6b7280">' + esc(body) + '</p></div></body>');
+    authWin.webContents.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
+    return true;
+  };
+  authWin.webContents.on('will-navigate', (e, navUrl) => {
+    if (deliverLoomyWechat(navUrl)) e.preventDefault();
+  });
+  authWin.webContents.on('did-navigate', (_e, navUrl) => { deliverLoomyWechat(navUrl); });
   // 浏览窗不挂凭据捕获器（密码保存询问/typed 启发式）——「仅查看页面」的语义包含
   // 「在这里输的密码不会被存进 CreditDaddy」，登录窗才捕获。
   if (!browse) attachContainerCapture(authWin.webContents);
@@ -1961,6 +2012,12 @@ function registerAuthWindowIpc() {
     if (!/^https:\/\//i.test(String(url || ''))) return;
     try { shell.openExternal(String(url)); } catch {}
   });
+  // 打开微信扫码页（Loomy 2.0）：用内置授权窗保留 opener，并被主进程拦截回调 URL。
+  ipcMain.handle('loomy-wechat-qr-open', async (_e, url) => {
+    if (!isLoomyWechatQr(url)) return { ok: false, error: Tt('微信扫码地址无效') };
+    try { await openIncognitoWindow(String(url)); return { ok: true }; }
+    catch (err) { return { ok: false, error: String(err && err.message || err) }; }
+  });
   // 唤起小窗显示更新日志摘要（任何入口统一走 openChangelogBrief；IPC 只注册一次）
   ipcMain.handle('open-changelog-brief', () => openChangelogBrief());
   ipcMain.handle('open-auth-window', async (_e, url, opts) => {
@@ -2345,7 +2402,9 @@ function createWindow() {
   });
   win.loadURL(panelUrl());
   attachShellContextMenu(win);   // 仅复制/粘贴/全选；主窗不注册为容器（见密码管理段注释）
-  // 只把 https 外链交给系统浏览器打开，其他 scheme 一律不放行
+  // 只把 https 外链交给系统浏览器打开，其他 scheme 一律不放行。
+  // Loomy 微信扫码例外：必须在 Electron 内开窗保留 window.opener，
+  // 让官网回调页的 postMessage({type:'loomy:wechat-binding'}) 能回到面板。
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https:\/\//i.test(url)) shell.openExternal(url);
     return { action: 'deny' };
