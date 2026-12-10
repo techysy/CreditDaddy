@@ -9,6 +9,7 @@
 
 import http from 'node:http';
 import https from 'node:https';
+import dns from 'node:dns';
 import crypto from 'node:crypto';
 import { URL } from 'node:url';
 
@@ -87,6 +88,68 @@ function coversWhole(contentRange, length) {
   return Number(m[1]) === 0 && Number(m[2]) === Number(m[3]) - 1 && Number(m[3]) === length;
 }
 
+/**
+ * SSRF 收敛：WebDAV 目标不能是本机回环 / 链路本地 / 未指定地址。
+ * 地址是用户自己在面板里填的，但远端服务器能用 30x 把请求指回本机（CD 自己的面板端口、
+ * 云主机元数据 169.254.169.254），所以每一跳都要过这道闸。私网网段不在此列——
+ * NAS 自建 WebDAV 是最常见的用法。
+ * URL 解析器已把十进制 / 八进制 / 十六进制 IPv4 归一成点分十进制、IPv6 归一成压缩写法，
+ * 这里只判归一化后的字面量；域名走 lookup 钩子，解析成地址后再判一次。
+ */
+const isBlockedV4 = (a, b) => a === 127 || a === 0 || (a === 169 && b === 254);
+export function isBlockedDavHost(hostname) {
+  let host = String(hostname || '').trim().toLowerCase().replace(/\.$/, '');
+  if (host.startsWith('[') && host.endsWith(']')) host = host.slice(1, -1);
+  const zone = host.indexOf('%');
+  if (zone !== -1) host = host.slice(0, zone);                 // IPv6 zone id（lookup 结果里会有）
+  if (host === 'localhost' || host.endsWith('.localhost')) return true;
+  if (host === '::1' || host === '::' || host === '0.0.0.0') return true;
+  if (/^fe[89ab][0-9a-f]:/.test(host)) return true;            // IPv6 链路本地 fe80::/10
+  const v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+  if (v4) return isBlockedV4(Number(v4[1]), Number(v4[2]));
+  // IPv4 映射 / 兼容写法：::ffff:127.0.0.1、::ffff:7f00:1、::7f00:1
+  const tail = /^::(?:ffff:)?(?:([0-9a-f]{1,4}):([0-9a-f]{1,4})|(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3}))$/.exec(host);
+  if (tail) {
+    const hi = tail[1] !== undefined ? parseInt(tail[1], 16) : (Number(tail[3]) << 8) | Number(tail[4]);
+    return isBlockedV4(hi >> 8, hi & 0xff);
+  }
+  return false;
+}
+
+/**
+ * 测试钩子：单测里的 WebDAV 服务器就在 127.0.0.1 上跑（生产代码不调用）。
+ * true = 放行全部；数组 = 只放行这些 origin（用来测「重定向到另一个回环端口被拒」）；其余 = 生产口径。
+ */
+let testAllowOrigins = null;
+export function _setAllowLocalForTests(v) {
+  if (v === true) testAllowOrigins = 'all';
+  else if (Array.isArray(v)) testAllowOrigins = new Set(v.map((o) => new URL(o).origin));
+  else testAllowOrigins = null;
+}
+const allowedForTests = (url) => {
+  if (!testAllowOrigins) return false;
+  if (testAllowOrigins === 'all') return true;
+  try { return testAllowOrigins.has(new URL(url).origin); } catch { return false; }
+};
+
+/** 配置保存 / 传输层构造共用：地址被 SSRF 闸拦下时抛错 */
+export function assertDavUrlAllowed(url) {
+  if (allowedForTests(url)) return;
+  if (isBlockedDavHost(new URL(url).hostname)) {
+    throw new Error('WebDAV 地址不能指向本机回环或链路本地地址');
+  }
+}
+
+function guardedLookup(hostname, options, callback) {
+  dns.lookup(hostname, options, (err, address, family) => {
+    if (err) return callback(err);
+    const list = Array.isArray(address) ? address : [{ address, family }];
+    const hit = list.find((a) => isBlockedDavHost(a.address));
+    if (hit) return callback(new Error(`WebDAV 目标 ${hostname} 解析到本机回环或链路本地地址 ${hit.address}，已拒绝`));
+    callback(null, address, family);
+  });
+}
+
 export class DavTransport {
   /**
    * @param {{url: string, user?: string, password?: string}} opts
@@ -94,6 +157,7 @@ export class DavTransport {
   constructor({ url, user = '', password = '' }) {
     const base = new URL(String(url || '').trim());
     if (!/^https?:$/.test(base.protocol)) throw new Error('WebDAV 地址必须是 http(s) URL');
+    assertDavUrlAllowed(base);
     this.base = base;
     this.user = String(user || '');
     this.password = String(password || '');
@@ -158,10 +222,15 @@ export class DavTransport {
 
   request(method, uri, origin, { body, headers }) {
     return new Promise((resolve, reject) => {
+      // 每一跳（含 30x 落点）都过 SSRF 闸：远端服务器不能把请求指回本机
+      if (!allowedForTests(uri) && isBlockedDavHost(uri.hostname)) {
+        return reject(new DavError(method, uri.pathname, null, '目标地址是本机回环或链路本地地址，已拒绝'));
+      }
       const mod = uri.protocol === 'https:' ? https : http;
       const req = mod.request(uri, {
         method,
         headers: { ...headers, ...this.authorization(method, uri, origin) },
+        ...(testAllowOrigins ? {} : { lookup: guardedLookup }),
       });
       // 上传/下载整体兜底：服务器收下请求却不回包时不能挂死；落定后清掉，别让兜底定时器
       // 在重定向链上累积（每跳一个，60s 后各自去 destroy 一个早已完成的请求）

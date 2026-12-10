@@ -2879,6 +2879,8 @@ async function handleApi(req, res, url) {
         doubao: dayKey(Date.now(), 'doubao'),   // 豆包（账号会话签到线）：0 点翻日，同上
         autoclaw: dayKey(Date.now(), 'autoclaw'),   // AutoClaw 每日签到：上游按北京时间 0 点换日（10R autoclawCheckin 同口径）
         lobsterai: dayKey(Date.now(), 'lobsterai'), // LobsterAI 侧栏每日签到：UTC+8 0 点翻日（10R lobsteraiCheckin 同口径）
+        loomy: dayKey(Date.now(), 'loomy'),     // Loomy 每日签到：签到轮按 dayKey(now, 'loomy') 落库（0 点翻日），
+                                                // 缺这一行时面板回退 state.today（Qoder 的 10 点界），每天 0–10 点徽章翻不成「今日已领」
         zcode: dayKey(Date.now(), 'zcode'),     // ZCode 活动领取：单日活动 0 点刷新——徽标按日界而非 26h 窗口（2026-11-20 用户实测「还有前一天的领取记录」）
       },
       scheduler: await getSchedulerInfo(),

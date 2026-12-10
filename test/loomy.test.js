@@ -486,3 +486,49 @@ test('Loomy 2.0 本机导入：读取 ~/.loomy 加密 session.enc + profile.json
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('Loomy 签到徽章日界：/api/status 的 todayByProduct.loomy 与签到落库同源', async () => {
+  // 面板按 todayByProduct[product] 比对徽章；缺键时回退 state.today（Qoder 的 10 点界），
+  // 而签到轮按 dayKey(now, 'loomy') 落库（0 点界）——每天 0–10 点徽章翻不成「今日已领」。
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const { fileURLToPath } = await import('node:url');
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+  // 静态交叉核对：面板会按 todayByProduct[product] 比对徽章的每个产品，daemon 都必须有键
+  const panel = fs.readFileSync(path.join(root, 'src/panel.html'), 'utf8');
+  const daemonSrc = fs.readFileSync(path.join(root, 'src/daemon.js'), 'utf8');
+  const setOf = (name) => {
+    const m = new RegExp(`const ${name} = new Set\\(\\[([^\\]]*)\\]\\)`).exec(panel);
+    assert.ok(m, `panel.html 里找不到 ${name}`);
+    return [...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1]);
+  };
+  const block = /todayByProduct:\s*\{([\s\S]*?)\n\s*\},/.exec(daemonSrc);
+  assert.ok(block, 'daemon.js 里找不到 todayByProduct');
+  const keys = new Set([...block[1].matchAll(/^\s*([a-z]+):\s*dayKey\(/gm)].map((x) => x[1]));
+  for (const prod of [...setOf('CHECKIN_PRODUCTS'), ...setOf('FREE_CHECKIN_SITES')]) {
+    assert.ok(keys.has(prod), `todayByProduct 缺 ${prod} 键——面板会回退 Qoder 的 10 点日界，0–10 点徽章翻不成「今日已领」`);
+  }
+
+  // 动态核对：/api/status 真的回这个键，且与签到轮落库同源
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'creditdaddy-loomy-daykey-'));
+  fs.writeFileSync(path.join(home, 'settings.json'), JSON.stringify({ panelKey: '', panelKeyHash: '' }));
+  fs.writeFileSync(path.join(home, 'accounts.json'), '[]');
+  const savedHome = process.env.CREDITDADDY_HOME;
+  process.env.CREDITDADDY_HOME = home;
+  try {
+    const { dayKey } = await import('../src/checkin.js');
+    const daemon = await import('../src/daemon.js');
+    const { server, port } = await daemon.startDaemon(0, '127.0.0.1');
+    try {
+      const res = await fetch(`http://127.0.0.1:${port}/api/status`);
+      const status = await res.json();
+      assert.equal(status.todayByProduct.loomy, dayKey(Date.now(), 'loomy'), 'Loomy 日界必须与签到轮落库同源');
+      assert.equal(status.todayByProduct.qoder, dayKey(Date.now(), 'qoder'));
+    } finally { server.close(); }
+  } finally {
+    if (savedHome === undefined) delete process.env.CREDITDADDY_HOME; else process.env.CREDITDADDY_HOME = savedHome;
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});

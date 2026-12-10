@@ -12,7 +12,7 @@
  * 本机属性，不随备份流动。
  */
 
-import { DavTransport, DavError } from './webdav.js';
+import { DavTransport, DavError, assertDavUrlAllowed } from './webdav.js';
 import { sealTransfer, openTransfer, parseImport, TransferError, buildExportPayload, EXPORT_FORMAT } from './transfer.js';
 import { importAccounts } from './accounts.js';
 import { loadAccounts, loadSettings, saveSettings, loadState, withState } from './store.js';
@@ -91,11 +91,24 @@ export async function saveWebdavConfig(patch = {}) {
     let parsed;
     try { parsed = new URL(next.url); } catch { throw new WebdavError('BAD_URL', 'WebDAV 地址不是合法 URL'); }
     if (!/^https?:$/.test(parsed.protocol)) throw new WebdavError('BAD_URL', 'WebDAV 地址必须是 http(s) URL');
+    // SSRF 闸与传输层同口径（webdav.js）：保存时就拒，别等测试连接 / 备份才报错
+    try { assertDavUrlAllowed(parsed); } catch (e) { throw new WebdavError('BAD_URL', e.message); }
     // URL 里内嵌的 user:pass 会被 GET /api/webdav 原样回显，和「口令只回 hasPassword」冲突；
     // 统一折进独立的 user/password 字段，再以干净 URL 保存。
     if (parsed.username || parsed.password) {
-      if (!next.user) next.user = decodeURIComponent(parsed.username);
-      if (!next.password) next.password = decodeURIComponent(parsed.password);
+      // 非法百分号编码（https://%zz@host/）会让 decodeURIComponent 抛 URIError，
+      // 不在 WebdavError 口径里、路由只能回 500——按 BAD_URL 报 400。
+      // 两项都解一遍：已有 user/password 时原本会跳过解码，畸形编码就被悄悄吞掉了。
+      let embeddedUser;
+      let embeddedPassword;
+      try {
+        embeddedUser = decodeURIComponent(parsed.username);
+        embeddedPassword = decodeURIComponent(parsed.password);
+      } catch {
+        throw new WebdavError('BAD_URL', 'WebDAV 地址里的用户名或口令不是合法的百分号编码');
+      }
+      if (!next.user) next.user = embeddedUser;
+      if (!next.password) next.password = embeddedPassword;
       parsed.username = '';
       parsed.password = '';
       next.url = parsed.toString();
@@ -221,15 +234,17 @@ export async function applyBackup(payload) {
   const patch = full ? validateTransferableSettings(s) : {};       // 先校验，失败时一个字节都不写
   const before = await loadAccounts();
   const parsed = parseImport(payload.accounts, {});
-  // parseImport 会重建账号行并丢掉 id，所以旧 ID 必须从原始备份行取；
-  // 备份行与 parseImport 行按 provider + token / uid 一一对应。
+  // parseImport 会重建账号行并丢掉 id，所以旧 ID 必须从原始备份行取。
+  // 它还会丢掉 provider 不认识 / token 为空的行（如已下架的 croli），返回的是过滤后的
+  // 数组——按下标配对会在有行被跳过时整体错位（旧 ID 绑到后面账号的新 ID 上，签到日历 /
+  // 风控计数张冠李戴且不报错），所以按 provider + token / uid 反查对应行。
   const idMap = new Map();
   const r = await importAccounts(parsed.accounts);
   const after = await loadAccounts();
-  for (let i = 0; i < payload.accounts.length; i++) {
-    const raw = payload.accounts[i];
-    const item = parsed.accounts[i];
-    if (!raw?.id || !item) continue;
+  for (const raw of payload.accounts) {
+    if (!raw?.id) continue;
+    const item = findAccount(parsed.accounts, raw);
+    if (!item) continue;
     const oldOne = findAccount(before, { ...raw, id: raw.id });
     const newOne = findAccount(after, item) || oldOne;
     if (newOne && raw.id !== newOne.id) idMap.set(raw.id, newOne.id);
