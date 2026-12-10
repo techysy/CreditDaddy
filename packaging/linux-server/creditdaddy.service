@@ -1,0 +1,19 @@
+[Unit]
+Description=CreditDaddy 多账号管理与每日积分自动签到（服务器版）
+After=network.target
+
+[Service]
+Type=simple
+# 按实际部署路径修改下面三处：WorkingDirectory、ExecStart、CREDITDADDY_HOME
+WorkingDirectory=/opt/creditdaddy
+Environment=CREDITDADDY_HOME=/data/creditdaddy
+# 监听所有网卡时务必同时设置访问密钥，否则局域网内任何人可访问账号 API：
+# Environment=CREDITDADDY_PASSWORD=your-strong-password
+ExecStart=/usr/bin/env node /opt/creditdaddy/bin/creditdaddy.js daemon --port 47860 --host 127.0.0.1
+Restart=on-failure
+RestartSec=5
+# 以独立用户运行更安全（先 useradd creditdaddy，再 chown 数据目录）：
+# User=creditdaddy
+
+[Install]
+WantedBy=multi-user.target

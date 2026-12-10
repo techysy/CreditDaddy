@@ -1,0 +1,142 @@
+name: Build CreditDaddy Linux server package
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-linux-server:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Version consistency (package.json vs filename)
+        run: |
+          set -euo pipefail
+          v=$(node -p "require('./package.json').version")
+          echo "package.json=$v"
+          [ -n "$v" ] || { echo "ERROR: could not read version from package.json"; exit 1; }
+          case "$v" in *[!0-9A-Za-z.+-]*) echo "ERROR: version contains unsafe characters: $v"; exit 1;; esac
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Stage server bundle
+        run: |
+          set -euo pipefail
+          node scripts/stage-bundle.js desktop --dest linux-server-stage
+
+      - name: Add Linux server files
+        run: |
+          set -euo pipefail
+          cp -p packaging/linux-server/start.sh \
+                 packaging/linux-server/stop.sh \
+                 packaging/linux-server/creditdaddy.service \
+                 packaging/linux-server/README-LINUX.md \
+                 linux-server-stage/
+          chmod +x linux-server-stage/start.sh linux-server-stage/stop.sh linux-server-stage/bin/creditdaddy.js
+          # 校验手补文件随包（少一个就停，避免出半成品）
+          for f in start.sh stop.sh creditdaddy.service README-LINUX.md; do
+            [ -f "linux-server-stage/$f" ] || { echo "ERROR: missing $f"; exit 1; }
+          done
+
+      - name: Build tarball
+        run: |
+          set -euo pipefail
+          VERSION="$(node -p "require('./package.json').version")"
+          OUT="creditdaddy-${VERSION}-linux-server.tar.gz"
+          tar czf "$OUT" -C linux-server-stage .
+          sha256sum "$OUT" | tee "${OUT}.sha256"
+          echo "ASSET=$OUT" >> "$GITHUB_ENV"
+          ls -lh "$OUT"
+
+      - name: Smoke test (isolated HOME + port, no pkill)
+        run: |
+          set -euo pipefail
+          VERSION="$(node -p "require('./package.json').version")"
+          WORK="$(mktemp -d)"
+          export CREDITDADDY_HOME="$WORK/data"
+          mkdir -p "$CREDITDADDY_HOME"
+          # 从 tarball 解包起服务，验证的真实就是交付产物
+          mkdir -p "$WORK/pkg"
+          tar xzf "$ASSET" -C "$WORK/pkg"
+          PORT=47861
+          # 显式端口，不碰用户/系统默认 47860；daemon 前台运行，PID 就是它自己
+          node "$WORK/pkg/bin/creditdaddy.js" daemon --port "$PORT" --host 127.0.0.1 >"$WORK/daemon.log" 2>&1 &
+          PID=$!
+          cleanup() {
+            kill "$PID" 2>/dev/null || true
+            wait "$PID" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+          OK=0
+          for i in $(seq 1 60); do
+            STATUS_JSON=$(curl -fsS --max-time 3 "http://127.0.0.1:$PORT/api/status" 2>/dev/null) && { OK=1; break; }
+            kill -0 "$PID" 2>/dev/null || { echo "daemon exited early:"; cat "$WORK/daemon.log"; exit 1; }
+            sleep 1
+          done
+          [ "$OK" = 1 ] || { echo "ERROR: /api/status not ready in 60s"; cat "$WORK/daemon.log"; exit 1; }
+          echo "status: $STATUS_JSON"
+          GOT=$(node -e 'const s=JSON.parse(process.argv[1]); process.stdout.write(String(s.version||""))' "$STATUS_JSON")
+          [ "$GOT" = "$VERSION" ] || { echo "ERROR: /api/status.version=$GOT != package.json=$VERSION"; exit 1; }
+          # 面板静态页也应随包可达
+          curl -fsS --max-time 5 -o /dev/null "http://127.0.0.1:$PORT/" || { echo "ERROR: panel not served"; exit 1; }
+          echo "smoke OK: version=$GOT port=$PORT"
+          cleanup
+          trap - EXIT
+          # 端口释放确认
+          if curl -fsS --max-time 2 "http://127.0.0.1:$PORT/api/status" >/dev/null 2>&1; then
+            echo "ERROR: port $PORT still serving after cleanup"; exit 1
+          fi
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: creditdaddy-linux-server-${{ github.sha }}
+          path: |
+            creditdaddy-*-linux-server.tar.gz
+            creditdaddy-*-linux-server.tar.gz.sha256
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    needs: build-linux-server
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v')
+    steps:
+      - name: Download linux-server artifact
+        uses: actions/download-artifact@v4
+        with:
+          path: linux-server-assets
+          pattern: creditdaddy-linux-server-*
+          merge-multiple: true
+
+      - name: Ensure release exists
+        run: |
+          gh release view "${{ github.ref_name }}" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create "${{ github.ref_name }}" --repo "$GITHUB_REPOSITORY" \
+              --title "CreditDaddy ${{ github.ref_name }}" \
+              --notes "CreditDaddy Linux server package: self-contained daemon + Web panel, zero external dependencies"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Upload to Release
+        run: |
+          set -euo pipefail
+          ls -lh linux-server-assets/
+          gh release upload "${{ github.ref_name }}" \
+            linux-server-assets/creditdaddy-*-linux-server.tar.gz \
+            linux-server-assets/creditdaddy-*-linux-server.tar.gz.sha256 \
+            --clobber --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}
