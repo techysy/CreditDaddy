@@ -5,6 +5,8 @@
 ---
 
 ## [Unreleased]
+
+## [1.8.7] (2026-12-10)
 - **Loomy 2.0 로컬 가져오기 계정 원클릭 전환 지원(1.8.7-test.25)**: `src/loomyLocal.js`에 Loomy 2.0 `Partitions/loomy-auth/Network/Cookies` 핫 읽기와 암호화 쓰기 기능을 추가했습니다(Chromium 130+ `v10` AES-256-GCM + `sha256(host_key)` 바인딩 접두사로 `loomy_web_session` 인코딩/디코딩). 로컬 가져오기 시 웹 세션을 자동으로 캡처하고, 계정 전환 시 클라이언트를 종료한 뒤 Cookies / `profile.json` / `session.enc`를 함께 쓰고 오래된 모델·아바타 캐시를 정리합니다. `src/store.js`는 패널에 `hasLoomyWebSession` 불리언만 내려보내며(쿠키 평문은 절대 내보내지 않음), `src/tenrouterAccounts.js`는 10Router 동기화 시 `loomyWebSession`을 자동으로 제거하고, 세션이 없는 SMS 직접 로그인·구버전 계정으로 전환하면 `LOOMY_NEED_WEB_SESSION`으로 명확히 안내합니다. WeChat QR 로그인으로 얻은 `loomy_web_session`은 계정 `meta.loomyWebSession`에 저장되어 스캔으로 추가한 계정도 원클릭으로 로컬 클라이언트에 전환할 수 있습니다. 4개 언어 i18n과 단위 테스트 반영.
 
 - **Loomy WeChat QR 콜백이 "WeChat 신원 확인 중"에서 멈추는 문제 수정(1.8.7-test.25)**: 원인은 두 가지였습니다. 데스크톱 셸이 QR 페이지를 시스템 브라우저로 넘겨 opener가 끊겼고, 내장 인증 창으로 바꾼 뒤에는 공식 콜백 페이지의 `postMessage` 대상 origin이 공식 사이트 자체로 고정되어 로컬 패널에 전달되지 않았습니다. 이제 데스크톱 셸이 인증 창의 공식 콜백 URL 이동을 직접 가로채 `code/state`를 가져오고 preload IPC로 패널에 전달합니다. 인증 코드를 받으면 **자동 로그인**하며(사용자가 "로그인 및 가져오기"를 누를 필요가 없습니다), 완료 페이지는 프로젝트 공통 72×72 인라인 SVG 배지(`src/authCallbackPage.js`)를 사용하고, 교환 실패는 공식 사이트의 실제 오류 코드로 분기(세션 만료 / state 불일치 / 계정 측 절차 미완료를 각각 다른 문구로 표시, 일괄 "만료"로 처리하지 않음), 핸드셰이크 쿠키는 실패해도 파기하지 않아 재시도할 수 있고, 실패 원인은 실행 로그에 남깁니다.

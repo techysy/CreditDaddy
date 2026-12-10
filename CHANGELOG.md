@@ -5,6 +5,8 @@
 ---
 
 ## [Unreleased]
+
+## [1.8.7] (2026-12-10)
 - **支持 Loomy 2.0 本机导入账号一键切号（1.8.7-test.25）**：`src/loomyLocal.js` 新增 Loomy 2.0 `Partitions/loomy-auth/Network/Cookies` 热读取与加密写回能力（按 Chromium 130+ `v10` AES-256-GCM + `sha256(host_key)` 绑定前缀编解码 `loomy_web_session`），本机导入时自动捕获网页会话并在切换账号时关闭客户端、同步写回 Cookies / `profile.json` / `session.enc` 且清理旧模型与头像缓存；`src/store.js` 仅向面板下发 `hasLoomyWebSession` 布尔标记（绝不外泄 Cookie 明文），`src/tenrouterAccounts.js` 同步至 10Router 时自动剥离 `loomyWebSession`，缺会话的短信直登或旧版账号切入返回 `LOOMY_NEED_WEB_SESSION` 明确引导；微信扫码登录拿到的 `loomy_web_session` 存入账号 `meta.loomyWebSession`，扫码进来的账号同样可一键切入本机客户端；同步四语 i18n 与单元测试。
 - **修复 Loomy 微信扫码回调卡在「正在确认微信身份」（1.8.7-test.25）**：根因两层——桌面壳原本把扫码页丢给系统浏览器（opener 断开），改为内置授权窗后发现官网回调页的 `postMessage` 目标 origin 写死成官网自身，发不到本地面板。最终由桌面壳直接拦截授权窗导航到官网回调 URL 的 `code/state`，经 preload IPC 推给面板。取到授权码后**自动登录**（不再要用户点「登录并导入」），完成页改用项目统一的 72×72 内联 SVG 徽章（`src/authCallbackPage.js`），换票失败按官网真实错误码分流（会话过期 / state 不匹配 / 账号操作未完成各说各的话，不再一律回「已失效」），握手 cookie 失败不销毁以便重试，失败原因落运行日志。
 - **适配 Loomy 2.0 客户端与每日手动签到（1.8.7-test.24）**：适配 Loomy 2.0（`loomy-desktop-v2`、`authProtocol: workspace`）本机数据目录 `~/.loomy`——`src/loomyLocal.js` 优先读取并 DPAPI 解密 `Cache/official-models/session.enc`（合并 `Cache/auth/profile.json` 昵称/脱敏手机与 `device-id`），同时保留旧版 `Public\Loomy\...\auth-session.json` 回退并屏蔽 2.0 写文件换号；`src/loomyClient.js` 积分查询切换为主走 `https://loomy.xunfei.cn/api/workspace/auth/points-summary`（兼容 V1 `points/records`）、模型列表优先走 `/api/v1/desktop/models`（404 回退 `/models`），并新增 `checkinLoomy` 对接 `POST /api/workspace/points/daily-check-in`（状态门控、+5,000 每日积分、人机安全验证提示）；在 `providers.js`、`checkin.js` 与 `panel.html`（`CHECKIN_PRODUCTS`）接入 Loomy 每日自动/手动签到，同步四语 i18n 词典并补齐 2.0 回归单元测试。

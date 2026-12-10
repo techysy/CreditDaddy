@@ -5,6 +5,8 @@
 ---
 
 ## [Unreleased]
+
+## [1.8.7] (2026-12-10)
 - **Loomy 2.0 本機インポートアカウントのワンクリック切替に対応（1.8.7-test.25）**: `src/loomyLocal.js` に Loomy 2.0 の `Partitions/loomy-auth/Network/Cookies` のホット読み取りと暗号化書き戻しを追加しました（Chromium 130+ の `v10` AES-256-GCM + `sha256(host_key)` バインド接頭辞で `loomy_web_session` をエンコード／デコード）。本機インポート時に Web セッションを自動取得し、アカウント切替時にはクライアントを終了して Cookies / `profile.json` / `session.enc` を一括書き戻し、古いモデルとアバターのキャッシュも削除します。`src/store.js` はパネルに `hasLoomyWebSession` の真偽値のみを返し（Cookie の平文は決して外部に出しません）、`src/tenrouterAccounts.js` は 10Router への同期時に `loomyWebSession` を自動的に除去、セッションのない SMS 直ログインや旧版アカウントへの切替は `LOOMY_NEED_WEB_SESSION` で明確な案内を返します。WeChat QR ログインで取得した `loomy_web_session` はアカウントの `meta.loomyWebSession` に保存され、スキャンで追加したアカウントもワンクリックで本機クライアントへ切り替えられます。4 言語 i18n とユニットテストも更新。
 
 - **Loomy WeChat QR コールバックが「WeChat の本人確認中」で止まる問題を修正（1.8.7-test.25）**: 原因は 2 層ありました——デスクトップシェルが QR ページをシステムブラウザーに渡していたため opener が切れていたこと、そして内蔵認証ウィンドウに変えたところ、公式コールバックページの `postMessage` の宛先 origin が公式サイト自身に固定されていてローカルパネルに届かないことでした。最終的にデスクトップシェルが認証ウィンドウの公式コールバック URL への遷移を直接傍受して `code/state` を取得し、preload IPC 経由でパネルへ推送します。認証コードを取得したら**自動ログイン**し（ユーザーが「ログインしてインポート」を押す必要はなくなりました）、完了ページはプロジェクト共通の 72×72 インライン SVG バッジ（`src/authCallbackPage.js`）に変更、換票失敗は公式サイトの実エラーコードで分岐（セッション期限切れ／state 不一致／アカウント側の操作未完了をそれぞれ別の文言で表示し、一律「期限切れ」とは言いません）、握手 cookie は失敗時に破棄せず再試行でき、失敗理由は実行ログに記録します。
