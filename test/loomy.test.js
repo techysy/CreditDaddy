@@ -532,3 +532,138 @@ test('Loomy 签到徽章日界：/api/status 的 todayByProduct.loomy 与签到�
     fs.rmSync(home, { recursive: true, force: true });
   }
 });
+
+test('Loomy 2.0 切号：读取与写回 loomy_web_session / profile.json / session.enc 并支持已活跃跳过与缺会话拦截', async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const crypto = await import('node:crypto');
+  const { DatabaseSync } = await import('node:sqlite');
+  const {
+    liveToAccount, hardSwitchLoomy, currentLoomyUid, readV2WebSession, readV2Credential,
+    encryptV2CookieValue, _setCodecForTests, _setMasterKeyForTests,
+  } = await import('../src/loomyLocal.js');
+  const { publicAccount } = await import('../src/store.js');
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'loomy-v2-sw-'));
+  const prevV2 = process.env.LOOMY_V2_DATA_DIR;
+  const prevCred = process.env.LOOMY_CREDENTIAL_FILE;
+  delete process.env.LOOMY_CREDENTIAL_FILE;
+  process.env.LOOMY_V2_DATA_DIR = dir;
+
+  const masterKey = crypto.randomBytes(32);
+  _setMasterKeyForTests(masterKey);
+  _setCodecForTests({
+    decrypt: (buf) => buf.toString('utf8'),
+    encrypt: (txt) => Buffer.from(txt, 'utf8'),
+  });
+
+  try {
+    const cookiesDir = path.join(dir, 'Partitions', 'loomy-auth', 'Network');
+    fs.mkdirSync(cookiesDir, { recursive: true });
+    fs.mkdirSync(path.join(dir, 'Cache', 'official-models'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'Cache', 'auth'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'device-id'), 'dev-v2-test');
+
+    // 初始化 Loomy 2.0 Chromium Cookies 表结构（账号 A）
+    const cookiesPath = path.join(cookiesDir, 'Cookies');
+    const db = new DatabaseSync(cookiesPath);
+    db.exec(`
+      CREATE TABLE cookies(
+        creation_utc INTEGER NOT NULL, host_key TEXT NOT NULL, top_frame_site_key TEXT NOT NULL,
+        name TEXT NOT NULL, value TEXT NOT NULL, encrypted_value BLOB NOT NULL,
+        path TEXT NOT NULL, expires_utc INTEGER NOT NULL, is_secure INTEGER NOT NULL,
+        is_httponly INTEGER NOT NULL, last_access_utc INTEGER NOT NULL, has_expires INTEGER NOT NULL,
+        is_persistent INTEGER NOT NULL, priority INTEGER NOT NULL, samesite INTEGER NOT NULL,
+        source_scheme INTEGER NOT NULL, source_port INTEGER NOT NULL, last_update_utc INTEGER NOT NULL,
+        source_type INTEGER NOT NULL, has_cross_site_ancestor INTEGER NOT NULL
+      );
+      CREATE UNIQUE INDEX cookies_unique_index ON cookies(host_key, top_frame_site_key, has_cross_site_ancestor, name, path, source_scheme, source_port);
+    `);
+    const nowWin = BigInt(Date.now()) * 1000n + 11644473600000000n;
+    const expWin = nowWin + 30n * 86400n * 1000000n;
+    const encA = encryptV2CookieValue('web-cookie-A', 'loomy.xunfei.cn', masterKey);
+    db.prepare(`
+      INSERT INTO cookies VALUES (?, 'loomy.xunfei.cn', '', 'loomy_web_session', '', ?, '/', ?, 1, 1, ?, 1, 1, 1, 1, 2, 443, ?, 1, 1)
+    `).run(nowWin, encA, expWin, nowWin, nowWin);
+    db.close();
+
+    fs.writeFileSync(path.join(dir, 'Cache', 'auth', 'profile.json'), JSON.stringify({
+      version: 1,
+      account: { userId: 'uid-A' },
+      identity: { maskedPhone: '131****0001' },
+      profile: { nickname: '账号A' },
+    }));
+    fs.writeFileSync(path.join(dir, 'Cache', 'official-models', 'session.enc'), JSON.stringify({
+      version: 2,
+      account: { userId: 'uid-A' },
+      value: { userId: 'uid-A', session: 'sess-A', expiresAt: Date.now() + 86400e3 },
+    }));
+    fs.writeFileSync(path.join(dir, 'Cache', 'official-models', 'models.json'), '[]');
+    fs.writeFileSync(path.join(dir, 'Cache', 'auth', 'avatar.json'), '{}');
+
+    // 1) liveToAccount 同时捕获 session.enc 与加密 cookie loomy_web_session
+    const accA = await liveToAccount();
+    assert.equal(accA.uid, 'uid-A');
+    assert.equal(accA.meta.loomyWebSession.cookie, 'web-cookie-A');
+    assert.equal(accA.meta.loomyWebSession.hostKey, 'loomy.xunfei.cn');
+    const pubA = publicAccount(accA);
+    assert.equal(pubA.hasLoomyWebSession, true);
+    assert.equal(JSON.stringify(pubA).includes('web-cookie-A'), false, 'publicAccount 绝不下发网页 Cookie 明文');
+
+    // 2) 缺 loomyWebSession 的账号（如短信直登）被明确拒绝
+    await assert.rejects(
+      () => hardSwitchLoomy({ provider: 'loomy', token: 'sess-sms', uid: 'uid-sms', meta: {} }, { requireClient: false }),
+      (e) => e.loomyNeedWebSession === true
+    );
+
+    // 3) 切到账号 B（含新 loomyWebSession），应写入 Cookies / profile.json / session.enc 并清缓存
+    const accB = {
+      provider: 'loomy',
+      token: 'sess-B',
+      uid: 'uid-B',
+      expiresAt: new Date(Date.now() + 7 * 86400e3).toISOString(),
+      meta: {
+        maskedPhone: '188****0002',
+        nickname: '账号B',
+        loomyWebSession: {
+          cookie: 'web-cookie-B',
+          hostKey: 'loomy.xunfei.cn',
+          expiresUtc: String(expWin + 86400n * 1000000n),
+        },
+      },
+    };
+    const resB = await hardSwitchLoomy(accB, { requireClient: false });
+    assert.equal(resB.switched, true);
+    assert.equal(resB.verified, true);
+    assert.equal(currentLoomyUid(), 'uid-B');
+    assert.equal((await readV2WebSession()).cookie, 'web-cookie-B');
+    assert.equal((await readV2Credential()).session, 'sess-B');
+    assert.equal(fs.existsSync(path.join(dir, 'Cache', 'official-models', 'models.json')), false, '切换后应清理旧模型缓存');
+    assert.equal(fs.existsSync(path.join(dir, 'Cache', 'auth', 'avatar.json')), false, '切换后应清理旧头像缓存');
+
+    // 4) 已是账号 B 时再次切换 → alreadyActive: true
+    const again = await hardSwitchLoomy(accB, { requireClient: false });
+    assert.equal(again.alreadyActive, true);
+    assert.equal(again.switched, false);
+
+    // 5) 微信扫码入库形态的 meta（daemon 只写 cookie + capturedAt，没有 hostKey / expiresUtc）也能切入
+    const accC = {
+      provider: 'loomy',
+      token: 'sess-C',
+      uid: 'uid-C',
+      meta: { loomyVersion: 2, loomyWebSession: { cookie: 'web-cookie-C', capturedAt: new Date().toISOString() } },
+    };
+    const resC = await hardSwitchLoomy(accC, { requireClient: false });
+    assert.equal(resC.switched, true);
+    assert.equal(resC.verified, true);
+    assert.equal((await readV2WebSession()).cookie, 'web-cookie-C');
+    assert.equal((await readV2WebSession()).hostKey, 'loomy.xunfei.cn', '缺 hostKey 时落到默认官网域');
+  } finally {
+    _setMasterKeyForTests(null);
+    _setCodecForTests(null);
+    if (prevV2 === undefined) delete process.env.LOOMY_V2_DATA_DIR; else process.env.LOOMY_V2_DATA_DIR = prevV2;
+    if (prevCred !== undefined) process.env.LOOMY_CREDENTIAL_FILE = prevCred;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

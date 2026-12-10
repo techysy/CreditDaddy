@@ -315,6 +315,8 @@ export function publicAccount(a) {
     // 归化的浏览器账号都有）：面板据此区分「客户端 / 浏览器」来源徽章——浏览器添加但
     // 凭据已归化到客户端的，不再标「浏览器」（2026-11-23 用户反馈）。只回布尔不回路径。
     qwenworkAuthFile: String(a.provider).startsWith('qwenwork') ? Boolean(meta.qwenworkAuthFile) : null,
+    // Loomy 2.0 网页会话标识（仅返回布尔，绝不下发 Cookie 明文）：用于面板判断能否切入 Loomy 2.0 客户端
+    hasLoomyWebSession: a.provider === 'loomy' ? Boolean(meta.loomyWebSession?.cookie) : null,
     canSwitch: Boolean(
       meta.session?.account ||
       meta.credentials ||

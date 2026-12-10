@@ -2901,7 +2901,7 @@ function cardHtml(a) {
     + (a.product === 'lobsterai' ? T('<button class="icon-btn" data-act="my-invite" title="我的邀请码（查看本账号的邀请码、已邀请人数与阶段奖励，复制分享）">') + I.invite + '</button>' : '')
     + (canCheckin && a.provider !== 'workbuddy-intl' ? '<button class="icon-btn' + (state.busy[a.id] ? ' busy' : '') + '" data-act="checkin" title="' + T('立即领取') + '">' + (state.busy[a.id] ? I.refresh : I.play) + '</button>' : '')
     + (a.qoderWebDead ? '<button class="icon-btn" data-act="webrenew" title="' + T('账号会话已失效——打开登录窗口重新授权，关闭窗口时自动补 cookie（API token 不受影响）') + '">' + I.swap + '</button>' : '')
-    + (a.canSwitch && !isCurrent && st.cls !== 'fail' && !(a.product === 'loomy' && state.status?.loomyClient?.isV2) ? (a.codebuddyIdeFlavor ? '<button class="icon-btn" data-act="switch" title="' + esc(T('切换 CodeBuddy IDE 到此账号')) + '">' + I.swap + '</button>' : T('<button class="icon-btn" data-act="switch" title="切换 ') + (CLIENT_LABEL[a.product] ? T(CLIENT_LABEL[a.product]) : prodLabel(a.product)) + T(' 客户端到此账号">') + I.swap + '</button>') : '')
+    + (a.canSwitch && !isCurrent && st.cls !== 'fail' && !(a.product === 'loomy' && state.status?.loomyClient?.isV2 && !a.hasLoomyWebSession) ? (a.codebuddyIdeFlavor ? '<button class="icon-btn" data-act="switch" title="' + esc(T('切换 CodeBuddy IDE 到此账号')) + '">' + I.swap + '</button>' : T('<button class="icon-btn" data-act="switch" title="切换 ') + (CLIENT_LABEL[a.product] ? T(CLIENT_LABEL[a.product]) : prodLabel(a.product)) + T(' 客户端到此账号">') + I.swap + '</button>') : '')
     + T('<button class="icon-btn" data-act="quota" title="刷新积分">') + I.refresh + '</button>'
     + T('<button class="icon-btn del" data-act="del" title="删除（点两次确认）">') + I.trash + '</button>'
     + '</div></div>'
@@ -6088,7 +6088,9 @@ async function onCardClick(e) {
           : a.product === 'catpaw'
             ? T('\n需先退出妙手；切换后重新打开妙手即为新账号。当前登录会先保存到 CreditDaddy，不会丢号。')
             : a.product === 'loomy'
-              ? T('\n切换会先关闭并重新打开 Loomy 客户端。注意：客户端界面的登录态存在其内部存储，若重开后仍显示旧账号，需在客户端内「退出登录」后重新登录。')
+              ? (state.status?.loomyClient?.isV2
+                ? T('\n需先关闭 Loomy 客户端，写入目标账号会话后重新打开即为新账号；当前登录会先同步到 CreditDaddy，不会丢号。')
+                : T('\n切换会先关闭并重新打开 Loomy 客户端。注意：客户端界面的登录态存在其内部存储，若重开后仍显示旧账号，需在客户端内「退出登录」后重新登录。'))
               : a.product === 'trae'
               ? T('\n需先退出 Trae；切换后重新打开 Trae 即为新账号。当前登录会先自动快照保存到 CreditDaddy，不会丢号。')
               : a.product === 'qoder'
@@ -6174,7 +6176,11 @@ async function onCardClick(e) {
           try {
             const re = await window.creditdaddy.openLoomyClient();
             if (re && re.ok) {
-              toast(T('已重新打开 Loomy 客户端。注意：Loomy 的界面登录态存在客户端内部存储——若仍显示旧账号，请在客户端「退出登录」后重新登录目标账号'), false);
+              if (state.status?.loomyClient?.isV2) {
+                toast(T('已切换并重新打开 Loomy 客户端'), true);
+              } else {
+                toast(T('已重新打开 Loomy 客户端。注意：Loomy 的界面登录态存在客户端内部存储——若仍显示旧账号，请在客户端「退出登录」后重新登录目标账号'), false);
+              }
             } else toast((re && re.error) || T('无法打开 Loomy 客户端（桌面版才能自动拉起）'), false);
           } catch (e) {}
         }, 800);

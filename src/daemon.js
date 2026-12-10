@@ -1447,11 +1447,11 @@ async function handleApi(req, res, url) {
         // 硬切换：总是先关客户端再写（客户端退出清理会回写旧登录，温和路径会被冲掉），
         // 写完延时复核；面板收到 closedClient 后自动重新拉起客户端
         const r = await hardSwitchLoomy(target);
-        logger.info('DAEMON', r.alreadyActive ? 'Loomy 当前已是 {name}' : r.verified ? 'Loomy 已切换到 {name}(凭据已写入并重开客户端;客户端界面登录态以其内部存储为准,若仍显示旧账号需在客户端内退出重登)' : 'Loomy 已切换到 {name},但凭据复核未落定(疑似有进程回写)', { name: target.name || target.id });
+        logger.info('DAEMON', r.alreadyActive ? 'Loomy 当前已是 {name}' : r.verified ? 'Loomy 已切换到 {name}(凭据已写入并复核)' : 'Loomy 已切换到 {name},但凭据复核未落定(疑似有进程回写)', { name: target.name || target.id });
         return json(res, 200, { ok: true, ...r });
       } catch (e) {
         logger.warn('DAEMON', 'Loomy 切换到 {name} 失败:{err}', { name: target.name || target.id, err: e.message });
-        const code = e.loomyNotInstalled ? 'LOOMY_NOT_INSTALLED' : e.loomyV2Unsupported ? 'LOOMY_V2_UNSUPPORTED' : undefined;
+        const code = e.loomyNotInstalled ? 'LOOMY_NOT_INSTALLED' : e.loomyNeedWebSession ? 'LOOMY_NEED_WEB_SESSION' : e.loomyV2Unsupported ? 'LOOMY_V2_UNSUPPORTED' : undefined;
         return json(res, code ? 409 : 400, { error: e.message, code });
       }
     }

@@ -263,10 +263,21 @@ export async function syncAccountsTo10r({ endpoint, key, adminPassword, accounts
     groups.get(target).push(a);
   }
   // rotating rt 的组剥离 refreshToken（拷贝剥离，不动原账号行——buildExportPayload
-  // 还服务于手动导出，全量备份不能被同步策略污染）
+  // 还服务于手动导出，全量备份不能被同步策略污染）；Loomy 本地切换用的 loomyWebSession
+  // Cookie 同样只在 CreditDaddy 本机保留，不同步到 10Router
   for (const [target, list] of groups) {
-    if (ROTATING_RT_SYNC_PROVIDERS.has(target)) {
-      groups.set(target, list.map((a) => ({ ...a, refreshToken: null })));
+    const stripRt = ROTATING_RT_SYNC_PROVIDERS.has(target);
+    const stripLoomyWeb = target === 'loomy';
+    if (stripRt || stripLoomyWeb) {
+      groups.set(target, list.map((a) => {
+        const copy = { ...a };
+        if (stripRt) copy.refreshToken = null;
+        if (stripLoomyWeb && copy.meta?.loomyWebSession) {
+          const { loomyWebSession: _omit, ...restMeta } = copy.meta;
+          copy.meta = restMeta;
+        }
+        return copy;
+      }));
     }
   }
   const zcSkipNote = [...zcSkipped].map(([reason, names]) => `${names.length} 个（${names.join('、')}）${reason}`).join('；');

@@ -7,9 +7,10 @@
  *   POST /api/workspace/auth/wechat/login {code,state}（同一 cookie jar）-> 登录 cookie
  *   POST /api/workspace/auth/model-session {}（同一 jar）-> 短期 Core 凭据
  *
- * 与 10R 的差别：CD 会把拿到的 loomy_web_session 写进本机 Loomy 2.0 客户端
- * Cookie 库（loomyLocal.writeV2WebSessionCookie 已实现），因此扫码登录的账号
- * 既进 CD 账号库，又同时登录桌面客户端，后续额度/签到/切号走既有 2.0 链路。
+ * 与 10R 的差别：CD 把拿到的 loomy_web_session 存进账号 meta.loomyWebSession；
+ * 在面板点「切换」时由 loomyLocal.hardSwitchLoomy 写进本机 Loomy 2.0 客户端
+ * Cookie 库（writeV2WebSessionCookie）。扫码登录本身不动本机客户端的登录态——
+ * 账号先进 CD 账号库，后续额度/签到/切号走既有 2.0 链路。
  */
 
 const WORKSPACE_BASE = 'https://loomy.xunfei.cn';
