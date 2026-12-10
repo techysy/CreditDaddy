@@ -16,6 +16,7 @@ import crypto from 'node:crypto';
 import {
   detectCodeBuddyIde, detectCodeBuddyIdeAll, codebuddyIdeDataDir,
   codebuddyIdeStateDbPath, CODEBUDDY_IDE_FLAVORS,
+  deriveLinuxSafeStorageKey, encryptSecretPayload, decryptSecretPayload,
 } from '../src/codebuddyIdeLocal.js';
 
 const b64url = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
@@ -76,6 +77,43 @@ test('issue #51：v10 / AES-256-GCM 密文格式往返（模拟 Chromium Safe St
   d.setAuthTag(enc.subarray(enc.length - 16));
   const out = Buffer.concat([d.update(enc.subarray(15, enc.length - 16)), d.final()]);
   assert.equal(out.toString('utf8'), plain.toString('utf8'));
+});
+
+test('Linux：Safe Storage 密钥派生为 PBKDF2-HMAC-SHA1(saltysalt, 1, 16)', () => {
+  const key = deriveLinuxSafeStorageKey('test-password');
+  assert.equal(key.length, 16);
+  assert.ok(key.equals(crypto.pbkdf2Sync('test-password', 'saltysalt', 1, 16, 'sha1')));
+  // 与 Windows/macOS 的 1003 次迭代不同——用错迭代次数就解不开 Linux 的密文
+  assert.ok(!key.equals(crypto.pbkdf2Sync('test-password', 'saltysalt', 1003, 16, 'sha1')));
+});
+
+test('Linux：v10 / v11 密文往返保留前缀（AES-128-CBC，IV 为 16 个空格）', () => {
+  const keyInfo = { alg: 'aes-128-cbc', key: deriveLinuxSafeStorageKey('test-password') };
+  const plain = Buffer.from(JSON.stringify({ auth: { accessToken: 'y'.repeat(80) } }), 'utf8');
+  for (const prefix of ['v10', 'v11']) {
+    const enc = encryptSecretPayload(plain, keyInfo, prefix);
+    assert.equal(enc.subarray(0, 3).toString('latin1'), prefix);
+    const dec = decryptSecretPayload(enc, keyInfo);
+    assert.equal(dec.toString('utf8'), plain.toString('utf8'));
+  }
+  assert.throws(() => decryptSecretPayload(Buffer.concat([Buffer.from('v99'), Buffer.alloc(16)]), keyInfo), /v10\/v11/);
+});
+
+test('Linux：v10 用固定 peanuts 密钥（无需钥匙串），可独立解密', () => {
+  const key = deriveLinuxSafeStorageKey('peanuts');
+  assert.equal(key.toString('hex'), 'fd621fe5a2b402539dfa147ca9272778');
+  const keyInfo = { alg: 'aes-128-cbc', key };
+  const plain = Buffer.from(JSON.stringify({ auth: { accessToken: 'z'.repeat(80) } }), 'utf8');
+  const enc = encryptSecretPayload(plain, keyInfo, 'v10');
+  assert.equal(decryptSecretPayload(enc, keyInfo).toString('utf8'), plain.toString('utf8'));
+});
+
+test('Linux：空密钥兼容回退（Chromium crbug.com/1195256）', () => {
+  const plain = Buffer.from('{"ok":true}', 'utf8');
+  const enc = encryptSecretPayload(plain, { alg: 'aes-128-cbc', key: deriveLinuxSafeStorageKey('') }, 'v11');
+  // 传错密钥时正常解密失败，回退空密钥应成功
+  const dec = decryptSecretPayload(enc, { alg: 'aes-128-cbc', key: deriveLinuxSafeStorageKey('wrong') });
+  assert.equal(dec.toString('utf8'), plain.toString('utf8'));
 });
 
 test('issue #51：Buffer 结构（{type:"Buffer",data:[...]}）与窄字节一致', () => {
