@@ -3020,5 +3020,10 @@
   "生成中…": "產生中…",
   "重新生成扫码页": "重新產生掃碼頁",
   "请粘贴扫码后的回调地址": "請貼上掃碼後的回呼網址",
-  "Loomy 微信扫码登录成功！": "Loomy 微信掃碼登入成功！"
+  "Loomy 微信扫码登录成功！": "Loomy 微信掃碼登入成功！",
+  "secret-tool lookup 未命中": "secret-tool 查詢未找到相符項目",
+  "python3-gi lookup 未命中": "python3-gi 查詢未找到相符項目",
+  "Linux 没有 WorkBuddy 桌面客户端，无法切换到 WorkBuddy；CodeBuddy IDE 可正常切换": "Linux 沒有 WorkBuddy 桌面用戶端，無法切換到 WorkBuddy；CodeBuddy IDE 可正常切換",
+  "无法从 Linux 钥匙串读取「{dir}」的 Safe Storage 密码（v11 密文需要；请确认 gnome-keyring / KWallet 已启动并解锁，且已安装 libsecret-tools：sudo apt install libsecret-tools）：{err}": "無法從 Linux 鑰匙圈讀取「{dir}」的 Safe Storage 密碼（v11 密文需要；請確認 gnome-keyring / KWallet 已啟動並解鎖，且已安裝 libsecret-tools：sudo apt install libsecret-tools）：{err}",
+  "返回空结果": "回傳空結果"
 }
