@@ -3020,5 +3020,10 @@
   "生成中…": "Generating…",
   "重新生成扫码页": "Regenerate QR page",
   "请粘贴扫码后的回调地址": "Paste the callback address after scanning",
-  "Loomy 微信扫码登录成功！": "Loomy WeChat sign-in succeeded!"
+  "Loomy 微信扫码登录成功！": "Loomy WeChat sign-in succeeded!",
+  "返回空结果": "Empty result",
+  "secret-tool lookup 未命中": "secret-tool lookup found no match",
+  "python3-gi lookup 未命中": "python3-gi lookup found no match",
+  "Linux 没有 WorkBuddy 桌面客户端，无法切换到 WorkBuddy；CodeBuddy IDE 可正常切换": "There is no WorkBuddy desktop client on Linux, so switching to WorkBuddy is unavailable; CodeBuddy IDE switching works normally",
+  "无法从 Linux 钥匙串读取「{dir}」的 Safe Storage 密码（v11 密文需要；请确认 gnome-keyring / KWallet 已启动并解锁，且已安装 libsecret-tools：sudo apt install libsecret-tools）：{err}": "Unable to read the Safe Storage password for \"{dir}\" from the Linux keyring (required for v11 ciphertext; make sure gnome-keyring / KWallet is running and unlocked, and libsecret-tools is installed: sudo apt install libsecret-tools): {err}"
 }

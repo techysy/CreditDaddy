@@ -446,6 +446,8 @@ export function detectWorkbuddy() {
     dir,
     dirExists,
     clientPath,
+    // 保留作者原有的安装判定（Linux 上凭据目录有会话文件时报 installed），
+    // 这样面板的 WorkBuddy 切换按钮照常显示；真正的拦截放在 daemon 的切换入口。
     installed: Boolean(clientPath) || (CLIENT_CANDIDATES.length === 0 && signedIn),
     signedIn,
   };

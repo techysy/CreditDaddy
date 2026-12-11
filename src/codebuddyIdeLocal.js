@@ -16,6 +16,16 @@
  *     → 去前缀 → DPAPI 解密 → 32 字节 AES-256 密钥
  *     → 密文格式 v10 | 12B nonce | ciphertext | 16B GCM tag
  *
+ * 加解密（macOS）：
+ *   Keychain「<应用名> Safe Storage」密码 → PBKDF2-HMAC-SHA1(saltysalt, 1003, 16)
+ *     → AES-128-CBC（IV 为 16 个空格），密文前缀 v10。
+ *
+ * 加解密（Linux）：
+ *   libsecret（GNOME Keyring）条目 xdg:schema=chrome_libsecret_os_crypt_password_v2、
+ *     application=<应用名>（CodeBuddy CN / CodeBuddy）里的密码
+ *     → PBKDF2-HMAC-SHA1(saltysalt, 1, 16)（Electron 新版迭代次数为 1）
+ *     → AES-128-CBC（IV 为 16 个空格），密文前缀 v10 / v11（布局相同，写回时保留原前缀）。
+ *
  * 国内版 / 国际版：目录 CodeBuddy CN / CodeBuddy，secretKey ...accessTokencn / ...accessToken。
  *
  * ⚠️ 性能铁律（1.6.6 白屏事故）：DPAPI 要走 PowerShell 子进程。
@@ -148,10 +158,81 @@ function macSafeStoragePassword(flavor) {
 }
 
 /**
+ * Linux：从 libsecret（GNOME Keyring / KWallet）读取 Electron Safe Storage 密码（仅 v11 需要）。
+ * Electron/Chromium 在 Linux 上把密码存在 xdg:schema=chrome_libsecret_os_crypt_password_v2
+ * 的条目里，application 属性是应用名。新版会带 xdg:schema 属性，老版只有 application，
+ * 所以两种查询都试，并覆盖大小写 / 连字符候选名。
+ * 优先 secret-tool（libsecret-tools），缺失时回退 python3 + PyGObject。
+ */
+const LINUX_APP_CANDIDATES = {
+  cn: ['CodeBuddy CN', 'codebuddy cn', 'codebuddy-cn', 'codebuddycn', 'chrome', 'chromium'],
+  intl: ['CodeBuddy', 'codebuddy', 'chrome', 'chromium'],
+};
+
+function linuxSafeStoragePassword(flavor) {
+  const apps = LINUX_APP_CANDIDATES[flavor] || LINUX_APP_CANDIDATES.intl;
+  const run = (cmd, args) => new Promise((resolve, reject) => {
+    execFile(cmd, args, { encoding: 'utf8', timeout: 10000 }, (err, stdout) => {
+      if (err) return reject(err);
+      const v = String(stdout || '').trim();
+      if (!v) return reject(new Error('返回空结果'));
+      resolve(v);
+    });
+  });
+  const withSecretTool = async () => {
+    for (const app of apps) {
+      try { return await run('secret-tool', ['lookup', 'xdg:schema', 'chrome_libsecret_os_crypt_password_v2', 'application', app]); } catch {}
+    }
+    for (const app of apps) {
+      try { return await run('secret-tool', ['lookup', 'application', app]); } catch {}
+    }
+    throw new Error('secret-tool lookup 未命中');
+  };
+  const withPython = async () => {
+    const script = [
+      'import gi, sys',
+      "gi.require_version('Secret', '1')",
+      'from gi.repository import Secret',
+      'svc = Secret.Service.get_sync(Secret.ServiceFlags.OPEN_SESSION | Secret.ServiceFlags.LOAD_COLLECTIONS)',
+      'want = sys.argv[1].lower()',
+      'for coll in svc.get_collections():',
+      '  for it in coll.get_items():',
+      "    if it.get_attributes().get('application', '').lower() == want:",
+      '      s = it.get_secret()',
+      '      if s:',
+      '        sys.stdout.write(bytes(s.get_value()).decode())',
+      '        raise SystemExit(0)',
+      'raise SystemExit(1)',
+    ].join('\n');
+    for (const app of apps) {
+      try { return await run('python3', ['-c', script, app]); } catch {}
+    }
+    throw new Error('python3-gi lookup 未命中');
+  };
+  return withSecretTool().catch(() => withPython()).catch((e) => {
+    throw new Error(`无法从 Linux 钥匙串读取「${CODEBUDDY_IDE_FLAVORS[flavor].dataDirName}」的 Safe Storage 密码（v11 密文需要；请确认 gnome-keyring / KWallet 已启动并解锁，且已安装 libsecret-tools：sudo apt install libsecret-tools）：${e.message}`);
+  });
+}
+
+/**
+ * Linux 密钥派生（单独导出便于测试）：PBKDF2-HMAC-SHA1(saltysalt, 1, 16)。
+ * Electron 的 Linux 实现迭代次数是 1（Windows/macOS 是 1003），
+ * v10 / v11 密文均用此密钥 + AES-128-CBC（IV 为 16 个空格）。
+ */
+export function deriveLinuxSafeStorageKey(password) {
+  return crypto.pbkdf2Sync(password, 'saltysalt', 1, 16, 'sha1');
+}
+
+// Linux v10 = Chromium basic_text 后端：固定密码 "peanuts"，无需钥匙串。
+// 另备空密钥兼容 Chromium 的解密回退（crbug.com/1195256）。
+const LINUX_V10_KEY = deriveLinuxSafeStorageKey('peanuts');
+const LINUX_EMPTY_KEY = deriveLinuxSafeStorageKey('');
+
+/**
  * 取本档位的解密密钥。Windows 返回 32 字节 AES-256；macOS 返回 PBKDF2 派生的 16 字节 AES-128。
  * @returns {Promise<{alg:'aes-256-gcm'|'aes-128-cbc', key: Buffer}>}
  */
-async function loadCryptoKey(flavor) {
+async function loadCryptoKey(flavor, { prefix } = {}) {
   if (process.platform === 'win32') {
     const localStatePath = path.join(codebuddyIdeDataDir(flavor), 'Local State');
     let json;
@@ -170,32 +251,57 @@ async function loadCryptoKey(flavor) {
     const key = crypto.pbkdf2Sync(pw, Buffer.from('saltysalt'), 1003, 16, 'sha1');
     return { alg: 'aes-128-cbc', key };
   }
-  throw new Error('CodeBuddy IDE 凭据读取目前只支持 Windows / macOS');
+  if (process.platform === 'linux') {
+    // v10 用硬编码 peanuts 密钥（basic_text 模式），完全不需要钥匙串——
+    // 这是与 Windows/macOS 最大的差异，也是之前 Linux 一律抛错的根因。
+    if (prefix === 'v10') return { alg: 'aes-128-cbc', key: LINUX_V10_KEY };
+    if (prefix === 'v11') {
+      const pw = await linuxSafeStoragePassword(flavor);
+      return { alg: 'aes-128-cbc', key: deriveLinuxSafeStorageKey(pw) };
+    }
+    // 前缀未知（如首次写入）：优先钥匙串，拿不到就退到固定密钥
+    try {
+      const pw = await linuxSafeStoragePassword(flavor);
+      return { alg: 'aes-128-cbc', key: deriveLinuxSafeStorageKey(pw) };
+    } catch {
+      return { alg: 'aes-128-cbc', key: LINUX_V10_KEY };
+    }
+  }
+  throw new Error(`CodeBuddy IDE 凭据读取不支持当前平台：${process.platform}（支持 Windows / macOS / Linux）`);
 }
 
-/** 解密 v10 密文 → 明文 */
-function decryptSecretPayload(buf, { alg, key }) {
+/** 解密 v10 / v11 密文 → 明文（两者布局相同，只是前缀不同） */
+export function decryptSecretPayload(buf, { alg, key }) {
   const prefix = buf.subarray(0, 3).toString('latin1');
-  if (prefix !== 'v10') throw new Error(`密文前缀不是 v10（实际 "${prefix}"）`);
+  if (prefix !== 'v10' && prefix !== 'v11') throw new Error(`密文前缀不是 v10/v11（实际 "${prefix}"）`);
   if (alg === 'aes-256-gcm') {
     const d = crypto.createDecipheriv('aes-256-gcm', key, buf.subarray(3, 15));
     d.setAuthTag(buf.subarray(buf.length - 16));
     return Buffer.concat([d.update(buf.subarray(15, buf.length - 16)), d.final()]);
   }
-  const d = crypto.createDecipheriv('aes-128-cbc', key, Buffer.alloc(16, 0x20)); // CBC IV 为 16 个空格
-  return Buffer.concat([d.update(buf.subarray(3)), d.final()]);
+  const iv = Buffer.alloc(16, 0x20); // CBC IV 为 16 个空格
+  const d = crypto.createDecipheriv('aes-128-cbc', key, iv);
+  try {
+    return Buffer.concat([d.update(buf.subarray(3)), d.final()]);
+  } catch (e) {
+    // Chromium 兼容回退：空密钥派生值（crbug.com/1195256）
+    const d2 = crypto.createDecipheriv('aes-128-cbc', LINUX_EMPTY_KEY, iv);
+    try { return Buffer.concat([d2.update(buf.subarray(3)), d2.final()]); }
+    catch { throw e; }
+  }
 }
 
-/** 明文 → v10 密文（每次随机 nonce，与 Chromium 行为一致） */
-function encryptSecretPayload(plain, { alg, key }) {
+/** 明文 → 密文（每次随机 nonce，与 Chromium 行为一致）；prefix 保留源文件前缀（v10 / v11） */
+export function encryptSecretPayload(plain, { alg, key }, prefix = 'v10') {
+  if (prefix !== 'v10' && prefix !== 'v11') throw new Error(`不支持的密文前缀：${prefix}`);
   if (alg === 'aes-256-gcm') {
     const iv = crypto.randomBytes(12);
     const c = crypto.createCipheriv('aes-256-gcm', key, iv);
     const ct = Buffer.concat([c.update(plain), c.final()]);
-    return Buffer.concat([Buffer.from('v10'), iv, ct, c.getAuthTag()]);
+    return Buffer.concat([Buffer.from(prefix), iv, ct, c.getAuthTag()]);
   }
   const c = crypto.createCipheriv('aes-128-cbc', key, Buffer.alloc(16, 0x20));
-  return Buffer.concat([Buffer.from('v10'), c.update(plain), c.final()]);
+  return Buffer.concat([Buffer.from(prefix), c.update(plain), c.final()]);
 }
 
 function secretRowKey(flavor) {
@@ -217,7 +323,6 @@ function parseBufferValue(value) {
 export async function readCodeBuddyIdeSession(flavor = 'cn') {
   const det = detectCodeBuddyIde(flavor);
   if (!det.installed) return null;
-  const keyInfo = await loadCryptoKey(flavor);
   const db = await openDb(det.dbPath, { readOnly: true });
   let row;
   try {
@@ -227,6 +332,9 @@ export async function readCodeBuddyIdeSession(flavor = 'cn') {
   }
   if (!row) return null;
   const { bytes } = parseBufferValue(row.value);
+  // 先按密文前缀选密钥：Linux v10 用固定 peanuts 密钥，不需要钥匙串；v11 才读钥匙串
+  const prefix = bytes.subarray(0, 3).toString('latin1');
+  const keyInfo = await loadCryptoKey(flavor, { prefix });
   const plain = decryptSecretPayload(bytes, keyInfo).toString('utf8');
   let session;
   try { session = JSON.parse(plain); } catch { throw new Error('解密成功但内容不是 JSON（存储格式可能已变）'); }
@@ -251,9 +359,23 @@ export async function writeCodeBuddyIdeSession(flavor, session) {
   if (!session || typeof session !== 'object') throw new Error('会话内容为空');
   const det = detectCodeBuddyIde(flavor);
   if (!det.installed) throw new Error(`未找到 ${CODEBUDDY_IDE_FLAVORS[flavor].label} 的存储（${det.dbPath}）`);
-  const keyInfo = await loadCryptoKey(flavor);
   const plain = Buffer.from(JSON.stringify(session), 'utf8');
-  const cipher = encryptSecretPayload(plain, keyInfo);
+
+  // 保留原密文前缀并据此选密钥：Linux v10 是固定 peanuts 密钥，v11 才用钥匙串密码派生。
+  // 写错前缀/密钥会让客户端解不开登录态。
+  let prefix = process.platform === 'linux' ? 'v11' : 'v10';
+  try {
+    const probe = await openDb(det.dbPath, { readOnly: true });
+    try {
+      const row = probe.prepare('SELECT value FROM ItemTable WHERE key = ?').get(secretRowKey(flavor));
+      if (row) {
+        const p = parseBufferValue(row.value).bytes.subarray(0, 3).toString('latin1');
+        if (p === 'v10' || p === 'v11') prefix = p;
+      }
+    } finally { try { probe.close(); } catch {} }
+  } catch { /* 探测失败用平台默认值 */ }
+  const keyInfo = await loadCryptoKey(flavor, { prefix });
+  const cipher = encryptSecretPayload(plain, keyInfo, prefix);
 
   // 备份：写坏了能立刻还原，这是改用户主工作环境的最低保障
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');

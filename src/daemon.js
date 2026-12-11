@@ -1578,9 +1578,13 @@ async function handleApi(req, res, url) {
 
     // ── CodeBuddy IDE 切换（显式指定 target = 'codebuddy-ide'，或账号本身带 codebuddyIdeFlavor）──
     const isExplicitIde = body?.targetClient === 'codebuddy-ide' || Boolean(body?.ideFlavor);
+    const isExplicitWorkbuddy = body?.targetClient === 'workbuddy';
     const ideFlavor = target.meta?.codebuddyIdeFlavor || body?.ideFlavor || (target.provider === 'workbuddy-intl' ? 'intl' : 'cn');
 
-    if (isExplicitIde || target.meta?.codebuddyIdeFlavor) {
+    // 显式指定「切回 WorkBuddy 客户端」时必须走 WorkBuddy 分支：
+    // 从 CodeBuddy IDE 导入的账号带 codebuddyIdeFlavor，不能在用户点名 WorkBuddy 时被强行改道 IDE，
+    // 否则 Linux 上没有 WorkBuddy 客户端也会返回「切换成功」（假成功、无报错）。
+    if (!isExplicitWorkbuddy && (isExplicitIde || target.meta?.codebuddyIdeFlavor)) {
       try {
         const det = codebuddyIdeDetect(ideFlavor);
         if (!det.installed) {
@@ -1623,8 +1627,16 @@ async function handleApi(req, res, url) {
       // 直接被误判「未安装」而硬拦）。这是用户主动点击的路径，异步等待无副作用。
       await warmWorkbuddyClientPath().catch(() => {});
       const wbDet = detectWorkbuddy();
-      if (!wbDet.installed) {
-        return json(res, 400, { error: '本机未安装 WorkBuddy 客户端，无法切换（切换是把登录写入客户端凭据，由客户端应用；可先安装客户端后在本机导入再切换）', code: 'WORKBUDDY_NOT_INSTALLED' });
+      // Linux 没有 WorkBuddy 桌面客户端：即便凭据目录里有会话文件（detect 会据此报 installed），
+      // 也不能真写 workbuddy-desktop.info——没有客户端应用它，只会「假成功」。
+      // 面板按钮按作者原逻辑保留，点击时在这里明确报错；CodeBuddy IDE 切换走上面的独立分支，不受影响。
+      if (process.platform === 'linux' || !wbDet.installed) {
+        return json(res, 400, {
+          error: process.platform === 'linux'
+            ? 'Linux 没有 WorkBuddy 桌面客户端，无法切换到 WorkBuddy；CodeBuddy IDE 可正常切换'
+            : '本机未安装 WorkBuddy 客户端，无法切换（切换是把登录写入客户端凭据，由客户端应用；可先安装客户端后在本机导入再切换）',
+          code: 'WORKBUDDY_NOT_INSTALLED',
+        });
       }
       const r = await writeWorkbuddySession(target);
       logger.info('DAEMON', 'WorkBuddy 已切换到 {name}', { name: target.name || target.id });
