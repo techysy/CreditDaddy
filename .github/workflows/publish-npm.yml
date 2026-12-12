@@ -1,0 +1,66 @@
+name: Publish npm package
+
+on:
+  workflow_dispatch:
+    inputs:
+      dist_tag:
+        description: "npm dist-tag (latest or test)"
+        type: choice
+        options:
+          - latest
+          - test
+        default: latest
+      dry_run:
+        description: "Dry run (npm publish --dry-run)"
+        type: boolean
+        default: false
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+
+      - name: Ensure npm >= 11.5.1 for Trusted Publishing (OIDC)
+        run: |
+          set -euo pipefail
+          NPM_VER="$(npm -v)"
+          echo "Current npm: ${NPM_VER}"
+          if ! node -e 'const [M,m,p]=process.argv[1].split(".").map(Number); process.exit((M>11)||(M===11&&m>5)||(M===11&&m===5&&p>=1)?0:1)' "$NPM_VER"; then
+            npm install -g npm@latest
+            echo "Upgraded npm: $(npm -v)"
+          fi
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run tests
+        run: npm test
+
+      - name: Publish to npm via Trusted Publishing
+        env:
+          DIST_TAG: ${{ inputs.dist_tag }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          VERSION="$(node -p "require('./package.json').version")"
+          echo "Package: creditdaddy@${VERSION} (tag: ${DIST_TAG}, dry_run: ${DRY_RUN})"
+          if [ "${DRY_RUN}" = "true" ]; then
+            npm publish --dry-run --provenance --tag "${DIST_TAG}"
+            exit 0
+          fi
+          if npm view "creditdaddy@${VERSION}" version --registry https://registry.npmjs.org >/dev/null 2>&1; then
+            echo "ERROR: creditdaddy@${VERSION} is already published on npm."
+            exit 1
+          fi
+          npm publish --provenance --tag "${DIST_TAG}"
