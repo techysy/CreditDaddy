@@ -7,7 +7,7 @@
     "link": "可选，显示「了解更多」按钮",
     "note": "id 唯一且不变更（未读红点与已读标记依赖它）；本文件推送到 main 即生效，无需发版；条数纪律：公告只放「持续生效/仍需用户行动」的内容，功能发布类随版本进更新日志，不留长挂；展示门禁：弹窗只渲染最新 10 条（MAX_DISPLAY_ITEMS=10，超出自动收起），正文一两句话讲完，细节走链接或更新日志"
   },
-  "updatedAt": "2026-11-28",
+  "updatedAt": "2026-12-12",
   "items": [
     {
       "id": "2026-11-25-free-opensource-official",
@@ -37,6 +37,26 @@
       "titleEn": "10Router integration: one-click account, usage and quota-card sync",
       "bodyEn": "Configure your 10Router endpoint and virtual key in the 10Router tab to sync managed accounts, real usage (ZCode, OpenCode, mirasim, CatPaw, QwenWork, AutoClaw, etc.) and external free quota cards (Token Harbor, MiniMax, Xiaomi MiMo, River, ModelScope, LongCat, etc.) to 10Router.",
       "link": "https://github.com/techysy/10router"
+    },
+    {
+      "id": "2026-12-12-linux-server-edition",
+      "date": "2026-12-12",
+      "level": "feature",
+      "title": "新增 Linux 服务器独立版：免 npm，解压即跑",
+      "body": "1.8.7 起提供 Linux 服务器版 tar.gz：无需安装 Node，解压后自带 start/stop 脚本与 systemd 服务，解压即跑、端口 47860，适合服务器与 NAS 常驻。",
+      "titleEn": "New Linux server edition: no npm, run right after unpacking",
+      "bodyEn": "Since 1.8.7 CreditDaddy ships a Linux server edition as a plain tar.gz — no Node.js install needed; unpack it and run via the bundled start/stop scripts or systemd unit on port 47860, ready for servers and NAS.",
+      "link": "https://github.com/techysy/CreditDaddy/releases"
+    },
+    {
+      "id": "2026-12-12-version-187-released",
+      "date": "2026-12-12",
+      "level": "info",
+      "title": "1.8.7 已发布：Loomy 2.0 一键切号、微信扫码修复、Linux 服务器版",
+      "body": "1.8.7 正式发布：Loomy 2.0 本机导入一键切号、微信扫码回调修复、Linux 服务器独立版等更新，完整细节见更新日志。",
+      "titleEn": "1.8.7 released: Loomy 2.0 one-click account switch, WeChat scan-code fix, Linux server edition",
+      "bodyEn": "Version 1.8.7 is out: Loomy 2.0 one-click local account switching, the WeChat scan-code callback fix, and the standalone Linux server edition — full details in the changelog.",
+      "link": "https://github.com/techysy/CreditDaddy/blob/main/CHANGELOG.md"
     }
   ]
 }
