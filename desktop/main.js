@@ -48,6 +48,8 @@ let I18N = null;
 const Tt = (text, vars) => (I18N ? I18N.t(text, vars) : text);
 let hideHintShown = false;
 let mainHiddenToTray = false;   // 主窗是否被用户主动收进托盘（区分于子窗关闭的级联隐藏）
+let bootDone = false;           // boot 尾部（daemon 已监听、面板可加载）完成后置 true
+let pendingShow = false;        // boot 完成前收到的显示请求（second-instance / 托盘点击）：等 boot 完成后建窗
 let childClosingAt = 0;         // 最近一次登录子窗 close 的时间戳：主窗 close 落在其后 1.5s 内视为级联而非用户点 X
 let hideRecycleTimer = null;    // 托盘轻量化：面板隐藏后的渲染进程回收定时器（默认 10 分钟）
 let trayRendererRecycle = true; // 托盘时回收面板渲染进程（面板设置→通用，缺省开；只作用于桌面壳）
@@ -240,7 +242,13 @@ async function boot() {
   }
   refreshTrayMenu();
   setupAutoUpdate();
-  if (!START_HIDDEN) createWindow();
+  // boot 完成前到达的显示请求（second-instance / 托盘点击）在这里兑现；没有就按启动参数决定。
+  // 已有窗口就不再建第二个：两窗挂同一套 close/closed 处理时，先建那窗被关掉会在模块级
+  // win 为 null 时崩溃（测试机 2026-12-14「Cannot read properties of null (reading 'hide')」根因）。
+  const wantWindow = pendingShow || !START_HIDDEN;
+  pendingShow = false;
+  if (wantWindow && !win) createWindow();
+  bootDone = true;
 }
 
 /**
@@ -2425,8 +2433,13 @@ function createWindow() {
     if (/^https:\/\//i.test(url)) shell.openExternal(url);
     return { action: 'deny' };
   });
-  win.on('close', (e) => {
+  // close/closed 一律作用于本次创建的窗口实例 w，不读模块级 win——两窗并存的时序下
+  // 模块级 win 可能已指向别的窗或为 null（测试机 2026-12-14 崩溃根因：
+  // close 里读 win.hide()，而 win 已被另一窗的 closed 置空）。
+  const w = win;
+  w.on('close', (e) => {
     if (quitting) return;
+    if (w.isDestroyed()) return;
     // Windows 已知坑（electron#26031/#12142）：关闭带 owner 的登录子窗（尤其最大化过的）
     // 可能连带向主窗发出 close——此刻主窗的「关到托盘」会被误触发，面板凭空消失。
     // 子窗刚关（1.5s 内）收到的主窗 close 一律按级联处理：放行销毁流程之外的一切，
@@ -2435,28 +2448,34 @@ function createWindow() {
       e.preventDefault();
       setTimeout(() => {
         try {
-          if (!win || win.isDestroyed()) return;
-          if (win.isMinimized()) win.restore();
-          if (!win.isVisible()) win.show();
+          if (!w || w.isDestroyed()) return;
+          if (w.isMinimized()) w.restore();
+          if (!w.isVisible()) w.show();
         } catch { /* ignore */ }
       }, 0);
       return;
     }
     e.preventDefault();
     mainHiddenToTray = true;   // 用户主动收进托盘：登录子窗关闭后不要把面板又弹回来
-    win.hide();
+    w.hide();
     scheduleHideRecycle();     // 托盘轻量化：10 分钟后回收面板渲染进程（设置项可关）
     if (!hideHintShown) {
       hideHintShown = true;
       notify(Tt('CreditDaddy 仍在后台运行'), Tt('已最小化到系统托盘，自动领取不会中断。单击托盘图标可重新打开面板。'));
     }
   });
-  win.on('closed', () => { win = null; });
+  w.on('closed', () => {
+    // 只有销毁的正是当前模块级窗口才置空；旧窗的 closed 晚到时不得清掉新窗引用
+    if (win === w) win = null;
+  });
 }
 
 function showWin() {
   mainHiddenToTray = false;
   cancelHideRecycle();           // 面板重新可见前撤销回收计时器
+  // boot 还没跑完（daemon 未监听）时不建早窗：此时建的窗指向尚未监听的端口，只会停在
+  // 「无法访问」错误页，boot 尾部也不会再补第二个窗。记下请求，boot 完成后统一建窗。
+  if (!bootDone) { pendingShow = true; return; }
   if (!win || win.isDestroyed()) { createWindow(); return; }
   if (win.isMinimized()) win.restore();
   win.show();

@@ -5,6 +5,7 @@
 ---
 
 ## [Unreleased]
+- **메인 창 닫기 시 크래시 수정(1.8.7-test.27)**: 테스트 기기에서 실측된 에러 "Uncaught Exception: Cannot read properties of null (reading 'hide')"——`desktop/main.js` 의 close 핸들러가 모듈 수준 창 참조를 직접 읽어 `win.hide()` 를 호출하고, `boot()` 끝의 무조건 `createWindow()` 가 `second-instance` 로 이미 만든 창에 두 번째 창을 더 만들기 때문에 두 창이 동일한 close/closed 핸들러를 공유합니다. 한 창을 닫은 closed 가 모듈 참조를 null 로 만들면 남은 창을 닫을 때 크래시(화면에 조작 불가한 검은 창이 남음). 수정: close/closed 는 이번 `createWindow` 가 확보한 창 인스턴스에만 작용하고, closed 는 파괴된 창이 현재 창일 때만 참조를 null 화하며, `showWin()` 은 boot 완료 전에는 표시 요청을 기록만 하고 boot 끝에서 창을 한 개만 만듭니다. 구현을 되돌리면 빨간 상태가 되는 정적 회귀 테스트를 추가하고, 레포 동봉 Electron 최소 프로브로 원 크래시 시나리오가 사라졌음을 실측했습니다.
 
 ## [1.8.7] (2026-12-10)
 - **Loomy 2.0 로컬 가져오기 계정 원클릭 전환 지원(1.8.7-test.25)**: `src/loomyLocal.js`에 Loomy 2.0 `Partitions/loomy-auth/Network/Cookies` 핫 읽기와 암호화 쓰기 기능을 추가했습니다(Chromium 130+ `v10` AES-256-GCM + `sha256(host_key)` 바인딩 접두사로 `loomy_web_session` 인코딩/디코딩). 로컬 가져오기 시 웹 세션을 자동으로 캡처하고, 계정 전환 시 클라이언트를 종료한 뒤 Cookies / `profile.json` / `session.enc`를 함께 쓰고 오래된 모델·아바타 캐시를 정리합니다. `src/store.js`는 패널에 `hasLoomyWebSession` 불리언만 내려보내며(쿠키 평문은 절대 내보내지 않음), `src/tenrouterAccounts.js`는 10Router 동기화 시 `loomyWebSession`을 자동으로 제거하고, 세션이 없는 SMS 직접 로그인·구버전 계정으로 전환하면 `LOOMY_NEED_WEB_SESSION`으로 명확히 안내합니다. WeChat QR 로그인으로 얻은 `loomy_web_session`은 계정 `meta.loomyWebSession`에 저장되어 스캔으로 추가한 계정도 원클릭으로 로컬 클라이언트에 전환할 수 있습니다. 4개 언어 i18n과 단위 테스트 반영.

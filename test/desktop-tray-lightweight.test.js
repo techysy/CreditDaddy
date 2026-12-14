@@ -44,12 +44,12 @@ test('P2 桌面壳：隐藏 10 分钟回收渲染进程；撤销可解析；重�
   const createIdx = main.indexOf('function createWindow()');
   const create = main.slice(createIdx, main.indexOf('\n}', createIdx) + 2);
   assert.match(create, /cancelHideRecycle\(\)/, '重建时旧计时器必须作废，避免刚开的面板被误杀');
-  assert.match(create, /win\.on\('closed', \(\) => \{ win = null; \}\)/, '销毁后 win 必须置 null 供 showWin 重建');
+  assert.match(create, /if \(win === w\) win = null;/, '销毁后 win 必须置 null 供 showWin 重建（守卫：只清当前窗口）');
   const showIdx = main.indexOf('function showWin()');
   const show = main.slice(showIdx, main.indexOf('\n}', showIdx) + 2);
   assert.match(show, /cancelHideRecycle\(\)/, 'showWin 必须撤销回收计时器');
   assert.match(show, /!win \|\| win\.isDestroyed\(\)/, 'showWin 必须在窗口销毁后重建');
-  const closeIdx = main.indexOf("win.on('close', (e) => {");
+  const closeIdx = main.indexOf("w.on('close', (e) => {");
   const close = main.slice(closeIdx, main.indexOf("\n  });", closeIdx) + 6);
   assert.match(close, /scheduleHideRecycle\(\)/, '收进托盘后必须安排回收');
   assert.match(close, /mainHiddenToTray = true/, '回收前提：标记为主动收进托盘');

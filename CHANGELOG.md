@@ -5,6 +5,7 @@
 ---
 
 ## [Unreleased]
+- **修复主窗口关闭时崩溃到托盘（1.8.7-test.27）**：测试机实测报错「Uncaught Exception: Cannot read properties of null (reading 'hide')」——`desktop/main.js` 的 close 处理直接读模块级窗口引用 `win.hide()`，而 `boot()` 尾部的 `createWindow()` 在 `second-instance` 已先建窗时会再建第二个窗口，两窗挂同一套 close/closed 处理；关掉另一窗后其 `closed` 把模块级引用置空，再关剩下的窗即崩溃（屏上留出无法交互的黑窗）。修复：`close`/`closed` 一律作用于本次 `createWindow` 捕获的窗口实例；`closed` 只在销毁的正是当前窗口时才置空；`showWin()` 在 boot 完成前只记录显示请求、boot 尾部凭请求只建一个窗，从源头保证全程单窗。补静态回归用例（恢复旧形态必红）并以仓库自带 Electron 最小探针实测原崩溃场景已消除。
 
 ## [1.8.7] (2026-12-10)
 - **支持 Loomy 2.0 本机导入账号一键切号（1.8.7-test.25）**：`src/loomyLocal.js` 新增 Loomy 2.0 `Partitions/loomy-auth/Network/Cookies` 热读取与加密写回能力（按 Chromium 130+ `v10` AES-256-GCM + `sha256(host_key)` 绑定前缀编解码 `loomy_web_session`），本机导入时自动捕获网页会话并在切换账号时关闭客户端、同步写回 Cookies / `profile.json` / `session.enc` 且清理旧模型与头像缓存；`src/store.js` 仅向面板下发 `hasLoomyWebSession` 布尔标记（绝不外泄 Cookie 明文），`src/tenrouterAccounts.js` 同步至 10Router 时自动剥离 `loomyWebSession`，缺会话的短信直登或旧版账号切入返回 `LOOMY_NEED_WEB_SESSION` 明确引导；微信扫码登录拿到的 `loomy_web_session` 存入账号 `meta.loomyWebSession`，扫码进来的账号同样可一键切入本机客户端；同步四语 i18n 与单元测试。

@@ -5,6 +5,7 @@
 ---
 
 ## [Unreleased]
+- **メインウィンドウを閉じたときのクラッシュを修正（1.8.7-test.27）**: テスト機で「Uncaught Exception: Cannot read properties of null (reading 'hide')」が実機報告——`desktop/main.js` の close ハンドラがモジュール級のウィンドウ参照を直接読んで `win.hide()` しており、`boot()` 末尾の無条件 `createWindow()` が `second-instance` で先に建った窗に重ねて二つ目の窗を作ってしまう。両窗が同一の close/closed ハンドラを共有し、片方を閉じた closed がモジュール級参照を null 化すると、残りの窗を閉じる際にクラッシュ（画面に操作不能な黒い窗が残る）。修正：close/closed は今回の `createWindow` が取得した窗インスタンスにのみ作用、closed は破棄されたのが現在の窗のときだけ参照を null 化、`showWin()` は boot 完了前は表示リクエストを記録するだけにして boot 末尾で一つの窗だけ作る——起動から終了まで単一のメイン窗を保証。旧実装に戻すと赤くなる静的回帰テストを追加し、リポジトリ同梱の Electron 最小プローブで元のクラッシュ場面が消えたことを実測。
 
 ## [1.8.7] (2026-12-10)
 - **Loomy 2.0 本機インポートアカウントのワンクリック切替に対応（1.8.7-test.25）**: `src/loomyLocal.js` に Loomy 2.0 の `Partitions/loomy-auth/Network/Cookies` のホット読み取りと暗号化書き戻しを追加しました（Chromium 130+ の `v10` AES-256-GCM + `sha256(host_key)` バインド接頭辞で `loomy_web_session` をエンコード／デコード）。本機インポート時に Web セッションを自動取得し、アカウント切替時にはクライアントを終了して Cookies / `profile.json` / `session.enc` を一括書き戻し、古いモデルとアバターのキャッシュも削除します。`src/store.js` はパネルに `hasLoomyWebSession` の真偽値のみを返し（Cookie の平文は決して外部に出しません）、`src/tenrouterAccounts.js` は 10Router への同期時に `loomyWebSession` を自動的に除去、セッションのない SMS 直ログインや旧版アカウントへの切替は `LOOMY_NEED_WEB_SESSION` で明確な案内を返します。WeChat QR ログインで取得した `loomy_web_session` はアカウントの `meta.loomyWebSession` に保存され、スキャンで追加したアカウントもワンクリックで本機クライアントへ切り替えられます。4 言語 i18n とユニットテストも更新。
