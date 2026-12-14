@@ -147,6 +147,10 @@ async function boot() {
     const zauto = await load('src/zcodeAutoClaim.js');
     // ZCode 自动领取的验证码实现：隐藏窗口跑阿里云验证码 SDK（静默优先，风控时弹出让人工完成）
     zauto.setZcodeCaptchaProvider(zcodeCaptchaVerify);
+    // 办公小浣熊每日签到验证码：与 ZCode 同款阿里云滑块（官网前端硬编码 sceneId/prefix），
+    // 复用同一套隐藏窗口静默验证实现——cfg 参数形状一致（region/prefix/sceneId）
+    const xhx = await load('src/xiaohuanxiongClient.js');
+    xhx.setXhxCaptchaProvider(zcodeCaptchaVerify);
     // 网关补全走 R1 镜像 Node 请求面（zcodeGateway 内置）；页内整链委托已废弃
     // （Chromium 自带的 sec-fetch-*/Origin 头反而成为风控指纹），zcodePlanCompletion 保留备用
     const store = await load('src/store.js');

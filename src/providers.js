@@ -30,6 +30,7 @@ import { fetchUserinfo as fetchQwenworkUserinfo, fetchQuotaUsage as fetchQwenwor
 import { checkinQuwork, fetchQuworkQuota, verifyQuworkAccount } from './quworkClient.js';
 import { fetchAntigravityQuota, verifyAntigravityAccount } from './antigravityClient.js';
 import { checkinLobsterai, fetchLobsteraiQuotaForAccount, verifyLobsteraiAccount } from './lobsteraiClient.js';
+import { checkinXiaohuanxiong, fetchRaccoonBalance, fetchRaccoonIdentity, buildXhxQuotaPayload } from './xiaohuanxiongClient.js';
 /** 从 userinfo 响应中挑一个可读的显示名 */
 export function displayNameFrom(ui) {
   const pick = [ui?.nickname, ui?.name, ui?.username, ui?.email]
@@ -387,6 +388,26 @@ const PRODUCTS = {
     checkin: (account, ctx) => checkinLobsterai(account, ctx),
     quota: (account, ctx) => fetchLobsteraiQuotaForAccount(account, ctx),
     verify: (account) => verifyLobsteraiAccount(account),
+  },
+  // 办公小浣熊（商汤 xiaohuanxiong.com，issue #27 曾于 v1.5.0 回滚移除，2026-12 恢复签到）：
+  // 凭据线 = 网页会话（裸域 balance API 即探测，Bearer raccoon_token）；每日签到 = 两步
+  // POST /points/v2/daily-claim/prepare + /claim（captcha_param 阿里云滑块，照 ZCode 静默模式，
+  // 无 provider 标「需手动」）。额度 = available_points 四桶构成（每日/每月/奖励/加油包）。
+  // 曾用浏览器会话捕获的 raccoon_token 异步写回时序不可靠而回滚——本版保留 8s 轮询等待
+  // （cookieSites.authCookieName），并支持 OAuth 直存 JWT（account.token 本身即 token）。
+  xiaohuanxiong: {
+    label: '办公小浣熊',
+    checkin: (account, ctx) => checkinXiaohuanxiong(account, ctx),
+    quota: async (account, ctx) => {
+      const bal = await fetchRaccoonBalance(account.token, { fetchImpl: ctx?.fetchImpl });
+      if (!bal.ok) throw new Error(bal.error || '办公小浣熊余额读取失败');
+      return { total: bal.balance, used: 0, remaining: bal.balance, parts: [] };
+    },
+    verify: async (account) => {
+      const ident = await fetchRaccoonIdentity(account.token);
+      if (!ident) throw new Error('办公小浣熊身份读取失败，请重新捕获网页会话');
+      return { name: ident.name || null, uid: ident.id ? String(ident.id) : null, email: ident.email || null };
+    },
   },
   // 码道 CodeArts（issue #40）已于 2026-10-30 撤下：华为云控制台会话受闲置超时 +
   // WAF 指印绑定，本机无法续期，实测当日内即失效，无法支撑每日定时签到。详见

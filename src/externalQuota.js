@@ -568,6 +568,47 @@ export async function runQuotaPush({ endpoint, key, accounts, fetchImpl, onlySou
     }
   }
 
+  // 5b. 办公小浣熊（issue #27：积分余额卡）——raccoon_token Bearer 读裸域 balance；
+  //     四桶构成（每日/每月/奖励/加油包）detailOnly，会话失效（401/code 200001）降级 message 卡。
+  const xhxAccounts = (accounts || []).filter((a) => (a.provider === 'xiaohuanxiong' || a.meta?.cookieSiteId === 'xiaohuanxiong') && a.token);
+  if (xhxAccounts.length) {
+    const { fetchRaccoonBalance, raccoonSnapshot, buildXhxQuotaPayload } = await import('./xiaohuanxiongClient.js');
+    for (const a of xhxAccounts) {
+      const { source } = buildXhxQuotaPayload(a);
+      if (only && !only.includes(source)) continue;
+      const skipDead = !only && deadSkip(a);   // 单卡回调不跳过——用户显式刷新必须真试
+      let liveData = null;
+      if (skipDead) {
+        liveData = { error: '会话已失效（后台低频重试等待中，跳过本轮 live 拉取）', authInvalid: true };
+      } else {
+        try {
+          const b = await fetchRaccoonBalance(a.token, { fetchImpl });
+          if (b.ok) {
+            liveData = { balance: b.balance, buckets: b.buckets };
+            persistLive(a, {
+              raccoonBalance: raccoonSnapshot(b),
+              quotaSnapshot: { used: 0, total: b.balance, isCreditBalance: true, at: new Date().toISOString() },
+            });
+          } else liveData = liveError(b);
+          probeMark(a, b.ok, b.error);
+        } catch (err) {
+          liveData = { error: err.message };
+          probeMark(a, false, err.message);
+        }
+      }
+      const { payload } = buildXhxQuotaPayload(a, liveData);
+      try {
+        assertScalarOnly(payload, source);
+        const r = await pushOne({ endpoint, key, source, payload, fetchImpl, refreshUrl: await rurl(source) });
+        results.push({ source, status: 'ok', entries: r.entries });
+        logger.info('10R', '额度卡已推送：{source}（{n} 行）', { source, n: r.entries ?? (Object.keys(payload.quotas || {}).length || 0) });
+      } catch (e) {
+        results.push({ source, status: 'failed', error: e.message });
+        logger.warn('10R', '额度卡推送失败 {source}:{err}', { source, err: e.message });
+      }
+    }
+  }
+
   // 6. WPS 灵犀（issue #53：灵点余额卡）——kdocs 会话 cookie 读任务列表/余额接口；
   //    单值储值卡（灵点只在灵犀界面消费，官方无 API，10R 卡仅展示余额数字）。
   const lxAccounts = (accounts || []).filter((a) => (a.provider === 'lingxi' || a.meta?.cookieSiteId === 'lingxi') && (a.token || a.meta?.cookieSiteSession?.cookie));
