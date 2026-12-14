@@ -23,3 +23,8 @@ export function qrSvgData(data, cell=6, margin=8){
   }catch(e){ return `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="80"><text x="10" y="40" font-size="12">QR error: ${String(e.message||e).replace(/[<>&]/g,"")}</text></svg>`; }
 }
 
+// 面板 <img src> 只吃 URL，不吃裸 SVG 源码——必须包成 data URI，否则显示裂图（alt "QR"）。
+export function qrDataUrl(data, cell=6, margin=8){
+  return 'data:image/svg+xml;base64,' + Buffer.from(qrSvgData(data, cell, margin), 'utf8').toString('base64');
+}
+

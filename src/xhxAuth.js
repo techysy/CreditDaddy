@@ -23,7 +23,7 @@
 import { randomBytes } from 'node:crypto';
 import { fetchJsonRace } from './zcodeClient.js';
 import { FETCH_TIMEOUT_MS } from './constants.js';
-import { qrSvgData } from './xhxQrSvg.js';
+import { qrDataUrl } from './xhxQrSvg.js';
 
 export const XHX_SITE = 'https://xiaohuanxiong.com';
 export const XHX_QRCODE_CREATE_URL = `${XHX_SITE}/api/iam/v1/auth/mp/qrcode`;
@@ -120,7 +120,7 @@ async function runXhxQr(s) {
 
     // 2) QR 内容 = 小程序路由（浏览器 404），本地生成 SVG 二维码图
     const mpUrl = `${XHX_SITE}${scanPath}?code=${encodeURIComponent(code)}`;
-    s.qr = qrSvgData(mpUrl, 6, 8);
+    s.qr = qrDataUrl(mpUrl, 6, 8);
     s.status = 'waiting';
 
     // 3) 轮询直到 success / canceled / 过期

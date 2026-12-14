@@ -40,7 +40,8 @@ test('扫码全链：铸码→waiting→轮询 success→confirm→authorized→
   try {
     await waitFor(s, ['authorized', 'error', 'expired']);
     assert.equal(s.status, 'authorized', '状态应为 authorized，实际 ' + s.status + (s.error ? ' err=' + s.error : ''));
-    assert.ok(s.qr && s.qr.startsWith('<svg'), '二维码应为 SVG 字符串');
+    assert.ok(s.qr && s.qr.startsWith('data:image/svg+xml;base64,'), '二维码应为可放进 img.src 的 data URI');
+    assert.ok(Buffer.from(s.qr.slice('data:image/svg+xml;base64,'.length), 'base64').toString('utf8').startsWith('<svg'), 'data URI 内容应为 SVG');
     const t = xhxAuth.takeXhxToken(s);
     assert.equal(t, 'IAM-TOKEN-1');
     assert.equal(xhxAuth.takeXhxToken(s), null, 'token 取后即焚');
