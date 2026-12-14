@@ -1813,6 +1813,11 @@ async function handleApi(req, res, url) {
     const storageSite = Array.isArray(site.storageKeys) && site.storageKeys.length > 0 ? site : null;
     const count = body?.diag?.cookieCount;
     logger.info('COOKIE-SITE', '{name} cookie 收割上报({count} 条)', { name: site.name, count: typeof count === 'number' ? count : '-' });
+    // 诊断：cookie 名清单（只名字不值）——小浣熊收割有 31 条却无 raccoon_token 时，
+    // 一眼看出站点实际落的是哪个键（raccoon_token / xhx_token / 别的），避免瞎猜。
+    if (Array.isArray(body?.diag?.cookieNames)) {
+      logger.info('COOKIE-SITE', '{name} cookie 名清单：{names}', { name: site.name, names: body.diag.cookieNames.join(',') });
+    }
     if (storageSite) {
       if (cookie.length > 32768) return json(res, 400, { error: 'cookie 体积异常，请重新登录后再捕获' });
     } else if (!cookie || cookie.length > 32768) {
