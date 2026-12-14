@@ -1178,6 +1178,56 @@ async function handleApi(req, res, url) {
     const { cancelQrSession } = await import('./dumateQr.js');
     return json(res, 200, { ok: cancelQrSession(body?.sid) });
   }
+  // 办公小浣熊扫码登录（服务端铸码 + 微信小程序扫码 + 轮询 IAM JWT，协议同 10R #169）：
+  // start 开会话 → 面板轮询 status（authorized 时守护进程就地入库+刷余额快照再置 success）→ cancel 中止。
+  // 网页会话捕获保留作第二登录方式（有 raccoon_token cookie 的浏览器会话仍可捕获）。
+  if (p === '/api/xiaohuanxiong/qr/start' && method === 'POST') {
+    const { startXhxQrSession, pubQr } = await import('./xhxAuth.js');
+    const s = startXhxQrSession();
+    logger.info('DAEMON', '小浣熊扫码会话已开启:{sid}', { sid: s.id });
+    return json(res, 200, { ok: true, ...pubQr(s) });
+  }
+  if (p === '/api/xiaohuanxiong/qr/status' && method === 'GET') {
+    const { getQrSession, pubQr, finishQr, takeXhxToken } = await import('./xhxAuth.js');
+    const s = getQrSession(url.searchParams.get('sid'));
+    if (!s) return json(res, 404, { error: '扫码会话不存在或已过期' });
+    if (s.status !== 'authorized') return json(res, 200, pubQr(s));
+    // authorized → 守护进程收尾：入库（按 uid 归户）+ 刷真实余额快照 → success
+    try {
+      const token = takeXhxToken(s);
+      if (!token) throw new Error('token 已被取走或会话异常，请重新扫码');
+      const { fetchRaccoonIdentity, fetchRaccoonBalance, raccoonSnapshot } = await import('./xiaohuanxiongClient.js');
+      const ident = await fetchRaccoonIdentity(token).catch(() => null);
+      const uid = ident?.id ? String(ident.id) : undefined;
+      const nameStr = ident?.email || ident?.name || ident?.id || null;
+      const name = nameStr ? `办公小浣熊 (${nameStr})` : '办公小浣熊 (扫码)';
+      const { account } = await addAccount({
+        provider: 'xiaohuanxiong', token, name, uid, source: 'qr-login',
+        meta: { xiaohuanxiongQr: true, capturedAt: new Date().toISOString() },
+      }, { trusted: true });
+      try {
+        const bal = await fetchRaccoonBalance(token);
+        if (bal.ok) {
+          await withAccounts((list) => {
+            const hit = list.find((a) => a.id === account.id);
+            if (hit) hit.meta = { ...(hit.meta || {}), raccoonBalance: raccoonSnapshot(bal), quotaSnapshot: { used: 0, total: bal.balance, isCreditBalance: true, at: new Date().toISOString() } };
+          });
+        }
+      } catch { /* 余额快照失败不阻断登录 */ }
+      finishQr(s, 'success');
+      logger.info('DAEMON', '小浣熊扫码登录入库成功:{name}', { name: account.name || account.id });
+      return json(res, 200, { ...pubQr(s), account: { id: account.id, name: account.name, uid: account.uid || null }, already: false });
+    } catch (e) {
+      logger.warn('DAEMON', '小浣熊扫码登录入库失败:{err}', { err: e.message });
+      finishQr(s, 'error', e.message || '入库失败');
+      return json(res, 200, pubQr(s));
+    }
+  }
+  if (p === '/api/xiaohuanxiong/qr/cancel' && method === 'POST') {
+    const body = await readBody(req).catch(() => ({}));
+    const { cancelXhxQrSession } = await import('./xhxAuth.js');
+    return json(res, 200, { ok: cancelXhxQrSession(body?.sid) });
+  }
   // DuMate 邀请码兑换：POST /api/dumate/invitation_code/redeem（个人版，双方各 +2000，每号仅一次）
   const dumateInviteMatch = p.match(/^\/api\/accounts\/([\w-]+)\/dumate\/invite$/);
   if (dumateInviteMatch && method === 'POST') {
