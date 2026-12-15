@@ -809,7 +809,7 @@ window.initAliyunCaptcha({
 <\/script></body>`;
 
     capWin = new BrowserWindow({
-      show: false, width: 420, height: 560, title: Tt('完成验证码（ZCode 活动领取）'),
+      show: false, width: 420, height: 560, title: cfg.title ? Tt(cfg.title) : Tt('完成验证码（ZCode 活动领取）'),
       icon: iconPath(), autoHideMenuBar: true,
       webPreferences: { session: session.fromPartition('zcap-' + crypto.randomUUID()), contextIsolation: true, sandbox: true },
     });

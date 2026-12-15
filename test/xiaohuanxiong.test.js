@@ -107,24 +107,77 @@ test('claimDailyPoints：body 形状 {claim_token, captcha_param}；各错误码
   assert.equal(good.ok, true);
   assert.equal(good.granted_points, 100);
   assert.deepEqual(sent, { claim_token: 'CT1', captcha_param: 'CAP' });
-  for (const [code, flag] of [[1000204, 'needCaptcha'], [1000206, 'captchaFail'], [1000207, 'tokenExpired']]) {
-    const r = await xhx.claimDailyPoints(JWT, 'CT1', '', { fetchImpl: async () => okRes({ code, message: 'x' }) });
+  for (const [code, flag] of [[1000201, 'captchaFail'], [1000204, 'needCaptcha'], [1000206, 'captchaFail'], [1000207, 'tokenExpired']]) {
+    const r = await xhx.claimDailyPoints(JWT, 'CT1', 'CAP', { fetchImpl: async () => okRes({ code, message: 'x' }) });
     assert.equal(r[flag], true, `code ${code} 应归 ${flag}`);
   }
 });
 
-test('checkinXiaohuanxiong：无验证码直接领成功（服务端风控不严路径）', async () => {
+// 2026-12-15 真机实测（对着真账号打真接口）：
+//   captcha_param 空串/缺字段/null/对象 → HTTP 400 + code 100000 request_body_error
+//   captcha_param 非空串（哪怕乱码）→ 过了 body 校验，进业务校验（1000201 captcha_invalid）
+// ⇒ claim 必须带非空 captcha_param，不存在「不带验证码直接领」这条路。
+test('checkinXiaohuanxiong：验证码必填——claim 一律带非空 captcha_param（不发空串请求）', async () => {
+  const bodies = [];
+  xhx.setXhxCaptchaProvider(async () => ({ captchaParam: 'CAPTCHA-PARAM' }));
   const r = await xhx.checkinXiaohuanxiong({ token: JWT }, {
-    fetchImpl: async (url) => {
+    fetchImpl: async (url, init) => {
       if (url.includes('setting_info')) return okRes({ code: 0, data: { daily_point_claim: { enabled: true, status: 'claimable' } } });
       if (url.includes('prepare')) return okRes({ code: 0, data: { claim_token: 'CT1', points: 100 } });
-      if (url.includes('/daily-claim')) return okRes({ code: 0, data: { status: 'claimed', granted_points: 100, available_points: 3100 } });
+      if (url.includes('/daily-claim')) {
+        bodies.push(JSON.parse(init.body));
+        return okRes({ code: 0, data: { status: 'claimed', granted_points: 100, available_points: 3100 } });
+      }
       throw new Error('unrouted ' + url);
     },
   });
   assert.equal(r.status, 'checked-in');
   assert.equal(r.claimedAmount, 100);
   assert.equal(r.balanceAfter, 3100);
+  assert.equal(bodies.length, 1, '只应发一次 claim');
+  assert.equal(bodies[0].captcha_param, 'CAPTCHA-PARAM');
+  assert.ok(bodies[0].captcha_param, 'captcha_param 不得为空串——服务端会返 100000 request_body_error');
+  xhx.setXhxCaptchaProvider(null);
+});
+
+test('checkinXiaohuanxiong：验证码被拒（1000201/1000204）换新验证码重试一轮', async () => {
+  const bodies = [];
+  let capRound = 0;
+  xhx.setXhxCaptchaProvider(async () => ({ captchaParam: `CAP-${++capRound}` }));
+  const r = await xhx.checkinXiaohuanxiong({ token: JWT }, {
+    fetchImpl: async (url, init) => {
+      if (url.includes('setting_info')) return okRes({ code: 0, data: { daily_point_claim: { enabled: true, status: 'claimable' } } });
+      if (url.includes('prepare')) return okRes({ code: 0, data: { claim_token: 'CT1', points: 100 } });
+      if (url.includes('/daily-claim')) {
+        bodies.push(JSON.parse(init.body));
+        if (bodies.length === 1) return okRes({ code: 1000201, message: 'captcha_invalid' });
+        return okRes({ code: 0, data: { status: 'claimed', granted_points: 300, available_points: 4944 } });
+      }
+      throw new Error('unrouted ' + url);
+    },
+  });
+  assert.equal(r.status, 'checked-in');
+  assert.equal(r.claimedAmount, 300);
+  assert.equal(bodies.length, 2, '被拒后应换新验证码重试一次');
+  assert.equal(bodies[0].captcha_param, 'CAP-1');
+  assert.equal(bodies[1].captcha_param, 'CAP-2');
+  xhx.setXhxCaptchaProvider(null);
+});
+
+test('checkinXiaohuanxiong：provider 未注册 → 标需手动（不发 claim 请求）', async () => {
+  let claimed = false;
+  xhx.setXhxCaptchaProvider(null);
+  const r = await xhx.checkinXiaohuanxiong({ token: JWT }, {
+    fetchImpl: async (url) => {
+      if (url.includes('setting_info')) return okRes({ code: 0, data: { daily_point_claim: { enabled: true, status: 'claimable' } } });
+      if (url.includes('prepare')) return okRes({ code: 0, data: { claim_token: 'CT1', points: 100 } });
+      claimed = true;
+      return okRes({ code: 0, data: { status: 'claimed', granted_points: 100 } });
+    },
+  });
+  assert.equal(r.status, 'limited');
+  assert.match(r.message, /人机验证/);
+  assert.equal(claimed, false, '没有验证码 provider 时不该发 claim 请求');
 });
 
 test('checkinXiaohuanxiong：需验证码 + provider → 静默通过（走 captcha_param）', async () => {

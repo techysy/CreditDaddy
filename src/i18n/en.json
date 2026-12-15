@@ -3087,5 +3087,7 @@
   "推荐活动": "Events",
   "办公小浣熊微信扫码登录：用微信扫描二维码（小程序打开），无需浏览器或客户端，IAM token 全程不出本机。": "SenseTime Raccoon WeChat QR login: scan the QR with WeChat (opens in the mini-program). No browser or client needed; the IAM token never leaves this machine.",
   "请用微信扫码": "Scan with WeChat",
-  "办公小浣熊网页会话登录：在内置窗口登录 office.xiaohuanxiong.com，关闭窗口后自动捕获 raccoon_token（SSO 回调后异步写回，窗口会多等几秒）。扫码登录更稳，推荐优先用扫码。": "SenseTime Raccoon web-session login: sign in at office.xiaohuanxiong.com in the built-in window; raccoon_token is captured automatically after the window closes (written back asynchronously after the SSO callback — the window waits a few extra seconds). QR login is more reliable and recommended first."
+  "办公小浣熊网页会话登录：在内置窗口登录 office.xiaohuanxiong.com，关闭窗口后自动捕获 raccoon_token（SSO 回调后异步写回，窗口会多等几秒）。扫码登录更稳，推荐优先用扫码。": "SenseTime Raccoon web-session login: sign in at office.xiaohuanxiong.com in the built-in window; raccoon_token is captured automatically after the window closes (written back asynchronously after the SSO callback — the window waits a few extra seconds). QR login is more reliable and recommended first.",
+  "完成验证码（办公小浣熊每日签到）": "Complete the captcha (Raccoon daily claim)",
+  "验证码未返回有效参数，请重试": "The captcha returned no valid parameter, please try again"
 }

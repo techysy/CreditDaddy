@@ -48,13 +48,20 @@ export const XHX_DAILY_PREPARE_URL = `${XHX_API_BASE}/api/web/points/v2/daily-cl
 export const XHX_DAILY_CLAIM_URL = `${XHX_API_BASE}/api/web/points/v2/daily-claim`;
 
 /** 阿里云滑块验证码配置（官网前端 bundle 硬编码，非服务端下发，2026-12 实锤） */
-export const XHX_CAPTCHA_CFG = { region: 'cn', prefix: 'hk1r5l', sceneId: '1pkmy0x3' };
+export const XHX_CAPTCHA_CFG = {
+  region: 'cn',
+  prefix: 'hk1r5l',
+  sceneId: '1pkmy0x3',
+  // 桌面壳的验证码窗口标题（壳里按 i18n 词典翻译；不给就用 ZCode 的默认标题）
+  title: '完成验证码（办公小浣熊每日签到）',
+};
 
 const XHX_UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36';
 
 // 签到业务码 → 归类
 const CLAIM_ALREADY = 1000007;       // 今日已领取
+const CLAIM_CAPTCHA_INVALID = 1000201; // 验证码无效（真机实测：乱码 captcha_param 走这条）
 const CLAIM_NEED_CAPTCHA = 1000204;  // 需验证码
 const CLAIM_CAPTCHA_FAIL = 1000206;  // 验证码失败
 const CLAIM_TOKEN_EXPIRED = 1000207; // claim_token 过期
@@ -200,7 +207,12 @@ export async function prepareDailyClaim(cookieOrToken, { fetchImpl, orgCode = ''
 
 /**
  * 第二步：领取。POST /v2/daily-claim body { claim_token, captcha_param }
- * captcha_param 为空字符串时不带验证码（服务端风控可能拒绝，返 1000204 需验证码）。
+ * ⚠️ captcha_param **必须是非空字符串**（2026-12-15 真机实测）：
+ *   空串 / 缺字段 / null / 对象 → HTTP 400 + code 100000 request_body_error
+ *   （"request body empty or json invalid"——服务端把「验证码参数为空」也报成这句通用错）
+ *   非空串（哪怕是乱码）→ 过了 body 校验，进业务校验：
+ *     1000201 captcha_invalid（验证失败）、1000204 需验证码、1000206 验证码失败
+ *   ⇒ 不存在「不带验证码直接领」这条路，必须先拿到阿里云滑块结果再 claim。
  * @returns {{ ok: boolean, granted_points?: number, available_points?: number, needCaptcha?: boolean, captchaFail?: boolean, tokenExpired?: boolean, authExpired?: boolean, error?: string, code?: number }}
  */
 export async function claimDailyPoints(cookieOrToken, claimToken, captchaParam = '', { fetchImpl, orgCode = '' } = {}) {
@@ -216,6 +228,7 @@ export async function claimDailyPoints(cookieOrToken, claimToken, captchaParam =
   if (r.httpStatus === 401 || r.httpStatus === 403 || r.code === 200001) {
     return { ok: false, authExpired: true, status: r.httpStatus, error: `会话失效（HTTP ${r.httpStatus}）` };
   }
+  if (r.code === CLAIM_CAPTCHA_INVALID) return { ok: false, captchaFail: true, code: r.code, error: r.message || '验证码验证失败' };
   if (r.code === CLAIM_NEED_CAPTCHA) return { ok: false, needCaptcha: true, code: r.code, error: r.message || '需要人机验证' };
   if (r.code === CLAIM_CAPTCHA_FAIL) return { ok: false, captchaFail: true, code: r.code, error: r.message || '验证码验证失败' };
   if (r.code === CLAIM_TOKEN_EXPIRED) return { ok: false, tokenExpired: true, code: r.code, error: r.message || 'claim_token 已过期' };
@@ -245,11 +258,12 @@ export function getXhxCaptchaProvider() { return captchaProvider; }
  * 为单个小浣熊账号执行一次每日签到。
  * 策略（对齐用户手动路径，逐级尝试）：
  *   1. prepare 拿 claim_token；1000007 → already
- *   2. 先不带 captcha_param 直接 claim（服务端风控不严时直接成功）
- *   3. 需验证码（1000204）且有 provider → 静默过滑块拿 captcha_param 重试；
- *      验证码失败（1000206）换新验证码再试一轮（共两轮）
+ *   2. 走验证码：provider（桌面隐藏窗口静默过阿里云滑块）拿 captcha_param → claim。
+ *      ⚠️ 服务端强制 captcha_param 非空（空串/缺字段一律 100000 request_body_error，
+ *      2026-12-15 真机实测）——没有「不带验证码直接领」这条路，别再浪费一次请求
+ *   3. 验证码被拒（1000201/1000204/1000206）或 claim_token 过期（1000207）→
+ *      换新验证码再试一轮（过期时先重新 prepare）
  *   4. 无 provider（NAS/CLI）或两轮全拒 → 标「需手动」
- *   5. claim_token 过期（1000207）→ 重新 prepare 再试一次
  * @returns {{ status, message, claimedAmount?, amount?, balanceAfter?, riskBlocked? }}
  */
 export async function checkinXiaohuanxiong(account, ctx = {}) {
@@ -281,42 +295,8 @@ export async function checkinXiaohuanxiong(account, ctx = {}) {
 
   const doClaim = async (captchaParam) => claimDailyPoints(account.token, prep.claim_token, captchaParam, { fetchImpl, orgCode });
 
-  // 第 2 步：先不带验证码直接 claim
-  let result = await doClaim('');
-  if (result.ok) {
-    return {
-      status: 'checked-in',
-      message: t('已领取每日积分 +{n}', { n: result.granted_points }),
-      claimedAmount: result.granted_points,
-      amount: result.granted_points,
-      ...(Number.isFinite(result.available_points) ? { balanceAfter: result.available_points } : {}),
-    };
-  }
-  if (result.tokenExpired) {
-    // claim_token 过期：重新 prepare 再试一次（不带验证码）
-    log(t('claim_token 过期，重新 prepare'));
-    prep = await prepareDailyClaim(account.token, { fetchImpl, orgCode });
-    if (prep.already) return { status: 'already', message: t('今日积分已领取') };
-    if (!prep.ok) return { status: 'failed', message: prep.error || t('重新 prepare 失败') };
-    result = await doClaim('');
-    if (result.ok) {
-      return {
-        status: 'checked-in',
-        message: t('已领取每日积分 +{n}', { n: result.granted_points }),
-        claimedAmount: result.granted_points,
-        amount: result.granted_points,
-        ...(Number.isFinite(result.available_points) ? { balanceAfter: result.available_points } : {}),
-      };
-    }
-    // 重新 prepare 后仍需验证码 → 继续走验证码路径
-  }
-
-  // 第 3 步：需要验证码
-  if (!result.needCaptcha && !result.captchaFail) {
-    // 其他错误（非验证码相关）如实返回失败
-    return { status: 'failed', message: result.error || t('办公小浣熊签到失败') };
-  }
-
+  // 第 2 步：验证码。服务端强制 captcha_param 非空（空串/缺字段一律 100000 request_body_error，
+  // 2026-12-15 真机实测）——不存在「不带验证码直接领」这条路，必须先过阿里云滑块。
   if (!captchaProvider) {
     return {
       status: 'limited',
@@ -325,45 +305,64 @@ export async function checkinXiaohuanxiong(account, ctx = {}) {
     };
   }
 
+  // provider 两种返回形状都吃：{ captchaParam } 或裸字符串
+  const captchaParamOf = (p) => (typeof p === 'string' ? p : (p && typeof p === 'object' ? (p.captchaParam || '') : ''));
+  const checkedIn = (r, silent) => ({
+    status: 'checked-in',
+    message: silent
+      ? t('已领取每日积分 +{n}（静默验证码）', { n: r.granted_points })
+      : t('已领取每日积分 +{n}', { n: r.granted_points }),
+    claimedAmount: r.granted_points,
+    amount: r.granted_points,
+    ...(Number.isFinite(r.available_points) ? { balanceAfter: r.available_points } : {}),
+  });
+  // 重新 prepare（claim_token 过期时用），返回新的 claim_token 或 null
+  const reprepare = async () => {
+    log(t('claim_token 过期，重新 prepare'));
+    const p = await prepareDailyClaim(account.token, { fetchImpl, orgCode });
+    if (p.already) return 'already';
+    if (!p.ok) return null;
+    prep = p;
+    return p.claim_token;
+  };
+
   try {
-    const param = await captchaProvider(XHX_CAPTCHA_CFG);
-    const captchaParam = param?.captchaParam || (typeof param === 'string' ? param : '');
-    let r2 = await doClaim(captchaParam);
-    if (r2.ok) {
-      return {
-        status: 'checked-in',
-        message: t('已领取每日积分 +{n}（静默验证码）', { n: r2.granted_points }),
-        claimedAmount: r2.granted_points,
-        amount: r2.granted_points,
-        ...(Number.isFinite(r2.available_points) ? { balanceAfter: r2.available_points } : {}),
-      };
+    const captchaParam = captchaParamOf(await captchaProvider(XHX_CAPTCHA_CFG));
+    if (!captchaParam) {
+      return { status: 'failed', message: t('验证码未返回有效参数，请重试') };
     }
-    // 验证码失败或需验证码（param 可能不对）：换新验证码再试一轮
-    if (r2.captchaFail || r2.needCaptcha || r2.tokenExpired) {
-      if (r2.tokenExpired) {
-        prep = await prepareDailyClaim(account.token, { fetchImpl, orgCode });
-        if (prep.already) return { status: 'already', message: t('今日积分已领取') };
-        if (!prep.ok) return { status: 'failed', message: prep.error || t('重新 prepare 失败') };
+    let r = await doClaim(captchaParam);
+    if (r.ok) return checkedIn(r, true);
+    if (r.tokenExpired) {
+      const again = await reprepare();
+      if (again === 'already') return { status: 'already', message: t('今日积分已领取') };
+      if (!again) return { status: 'failed', message: t('重新 prepare 失败') };
+      r = await doClaim(captchaParam);
+      if (r.ok) return checkedIn(r, true);
+    }
+    // 验证码被拒（1000201/1000204/1000206）或 token 过期：换新验证码再试一轮
+    if (r.captchaFail || r.needCaptcha || r.tokenExpired) {
+      if (r.tokenExpired) {
+        const again = await reprepare();
+        if (again === 'already') return { status: 'already', message: t('今日积分已领取') };
+        if (!again) return { status: 'failed', message: t('重新 prepare 失败') };
       }
       log(t('首轮验证码被拒，换新验证码重试'));
-      const param2 = await captchaProvider(XHX_CAPTCHA_CFG);
-      const captchaParam2 = param2?.captchaParam || (typeof param2 === 'string' ? param2 : '');
-      const r3 = await doClaim(captchaParam2);
-      if (r3.ok) {
+      const captchaParam2 = captchaParamOf(await captchaProvider(XHX_CAPTCHA_CFG));
+      if (!captchaParam2) {
+        return { status: 'failed', message: t('验证码未返回有效参数，请重试') };
+      }
+      const r2 = await doClaim(captchaParam2);
+      if (r2.ok) return checkedIn(r2, true);
+      if (r2.captchaFail || r2.needCaptcha || r2.tokenExpired) {
         return {
-          status: 'checked-in',
-          message: t('已领取每日积分 +{n}（静默验证码）', { n: r3.granted_points }),
-          claimedAmount: r3.granted_points,
-          amount: r3.granted_points,
-          ...(Number.isFinite(r3.available_points) ? { balanceAfter: r3.available_points } : {}),
+          status: 'limited',
+          message: t('验证码未通过，请在面板「立即签到」手动完成人机验证'),
         };
       }
-      return {
-        status: 'limited',
-        message: t('验证码未通过，请在面板「立即签到」手动完成人机验证'),
-      };
+      return { status: 'failed', message: r2.error || t('办公小浣熊签到失败') };
     }
-    return { status: 'failed', message: r2.error || t('办公小浣熊签到失败') };
+    return { status: 'failed', message: r.error || t('办公小浣熊签到失败') };
   } catch (e) {
     return {
       status: 'limited',
