@@ -1816,7 +1816,9 @@ const PROV = {
   xiaohuanxiong: { prod: 'xiaohuanxiong', prodLabel: '办公小浣熊', region: '', cls: '' },
 };
 // 支持每日签到的产品（ZCode / mirasim / 妙手 额度靠套餐、按笔额度或滚动窗口发放，不做签到）
-const CHECKIN_PRODUCTS = new Set(['qoder', 'workbuddy', 'trae', 'minimax', 'loomy', 'quwork', 'autoclaw', 'lobsterai']);
+// ⚠️ 办公小浣熊也在名单里：provider 挂了 checkin（providers.js 的 checkinXiaohuanxiong），
+// 不进名单就不会长出「立即领取」按钮、头部「今日已领」统计与「领取全部」（用户实测「没看到按钮」）。
+const CHECKIN_PRODUCTS = new Set(['qoder', 'workbuddy', 'trae', 'minimax', 'loomy', 'quwork', 'autoclaw', 'lobsterai', 'xiaohuanxiong']);
 // 账号会话卡支持「立即签到」的站点：provider 在 providers.js 挂了 checkin 且非 entryOnly
 const FREE_CHECKIN_SITES = new Set(['lingxi', 'meoo', 'doubao']);
 const CLIENT_LABEL = { qoder: 'Qoder', qwenwork: 'QwenWork', workbuddy: 'WorkBuddy', zcode: 'ZCode', mirasim: 'mirasim', catpaw: '妙手', trae: 'Trae', minimax: 'MiniMax', loomy: 'Loomy', dumate: 'DuMate', quwork: 'QuWork', autoclaw: 'AutoClaw', meoo: 'Meoo', doubao: '豆包' };
@@ -3564,6 +3566,7 @@ function renderStatus() {
   } else if (state.view === 'xiaohuanxiong') {
     n.style.display = '';
     n.innerHTML = T('<div class="z-row"><span class="z-label">登录凭据</span><span class="z-text">推荐「扫码登录」：微信扫码直拿 IAM token（约 30 天有效，无需客户端）；「网页版」捕获浏览器会话为备用线。每日自动签到领积分（服务端需滑块验证时提示手动领取），余额按每日/每月/奖励/加油包四桶显示。</span></div>')
+      + ' <button class="btn primary" data-xhx-scan="1" style="margin-left:6px">' + T('扫码登录') + '</button>'
       + ' <button class="btn" data-note="xiaohuanxiong" style="margin-left:6px">' + T('推荐活动') + '</button>';
   } else if (state.view === 'lobsterai') {
     n.style.display = '';
@@ -7069,6 +7072,13 @@ document.querySelectorAll('.mask, .setpop').forEach((m) => {
 });
 // 产品说明弹窗入口：信息条是动态重渲染的，用委托监听（不在渲染时绑定，避免重复挂）
 document.addEventListener('click', (e) => {
+  // 办公小浣熊产品页信息条上的「扫码登录」直达按钮（用户反馈「没看到按钮」）：
+  // 不用先点「添加账号」再切页签，直接开扫码面板并起码。
+  const xhxScan = e.target.closest && e.target.closest('[data-xhx-scan]');
+  if (xhxScan) {
+    openAdd('xiaohuanxiong');
+    return;
+  }
   const btn = e.target.closest && e.target.closest('[data-note]');
   if (btn) {
     if (btn.dataset.note === 'autoclaw') openModal('m-ac-note');

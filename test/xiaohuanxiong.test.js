@@ -213,3 +213,29 @@ test('buildXhxQuotaPayload：authInvalid → message 状态卡，不回退旧快
   const snap = xhx.buildXhxQuotaPayload(a, null).payload;
   assert.equal(snap.quotas.Balance.total, 3000);
 });
+
+test('面板挂点：CHECKIN_PRODUCTS / todayByProduct 日界键 / 扫码登录直达按钮齐全', async () => {
+  // 用户实测「没看到按钮」：产品页既没有「立即领取」，也没有显式扫码登录入口。
+  // 三处必须同源，缺一处按钮/徽章就长不出来：
+  //   ① panel.html 的 CHECKIN_PRODUCTS —— 决定账号卡「立即领取」、头部「今日已领」与「领取全部」
+  //   ② daemon 的 todayByProduct —— 决定徽章日界（缺键回退 Qoder 的 10 点界，0–10 点翻不成「今日已领」）
+  //   ③ panel.html 的 data-xhx-scan 按钮 —— 产品页信息条上的「扫码登录」直达入口
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const { fileURLToPath } = await import('node:url');
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const panel = fs.readFileSync(path.join(root, 'src/panel.html'), 'utf8');
+  const daemonSrc = fs.readFileSync(path.join(root, 'src/daemon.js'), 'utf8');
+
+  const setMatch = /const CHECKIN_PRODUCTS = new Set\(\[([^\]]*)\]\)/.exec(panel);
+  assert.ok(setMatch, 'panel.html 里找不到 CHECKIN_PRODUCTS');
+  assert.ok(/'xiaohuanxiong'/.test(setMatch[1]), 'CHECKIN_PRODUCTS 缺 xiaohuanxiong——产品页不会长出「立即领取」按钮');
+
+  const block = /todayByProduct:\s*\{([\s\S]*?)\n\s*\},/.exec(daemonSrc);
+  assert.ok(block, 'daemon.js 里找不到 todayByProduct');
+  const keys = new Set([...block[1].matchAll(/^\s*([a-z]+):\s*dayKey\(/gm)].map((x) => x[1]));
+  assert.ok(keys.has('xiaohuanxiong'), 'todayByProduct 缺 xiaohuanxiong 键——面板回退 Qoder 的 10 点日界，0–10 点徽章翻不成「今日已领」');
+
+  assert.ok(/data-xhx-scan="1"/.test(panel), '产品页信息条缺「扫码登录」直达按钮（data-xhx-scan）');
+  assert.ok(/openAdd\('xiaohuanxiong'\)/.test(panel), '扫码登录按钮未接 openAdd(\'xiaohuanxiong\')');
+});

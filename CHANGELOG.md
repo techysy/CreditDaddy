@@ -5,6 +5,10 @@
 ---
 
 ## [Unreleased]
+- **办公小浣熊产品页补齐按钮（1.8.8-test.3）**：用户实测装 1.8.8-test.2 后「没看到按钮」——账号已在（积分 4,644），但产品页既没有账号卡上的「立即领取」，也没有显式的扫码登录入口。根因有三处，全已补齐：① `src/panel.html` 的 `CHECKIN_PRODUCTS` 白名单漏了 `xiaohuanxiong`，导致账号卡「立即领取」按钮、产品页头部「今日已领」统计与「领取全部」按钮、仪表盘「今日领取」KPI 全都不渲染（provider 侧 `checkinXiaohuanxiong` 明明已就位）；② `src/daemon.js` 的 `/api/status` 的 `todayByProduct` 缺 `xiaohuanxiong` 键，面板回退 Qoder 的 10 点翻日界，每天 0–10 点徽章与签到落库日界错开、永远翻不成「今日已领」（已按 0 点翻日补齐，与签到轮 `dayKey(now,'xiaohuanxiong')` 同源）；③ 产品页信息条只挂了「推荐活动」，扫码登录仍要绕「添加账号」再切页签——新增「扫码登录」直达按钮（`data-xhx-scan` → `openAdd('xiaohuanxiong')`，直接开扫码面板并起码）。补静态回归用例钉死这三处挂点（`test/xiaohuanxiong.test.js`）。
+
+- **修复办公小浣熊扫码二维码裂图（1.8.8-test.2）**：`src/xhxQrSvg.js` 此前把裸 SVG 源码交给面板 `<img src>`，浏览器按 URL 解析失败，扫码弹窗只剩裂图图标与 "QR" 占位文字、无法扫码。现新增 `qrDataUrl()` 包装成 `data:image/svg+xml;base64,…` 后再下发（内嵌 qrcode-generator 1.4.4 生成逻辑不变），面板 `<img src>` 直接可渲染；回归断言同步改为校验 data URI 前缀与 base64 解出的 SVG 头。
+
 - **修复主窗口关闭时崩溃到托盘（1.8.7-test.27）**：测试机实测报错「Uncaught Exception: Cannot read properties of null (reading 'hide')」——`desktop/main.js` 的 close 处理直接读模块级窗口引用 `win.hide()`，而 `boot()` 尾部的 `createWindow()` 在 `second-instance` 已先建窗时会再建第二个窗口，两窗挂同一套 close/closed 处理；关掉另一窗后其 `closed` 把模块级引用置空，再关剩下的窗即崩溃（屏上留出无法交互的黑窗）。修复：`close`/`closed` 一律作用于本次 `createWindow` 捕获的窗口实例；`closed` 只在销毁的正是当前窗口时才置空；`showWin()` 在 boot 完成前只记录显示请求、boot 尾部凭请求只建一个窗，从源头保证全程单窗。补静态回归用例（恢复旧形态必红）并以仓库自带 Electron 最小探针实测原崩溃场景已消除。
 
 ## [1.8.7] (2026-12-10)

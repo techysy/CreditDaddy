@@ -3023,6 +3023,8 @@ async function handleApi(req, res, url) {
         loomy: dayKey(Date.now(), 'loomy'),     // Loomy 每日签到：签到轮按 dayKey(now, 'loomy') 落库（0 点翻日），
                                                 // 缺这一行时面板回退 state.today（Qoder 的 10 点界），每天 0–10 点徽章翻不成「今日已领」
         zcode: dayKey(Date.now(), 'zcode'),     // ZCode 活动领取：单日活动 0 点刷新——徽标按日界而非 26h 窗口（2026-11-20 用户实测「还有前一天的领取记录」）
+        xiaohuanxiong: dayKey(Date.now(), 'xiaohuanxiong'), // 办公小浣熊每日签到：签到轮按 dayKey(now, 'xiaohuanxiong') 落库（0 点翻日），
+                                                // 缺这一行时面板回退 state.today（Qoder 的 10 点界），每天 0–10 点徽章翻不成「今日已领」
       },
       scheduler: await getSchedulerInfo(),
       riskIdentity: riskIdentityAvailable(),
