@@ -5476,6 +5476,9 @@ async function checkinOne(id) {
   } catch (e) { toast(e.message, false); }
   delete state.busy[id];
   await loadStatus(); await loadAccounts(); loadLogs();
+  // 签到成功后强制实时刷新该账号余额——loadAccounts 尾部的 loadQuotas 不带 live 会走缓存快照，
+  // 显示的还是签到前的旧数字（2026-12-16 用户实测「领取成功但积分没实时刷新」）
+  if (r && r.status === 'checked-in') loadQuotas([id], { live: true });
 }
 // 账号会话卡「立即签到」（灵犀线，#53 追加）：结果文案直接用 daemon 返回的 message
 // （自带「灵点」单位，产品线通用的「+N Credits」口径不适配）；签到轮只写 lastResult
