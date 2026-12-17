@@ -21,6 +21,10 @@ import { gatewayHostSuggestion } from './tenrouter.js';
 import { logger, summarizeAttempts } from './logger.js';
 import { t } from './i18n.js';
 import { formatDurationMs } from './formatDuration.js';
+import { sendAnthropicModelList } from './gatewayModels.js';
+
+// MiniMax Code 已确认可用的 Anthropic 模型（issue #82）。
+export const GATEWAY_MODELS = ['MiniMax-M3.1-Flash', 'DeepSeek-Flash', 'MiniMax-M4'];
 
 const ACCOUNT_COOLING_MS = 5 * 60_000;
 const MAX_ATTEMPTS = 5;
@@ -297,10 +301,13 @@ async function readRawBody(req) {
 /**
  * 处理 MiniMax 本地网关请求
  */
-export async function handleGateway(req, res) {
-  if (req.method !== 'POST') {
-    res.writeHead(405, { 'Content-Type': 'application/json' });
-    return res.end(JSON.stringify({ error: 'POST /gateway/minimax/v1/messages（Anthropic /v1/messages 形态）' }));
+export async function handleGateway(req, res, route = {}) {
+  const isModels = route.models === true;
+  if (req.method !== (isModels ? 'GET' : 'POST')) {
+    res.writeHead(405, { 'Content-Type': 'application/json', Allow: isModels ? 'GET' : 'POST' });
+    return res.end(JSON.stringify({ error: isModels
+      ? 'GET /gateway/minimax/v1/models（Anthropic /v1/models 形态）'
+      : 'POST /gateway/minimax/v1/messages（Anthropic /v1/messages 形态）' }));
   }
   const settings = await loadSettings();
   if (settings.minimaxGateway !== true) {
@@ -320,6 +327,7 @@ export async function handleGateway(req, res) {
       return res.end(JSON.stringify({ error: `来源 ${remoteHost(remote) || '未知'} 不在 MiniMax 网关 IP 白名单内` }));
     }
   }
+  if (isModels) return sendAnthropicModelList(res, GATEWAY_MODELS);
 
   let rawBody;
   try {

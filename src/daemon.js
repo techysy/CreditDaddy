@@ -917,6 +917,7 @@ async function handleApi(req, res, url) {
   if (checkinMatch && method === 'POST') {
     const accounts = await loadAccounts();
     const account = accounts.find((a) => a.id === checkinMatch[1]);
+    // 单账号「立即领取」是用户点出来的显式动作，小浣熊滑块验证只在此时触发。
     const { results, summary } = account?.provider === 'zcode'
       ? await pollZcodeNow([account.id])
       : await runCheckinTick({ onlyAccountId: checkinMatch[1], skipIfCheckedToday: false });
@@ -930,6 +931,7 @@ async function handleApi(req, res, url) {
       provider: body?.provider || undefined,
       product: body?.product || undefined,
       skipIfCheckedToday: body?.skipIfCheckedToday !== false,
+      manual: true,
     };
     const { results, summary } = opts.provider === 'zcode' || opts.product === 'zcode'
       ? await pollZcodeNow()
@@ -3452,16 +3454,17 @@ export async function startDaemon(port = DEFAULT_PORT, host = '127.0.0.1') {
         url.pathname === '/gateway/zcode/v1/messages'
         || url.pathname === '/gateway/v1/messages'
         || url.pathname === '/v1/messages'
+        || url.pathname === '/gateway/zcode/v1/models'
       ) {
-        return await zcodeGateway.handleGateway(req, res);
+        return await zcodeGateway.handleGateway(req, res, { models: url.pathname.endsWith('/v1/models') });
       }
       // MiniMax Code 本地 Anthropic 兼容网关
-      if (url.pathname === '/gateway/minimax/v1/messages') {
-        return await minimaxGateway.handleGateway(req, res);
+      if (url.pathname === '/gateway/minimax/v1/messages' || url.pathname === '/gateway/minimax/v1/models') {
+        return await minimaxGateway.handleGateway(req, res, { models: url.pathname.endsWith('/v1/models') });
       }
       // Trae SOLO 本地 Anthropic 兼容网关
-      if (url.pathname === '/gateway/trae/v1/messages') {
-        return await traeGateway.handleGateway(req, res);
+      if (url.pathname === '/gateway/trae/v1/messages' || url.pathname === '/gateway/trae/v1/models') {
+        return await traeGateway.handleGateway(req, res, { models: url.pathname.endsWith('/v1/models') });
       }
       // 10Router 外配额卡「刷新配额」回调（自鉴权：HMAC 签名，不走面板密码门；浏览器直连需 CORS）
       if (url.pathname === '/api/quota-refresh') {

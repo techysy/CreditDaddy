@@ -3089,5 +3089,9 @@
   "请用微信扫码": "WeChat でスキャンしてください",
   "办公小浣熊网页会话登录：在内置窗口登录 office.xiaohuanxiong.com，关闭窗口后自动捕获 raccoon_token（SSO 回调后异步写回，窗口会多等几秒）。扫码登录更稳，推荐优先用扫码。": "商湯リトルラクーンのウェブセッションログイン：組み込みウィンドウで office.xiaohuanxiong.com にログインし、ウィンドウを閉じると raccoon_token を自動取得（SSO コールバック後に非同期書き込みのため数秒待ちます）。QR ログインの方が安定しているので推奨です。",
   "完成验证码（办公小浣熊每日签到）": "認証コードを完了してください（小浣熊デイリー獲得）",
-  "验证码未返回有效参数，请重试": "認証コードの有効なパラメータが返されませんでした。もう一度お試しください"
+  "验证码未返回有效参数，请重试": "認証コードの有効なパラメータが返されませんでした。もう一度お試しください",
+  "GET /gateway/minimax/v1/models（Anthropic /v1/models 形态）": "GET /gateway/minimax/v1/models(Anthropic /v1/models 形式)",
+  "GET /gateway/trae/v1/models（Anthropic /v1/models 形态）": "GET /gateway/trae/v1/models(Anthropic /v1/models 形式)",
+  "GET /gateway/zcode/v1/models（Anthropic /v1/models 形态）": "GET /gateway/zcode/v1/models(Anthropic /v1/models 形式)",
+  "守护进程每 ~2 小时自动扫描执行一轮全部账号（办公小浣熊除外——签到必须手动滑块）": "デーモンは約 2 時間ごとに全アカウントをスキャンして実行します（商湯リトルラクーンを除く、受け取りには手動スライダーが必要です）"
 }

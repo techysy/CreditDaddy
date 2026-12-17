@@ -26,6 +26,7 @@ import { gatewayHostSuggestion } from './tenrouter.js';
 import { logger, summarizeAttempts } from './logger.js';
 import { t } from './i18n.js';
 import { formatDurationMs } from './formatDuration.js';
+import { sendAnthropicModelList } from './gatewayModels.js';
 
 const TRAE_SOLO_BASE = 'https://solo.trae.cn/api/remote/v1';
 const ACCOUNT_COOLING_MS = 5 * 60_000;
@@ -66,6 +67,9 @@ export function canonicalTraeModel(model) {
   if (!model) return '';
   return CANONICAL_TRAE_MODELS[String(model).trim().toLowerCase()] || model;
 }
+
+/** issue #82 的模型清单：Trae 网关已确认可用的规范模型名（去重后）。 */
+export const GATEWAY_MODELS = [...new Set(Object.values(CANONICAL_TRAE_MODELS))];
 
 // 显式要求 SOLO 沙箱通道的模型名（含 solo/work/agent- 字样）；其余走直连非沙箱
 export function isSoloAgentMode(model = '') {
@@ -415,10 +419,13 @@ function buildTraeQuery(bodyObj) {
 /**
  * 处理 Trae 本地网关请求
  */
-export async function handleGateway(req, res) {
-  if (req.method !== 'POST') {
-    res.writeHead(405, { 'Content-Type': 'application/json' });
-    return res.end(JSON.stringify({ error: 'POST /gateway/trae/v1/messages（Anthropic /v1/messages 形态）' }));
+export async function handleGateway(req, res, route = {}) {
+  const isModels = route.models === true;
+  if (req.method !== (isModels ? 'GET' : 'POST')) {
+    res.writeHead(405, { 'Content-Type': 'application/json', Allow: isModels ? 'GET' : 'POST' });
+    return res.end(JSON.stringify({ error: isModels
+      ? 'GET /gateway/trae/v1/models（Anthropic /v1/models 形态）'
+      : 'POST /gateway/trae/v1/messages（Anthropic /v1/messages 形态）' }));
   }
   const settings = await loadSettings();
   if (settings.traeGateway !== true) {
@@ -437,6 +444,9 @@ export async function handleGateway(req, res) {
       res.writeHead(403, { 'Content-Type': 'application/json' });
       return res.end(JSON.stringify({ error: `来源 ${remoteHost(remote) || '未知'} 不在 Trae 网关 IP 白名单内` }));
     }
+  }
+  if (isModels) {
+    return sendAnthropicModelList(res, GATEWAY_MODELS);
   }
 
   let rawBody;

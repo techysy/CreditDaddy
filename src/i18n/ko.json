@@ -3089,5 +3089,9 @@
   "请用微信扫码": "WeChat으로 스캔해 주세요",
   "办公小浣熊网页会话登录：在内置窗口登录 office.xiaohuanxiong.com，关闭窗口后自动捕获 raccoon_token（SSO 回调后异步写回，窗口会多等几秒）。扫码登录更稳，推荐优先用扫码。": "SenseTime 라쿤 웹 세션 로그인: 내장 창에서 office.xiaohuanxiong.com에 로그인하면 창을 닫은 후 raccoon_token을 자동 수집합니다(SSO 콜백 후 비동기 기록이라 몇 초 더 기다립니다). QR 로그인이 더 안정적이므로 권장합니다.",
   "完成验证码（办公小浣熊每日签到）": "인증 코드를 완료하세요(라쿤 데일리 수령)",
-  "验证码未返回有效参数，请重试": "인증 코드가 유효한 파라미터를 반환하지 않았습니다. 다시 시도해 주세요"
+  "验证码未返回有效参数，请重试": "인증 코드가 유효한 파라미터를 반환하지 않았습니다. 다시 시도해 주세요",
+  "GET /gateway/minimax/v1/models（Anthropic /v1/models 形态）": "GET /gateway/minimax/v1/models(Anthropic /v1/models 형태)",
+  "GET /gateway/trae/v1/models（Anthropic /v1/models 形态）": "GET /gateway/trae/v1/models(Anthropic /v1/models 형태)",
+  "GET /gateway/zcode/v1/models（Anthropic /v1/models 形态）": "GET /gateway/zcode/v1/models(Anthropic /v1/models 형태)",
+  "守护进程每 ~2 小时自动扫描执行一轮全部账号（办公小浣熊除外——签到必须手动滑块）": "데몬이 약 2시간마다 전체 계정을 스캔하고 실행합니다(Office SenseTime 라쿤 제외 — 출석은 수동 슬라이더가 필요합니다)"
 }

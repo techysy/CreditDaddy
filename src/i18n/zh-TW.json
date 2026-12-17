@@ -3089,5 +3089,9 @@
   "请用微信扫码": "請用微信掃碼",
   "办公小浣熊网页会话登录：在内置窗口登录 office.xiaohuanxiong.com，关闭窗口后自动捕获 raccoon_token（SSO 回调后异步写回，窗口会多等几秒）。扫码登录更稳，推荐优先用扫码。": "商的湯小浣熊網頁工作階段登入：在內建視窗登入 office.xiaohuanxiong.com，關閉視窗後自動擷取 raccoon_token（SSO 回調後異步寫回，視窗會多等幾秒）。掃碼登入更穩，推薦優先用掃碼。",
   "完成验证码（办公小浣熊每日签到）": "完成驗證碼（辦公小浣熊每日簽到）",
-  "验证码未返回有效参数，请重试": "驗證碼未返回有效參數，請重試"
+  "验证码未返回有效参数，请重试": "驗證碼未返回有效參數，請重試",
+  "GET /gateway/minimax/v1/models（Anthropic /v1/models 形态）": "GET /gateway/minimax/v1/models（Anthropic /v1/models 形態）",
+  "GET /gateway/trae/v1/models（Anthropic /v1/models 形态）": "GET /gateway/trae/v1/models（Anthropic /v1/models 形態）",
+  "GET /gateway/zcode/v1/models（Anthropic /v1/models 形态）": "GET /gateway/zcode/v1/models（Anthropic /v1/models 形態）",
+  "守护进程每 ~2 小时自动扫描执行一轮全部账号（办公小浣熊除外——签到必须手动滑块）": "守護進程每 ~2 小時自動掃描執行一輪全部賬號（商的湯小浣熊除外——簽到必須手動滑塊）"
 }

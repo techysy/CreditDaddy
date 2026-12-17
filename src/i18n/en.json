@@ -3089,5 +3089,9 @@
   "请用微信扫码": "Scan with WeChat",
   "办公小浣熊网页会话登录：在内置窗口登录 office.xiaohuanxiong.com，关闭窗口后自动捕获 raccoon_token（SSO 回调后异步写回，窗口会多等几秒）。扫码登录更稳，推荐优先用扫码。": "SenseTime Raccoon web-session login: sign in at office.xiaohuanxiong.com in the built-in window; raccoon_token is captured automatically after the window closes (written back asynchronously after the SSO callback — the window waits a few extra seconds). QR login is more reliable and recommended first.",
   "完成验证码（办公小浣熊每日签到）": "Complete the captcha (Raccoon daily claim)",
-  "验证码未返回有效参数，请重试": "The captcha returned no valid parameter, please try again"
+  "验证码未返回有效参数，请重试": "The captcha returned no valid parameter, please try again",
+  "GET /gateway/minimax/v1/models（Anthropic /v1/models 形态）": "GET /gateway/minimax/v1/models (Anthropic /v1/models shape)",
+  "GET /gateway/trae/v1/models（Anthropic /v1/models 形态）": "GET /gateway/trae/v1/models (Anthropic /v1/models shape)",
+  "GET /gateway/zcode/v1/models（Anthropic /v1/models 形态）": "GET /gateway/zcode/v1/models (Anthropic /v1/models shape)",
+  "守护进程每 ~2 小时自动扫描执行一轮全部账号（办公小浣熊除外——签到必须手动滑块）": "The daemon scans and runs all accounts about every 2 hours (SenseTime Raccoon excluded — its check-in requires a manual slider)"
 }

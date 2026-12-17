@@ -5,6 +5,7 @@
 ---
 
 ## [Unreleased]
+- **사무용 라쿤(办公小浣熊)에 공식 앱 아이콘 적용(1.8.8-test.5)**: 패널 내비게이션의 라쿤 아이콘만 손으로 그린 보라색 자리표시자 아이콘으로 남아 있었고, 다른 모든 제품 라인은 공식 아이콘을 쓰고 있었습니다. 이제 본机的 공식 클라이언트(商汤小浣熊 1.3.2) 설치 폴더의 `resources/assets/icon.ico`에서 64×64 프레임(짙은 남빛 라쿤 머리 마크)을 꺼내 `src/assets/providers/xiaohuanxiong.png`로 저장하고, 이 저장소가 쓰는 기존 방식으로 세 곳에 연결했습니다 — 내비게이션 버튼의 인라인 `data:` 이미지(자리표시자 SVG 대체), 인라인 `PROD_ICONS` 리터럴, `src/prodIcons.json`. 세 곳은 바이트 단위로 동일합니다. 「내비게이션이 자리표시자 SVG가 아니라 `<img>`를 쓴다／세 곳이 동일／아이콘이 64×64」를 고정하는 회귀 케이스도 추가했습니다.
 - **메인 창 닫기 시 크래시 수정(1.8.7-test.27)**: 테스트 기기에서 실측된 에러 "Uncaught Exception: Cannot read properties of null (reading 'hide')"——`desktop/main.js` 의 close 핸들러가 모듈 수준 창 참조를 직접 읽어 `win.hide()` 를 호출하고, `boot()` 끝의 무조건 `createWindow()` 가 `second-instance` 로 이미 만든 창에 두 번째 창을 더 만들기 때문에 두 창이 동일한 close/closed 핸들러를 공유합니다. 한 창을 닫은 closed 가 모듈 참조를 null 로 만들면 남은 창을 닫을 때 크래시(화면에 조작 불가한 검은 창이 남음). 수정: close/closed 는 이번 `createWindow` 가 확보한 창 인스턴스에만 작용하고, closed 는 파괴된 창이 현재 창일 때만 참조를 null 화하며, `showWin()` 은 boot 완료 전에는 표시 요청을 기록만 하고 boot 끝에서 창을 한 개만 만듭니다. 구현을 되돌리면 빨간 상태가 되는 정적 회귀 테스트를 추가하고, 레포 동봉 Electron 최소 프로브로 원 크래시 시나리오가 사라졌음을 실측했습니다.
 
 ## [1.8.7] (2026-12-10)

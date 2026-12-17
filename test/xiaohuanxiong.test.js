@@ -292,3 +292,35 @@ test('面板挂点：CHECKIN_PRODUCTS / todayByProduct 日界键 / 扫码登录�
   assert.ok(/data-xhx-scan="1"/.test(panel), '产品页信息条缺「扫码登录」直达按钮（data-xhx-scan）');
   assert.ok(/openAdd\('xiaohuanxiong'\)/.test(panel), '扫码登录按钮未接 openAdd(\'xiaohuanxiong\')');
 });
+
+// ── 图标挂点：官方客户端图标三处逐字节一致（导航内联 / PROD_ICONS / prodIcons.json）──
+// 图标取自本机官方客户端安装目录 resources/assets/icon.ico 的 64x64 帧（深蓝浣熊头标志）。
+test('面板挂点：小浣熊官方图标三处逐字节一致 + 导航不再用紫色占位 SVG', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const { fileURLToPath } = await import('node:url');
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const png = fs.readFileSync(path.join(root, 'src/assets/providers/xiaohuanxiong.png'));
+  const dataUrl = 'data:image/png;base64,' + png.toString('base64');
+  assert.equal(png.readUInt32BE(16), 64, '图标必须是 64x64');
+  assert.equal(png.readUInt32BE(20), 64, '图标必须是 64x64');
+
+  const panel = fs.readFileSync(path.join(root, 'src/panel.html'), 'utf8');
+  const nav = panel.match(/data-view="xiaohuanxiong"[^>]*><img src="([^"]+)" class="nav-mark-img"/);
+  assert.ok(nav, '导航按钮缺 xiaohuanxiong 的 <img class="nav-mark-img">（还停在紫色占位 SVG）');
+  assert.equal(nav[1], dataUrl, '导航图标与 src/assets/providers/xiaohuanxiong.png 不是同一份');
+  assert.ok(
+    !/data-view="xiaohuanxiong"[^>]*><svg/.test(panel),
+    '小浣熊导航还在用占位 SVG——官方图标没接上',
+  );
+
+  const inline = panel.match(/const PROD_ICONS = ({.*?});/s);
+  assert.ok(inline);
+  assert.equal(
+    JSON.parse(inline[1].replace(/,(?=s*})/g, '')).xiaohuanxiong,
+    dataUrl,
+    'PROD_ICONS 内联字面量缺同一图标',
+  );
+  const json = JSON.parse(fs.readFileSync(path.join(root, 'src/prodIcons.json'), 'utf8'));
+  assert.equal(json.xiaohuanxiong, dataUrl, 'prodIcons.json 缺同一图标');
+});
