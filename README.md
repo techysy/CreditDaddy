@@ -158,7 +158,7 @@
 | LongCat 美团（issue #29） | 美团 SSO 会话 cookie | Token 资源包：Balance 汇总 + 逐包明细腿（官方消耗顺序、赠送包徽注、到期日） |
 | Meoo 秒悟 | meoo.com 会话 cookie（阿里云 SSO 手机号 + 短信登录） | 每日首登积分（`/api/mc/entitlement/init` 触发，约 6~7 天过期）自动领取 + 积分余额（随后台循环定时保鲜，免手动刷新）；会话失效（`NEED_LOGIN`）提示重新捕获；不推 10Router 卡（10R 侧自消费出卡） |
 
-> 注：办公小浣熊曾按 issue #27 调研接入，因 `raccoon_token` 异步写回时序不可靠已于 v1.5.0 回滚移除。
+> 办公小浣熊（商汤，issue #27）：曾因 `raccoon_token` 异步写回时序不可靠于 v1.5.0 回滚移除；2026-12 重新接入并恢复每日积分签到——网页会话捕获（裸域 Bearer 鉴权 + 登录窗 8s 等待 token 落地），余额四桶出卡，签到走 `POST /api/web/points/v2/daily-claim/prepare` + `/claim`（阿里云滑块需人工时面板提示手动领取）。
 
 ## 快速开始
 

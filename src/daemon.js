@@ -407,6 +407,29 @@ async function reprobeCookieAccount(site, a) {
       logger.info('COOKIE-SITE', '{name} 就地重探通过（{balance} Token，{n} 个包，身份 {identity}）', { name: site.name, balance: lcTotal, n: packs.packs.length, identity: lcSession?.email || lcSession?.userId || '—' });
       return finish({ id: a.id, name: a.name, ok: true, identity: lcSession?.email || lcSession?.userId || null, balance: lcTotal, quotaSnapshot: { used: 0, total: lcTotal, isCreditBalance: true, at: now } });
     }
+    if (site.id === 'xiaohuanxiong') {
+      const { fetchRaccoonBalance, fetchRaccoonIdentity, raccoonSnapshot } = await import('./xiaohuanxiongClient.js');
+      const bal = await fetchRaccoonBalance(cookie);
+      if (!bal.ok) return finish({ id: a.id, name: a.name, ok: false, error: bal.error || '余额探测失败' });
+      const ident = await fetchRaccoonIdentity(cookie).catch(() => null);
+      await withAccounts((list) => {
+        const hit = list.find((x) => x.id === a.id);
+        if (!hit) return;
+        hit.meta = {
+          ...(hit.meta || {}),
+          cookieSiteSession: { cookie, capturedAt: hit.meta?.cookieSiteSession?.capturedAt || now },
+          ...(ident ? { raccoonSession: ident } : {}),
+          raccoonBalance: raccoonSnapshot(bal),
+          quotaSnapshot: { used: 0, total: bal.balance, isCreditBalance: true, at: now },
+        };
+        if (ident?.id) hit.uid = String(ident.id);
+        const nameStr = ident?.email || ident?.name || ident?.id || null;
+        if (canAutoRename(site, hit) && nameStr) hit.name = `办公小浣熊 (${nameStr})`;
+        hit.updatedAt = now;
+      });
+      logger.info('COOKIE-SITE', '{name} 就地重探通过（{balance} 分，身份 {identity}）', { name: site.name, balance: bal.balance, identity: ident?.email || ident?.name || '—' });
+      return finish({ id: a.id, name: a.name, ok: true, identity: ident?.email || ident?.name || null, balance: bal.balance, quotaSnapshot: { used: 0, total: bal.balance, isCreditBalance: true, at: now } });
+    }
     if (site.id === 'xiaomi-mimo') {
       const { fetchXiaomiMimoProfile, fetchXiaomiMimoBalance } = await import('./xiaomiMimoClient.js');
       const prof = await fetchXiaomiMimoProfile(cookie);
@@ -894,6 +917,7 @@ async function handleApi(req, res, url) {
   if (checkinMatch && method === 'POST') {
     const accounts = await loadAccounts();
     const account = accounts.find((a) => a.id === checkinMatch[1]);
+    // 单账号「立即领取」是用户点出来的显式动作，小浣熊滑块验证只在此时触发。
     const { results, summary } = account?.provider === 'zcode'
       ? await pollZcodeNow([account.id])
       : await runCheckinTick({ onlyAccountId: checkinMatch[1], skipIfCheckedToday: false });
@@ -907,6 +931,7 @@ async function handleApi(req, res, url) {
       provider: body?.provider || undefined,
       product: body?.product || undefined,
       skipIfCheckedToday: body?.skipIfCheckedToday !== false,
+      manual: true,
     };
     const { results, summary } = opts.provider === 'zcode' || opts.product === 'zcode'
       ? await pollZcodeNow()
@@ -996,7 +1021,7 @@ async function handleApi(req, res, url) {
       // 单位标注：各家余额单位互异（Token / USD / CNY / 魔粒 / 积分）且都不是「积分」
       // 口径——带 unit 返回，面板 creditSum 按 unit 有无决定是否计入「剩余积分」合计
       //（有单位 = 不同量纲，不相加）。HTML 探针站（tokenharbor）是百分比，同样排除。
-      const UNIT_BY_SITE = { 'xiaomi-mimo': 'CNY', 'river': 'USD', 'longcat': 'Token', 'modelscope': '魔粒', 'lingxi': '灵点', 'meoo': '秒悟积分', 'dumate': '积分' };
+      const UNIT_BY_SITE = { 'xiaomi-mimo': 'CNY', 'river': 'USD', 'longcat': 'Token', 'modelscope': '魔粒', 'lingxi': '灵点', 'meoo': '秒悟积分', 'dumate': '积分', 'xiaohuanxiong': '积分' };
       const unit = UNIT_BY_SITE[site.id] || (hasTotal ? '' : '%');
       return json(res, 200, { quota: {
         total: hasTotal ? total : 100,
@@ -1154,6 +1179,56 @@ async function handleApi(req, res, url) {
     const body = await readBody(req).catch(() => ({}));
     const { cancelQrSession } = await import('./dumateQr.js');
     return json(res, 200, { ok: cancelQrSession(body?.sid) });
+  }
+  // 办公小浣熊扫码登录（服务端铸码 + 微信小程序扫码 + 轮询 IAM JWT，协议同 10R #169）：
+  // start 开会话 → 面板轮询 status（authorized 时守护进程就地入库+刷余额快照再置 success）→ cancel 中止。
+  // 网页会话捕获保留作第二登录方式（有 raccoon_token cookie 的浏览器会话仍可捕获）。
+  if (p === '/api/xiaohuanxiong/qr/start' && method === 'POST') {
+    const { startXhxQrSession, pubQr } = await import('./xhxAuth.js');
+    const s = startXhxQrSession();
+    logger.info('DAEMON', '小浣熊扫码会话已开启:{sid}', { sid: s.id });
+    return json(res, 200, { ok: true, ...pubQr(s) });
+  }
+  if (p === '/api/xiaohuanxiong/qr/status' && method === 'GET') {
+    const { getQrSession, pubQr, finishQr, takeXhxToken } = await import('./xhxAuth.js');
+    const s = getQrSession(url.searchParams.get('sid'));
+    if (!s) return json(res, 404, { error: '扫码会话不存在或已过期' });
+    if (s.status !== 'authorized') return json(res, 200, pubQr(s));
+    // authorized → 守护进程收尾：入库（按 uid 归户）+ 刷真实余额快照 → success
+    try {
+      const token = takeXhxToken(s);
+      if (!token) throw new Error('token 已被取走或会话异常，请重新扫码');
+      const { fetchRaccoonIdentity, fetchRaccoonBalance, raccoonSnapshot } = await import('./xiaohuanxiongClient.js');
+      const ident = await fetchRaccoonIdentity(token).catch(() => null);
+      const uid = ident?.id ? String(ident.id) : undefined;
+      const nameStr = ident?.email || ident?.name || ident?.id || null;
+      const name = nameStr ? `办公小浣熊 (${nameStr})` : '办公小浣熊 (扫码)';
+      const { account } = await addAccount({
+        provider: 'xiaohuanxiong', token, name, uid, source: 'qr-login',
+        meta: { xiaohuanxiongQr: true, capturedAt: new Date().toISOString() },
+      }, { trusted: true });
+      try {
+        const bal = await fetchRaccoonBalance(token);
+        if (bal.ok) {
+          await withAccounts((list) => {
+            const hit = list.find((a) => a.id === account.id);
+            if (hit) hit.meta = { ...(hit.meta || {}), raccoonBalance: raccoonSnapshot(bal), quotaSnapshot: { used: 0, total: bal.balance, isCreditBalance: true, at: new Date().toISOString() } };
+          });
+        }
+      } catch { /* 余额快照失败不阻断登录 */ }
+      finishQr(s, 'success');
+      logger.info('DAEMON', '小浣熊扫码登录入库成功:{name}', { name: account.name || account.id });
+      return json(res, 200, { ...pubQr(s), account: { id: account.id, name: account.name, uid: account.uid || null }, already: false });
+    } catch (e) {
+      logger.warn('DAEMON', '小浣熊扫码登录入库失败:{err}', { err: e.message });
+      finishQr(s, 'error', e.message || '入库失败');
+      return json(res, 200, pubQr(s));
+    }
+  }
+  if (p === '/api/xiaohuanxiong/qr/cancel' && method === 'POST') {
+    const body = await readBody(req).catch(() => ({}));
+    const { cancelXhxQrSession } = await import('./xhxAuth.js');
+    return json(res, 200, { ok: cancelXhxQrSession(body?.sid) });
   }
   // DuMate 邀请码兑换：POST /api/dumate/invitation_code/redeem（个人版，双方各 +2000，每号仅一次）
   const dumateInviteMatch = p.match(/^\/api\/accounts\/([\w-]+)\/dumate\/invite$/);
@@ -1790,6 +1865,11 @@ async function handleApi(req, res, url) {
     const storageSite = Array.isArray(site.storageKeys) && site.storageKeys.length > 0 ? site : null;
     const count = body?.diag?.cookieCount;
     logger.info('COOKIE-SITE', '{name} cookie 收割上报({count} 条)', { name: site.name, count: typeof count === 'number' ? count : '-' });
+    // 诊断：cookie 名清单（只名字不值）——小浣熊收割有 31 条却无 raccoon_token 时，
+    // 一眼看出站点实际落的是哪个键（raccoon_token / xhx_token / 别的），避免瞎猜。
+    if (Array.isArray(body?.diag?.cookieNames)) {
+      logger.info('COOKIE-SITE', '{name} cookie 名清单：{names}', { name: site.name, names: body.diag.cookieNames.join(',') });
+    }
     if (storageSite) {
       if (cookie.length > 32768) return json(res, 400, { error: 'cookie 体积异常，请重新登录后再捕获' });
     } else if (!cookie || cookie.length > 32768) {
@@ -1840,6 +1920,43 @@ async function handleApi(req, res, url) {
         }
       } catch (mimoErr) {
         logger.warn('COOKIE-SITE', '小米 MiMo 控制台资料/余额抓取异常:{err}', { err: mimoErr.message });
+      }
+    }
+
+    // 办公小浣熊（issue #27）：积分余额 API 即探测；Bearer raccoon_token（JWT），裸域 xiaohuanxiong.com。
+    // ⚠ 401 时区分两病因：收割里根本没 raccoon_token（SSO 异步写回没等到）vs token 无效。
+    let xhxSession = null;
+    let xhxBalance = null;
+    if (site.id === 'xiaohuanxiong') {
+      try {
+        const { fetchRaccoonBalance, fetchRaccoonIdentity, raccoonSnapshot } = await import('./xiaohuanxiongClient.js');
+        if (!cookie) {
+          logger.warn('COOKIE-SITE', '{name} 未读到会话 cookie', { name: site.name });
+          return json(res, 400, { error: '未读到办公小浣熊登录会话，请在登录窗完成登录后再关闭' });
+        }
+        const bal = await fetchRaccoonBalance(cookie);
+        if (!bal.ok) {
+          const hasToken = /(?:^|;\s*)raccoon_token=/.test(cookie);
+          const reason = (bal.authExpired || bal.status === 401 || bal.status === 403) && !hasToken
+            ? '收割的 cookie 里没有 raccoon_token（站点尚未写回登录凭据——请在站点内重新触发一次登录再关窗）'
+            : bal.error;
+          logger.warn('COOKIE-SITE', '{name} 积分余额探测被拒:{reason}', { name: site.name, reason });
+          return json(res, (bal.authExpired || bal.status === 401 || bal.status === 403) ? 401 : 502, {
+            error: (bal.authExpired || bal.status === 401 || bal.status === 403)
+              ? (hasToken ? '会话不可用，请重新登录该站点后再捕获（探测 401/403）' : reason)
+              : '探测站点失败：' + (bal.error || ''),
+          });
+        }
+        const ident = await fetchRaccoonIdentity(cookie).catch(() => null);
+        if (ident) xhxSession = ident;
+        xhxBalance = raccoonSnapshot(bal);
+        identity = ident?.email || ident?.name || ident?.id || null;
+        quotaSnapshot = { used: 0, total: bal.balance, isCreditBalance: true };
+        logger.info('COOKIE-SITE', '{name} 积分余额探测通过（{balance} 分，每日 {d} · 每月 {m} · 奖励 {r} · 加油包 {t}）', { name: site.name, balance: bal.balance, d: bal.buckets?.daily, m: bal.buckets?.monthly, r: bal.buckets?.reward, t: bal.buckets?.topup });
+        if (!identity) logger.warn('COOKIE-SITE', '{name} 身份未解析（user_info 无返回）', { name: site.name });
+      } catch (xhxErr) {
+        logger.warn('COOKIE-SITE', '{name} 积分余额抓取异常:{err}', { name: site.name, err: xhxErr.message });
+        return json(res, 502, { error: '探测站点失败：' + (xhxErr.message || '') });
       }
     }
 
@@ -2106,7 +2223,7 @@ async function handleApi(req, res, url) {
       }
     }
 
-    const ih = identityHashOf(mimoUserId || riverSession?.user?.id || msSession?.id || lcSession?.userId || identity);
+    const ih = identityHashOf(mimoUserId || riverSession?.user?.id || msSession?.id || lcSession?.userId || xhxSession?.id || identity);
     const quotaMeta = quotaSnapshot ? { quotaSnapshot: { ...quotaSnapshot, at: now } } : {};
     // 落盘的凭据主体：river 存 WorkOS access token；crowllm 存嗅探 JWT（推卡轮 Bearer 续查）；
     // 其余站点存 Cookie 串
@@ -2124,6 +2241,7 @@ async function handleApi(req, res, url) {
       else if (site.id === 'river') accName = `River AI (${identity || '会话'})`;
       else if (site.id === 'modelscope') accName = `ModelScope (${identity || '会话'})`;
       else if (site.id === 'longcat') accName = `LongCat (${identity || '会话'})`;
+      else if (site.id === 'xiaohuanxiong') accName = `办公小浣熊 (${identity || '会话'})`;
       else if (site.id === 'lingxi') accName = site.accountName + (lxUidMasked ? `(${lxUidMasked})` : '');   // uid 后缀脱敏（前3后3），归户仍用原始 uid
       else if (site.id === 'dumate') accName = site.accountName + (dumateMasked ? `(${dumateMasked})` : '');   // bceUserId 脱敏后缀，与本机导入同源
       else if (site.id === 'meoo') accName = site.accountName + (meooMasked ? `(${meooMasked})` : '');   // user_id 脱敏后缀，归户仍用原始
@@ -2153,6 +2271,8 @@ async function handleApi(req, res, url) {
           ...(msSession ? { msSession, msBalance } : {}),
           ...(lcPacks ? { longcatPacks: longcatSnapshot(lcPacks) } : {}),
           ...(lcSession ? { longcatSession: lcSession } : {}),
+          ...(xhxSession ? { raccoonSession: xhxSession } : {}),
+          ...(xhxBalance ? { raccoonBalance: xhxBalance } : {}),
           ...(lxSnapshot ? { lingxiPacks: lxSnapshot } : {}),
           ...(crowllmJwt ? { crowllmSession: { jwt: crowllmJwt, capturedAt: now } } : {}),
           lastProbe: { ok: true, status: 'ok', error: null, at: now },   // 探测已通过——上次 dead/warn 翻绿（自动重放成功后红点不残留）
@@ -2160,6 +2280,7 @@ async function handleApi(req, res, url) {
         if (meooUserId) { hit.uid = String(meooUserId); autoName(hit); }
         if (meooGrants) hit.meta.meooGrants = meooGrants;
         if (lcSession?.userId) { hit.uid = String(lcSession.userId); autoName(hit); }
+        if (xhxSession?.id) { hit.uid = String(xhxSession.id); autoName(hit); }
         hit.updatedAt = now;
         accountId = hit.id;
       } else {
@@ -2168,7 +2289,7 @@ async function handleApi(req, res, url) {
           provider: site.provider,
           token: cred,
           expiresAt: site.id === 'river' ? (riverSession?.expiresAt || undefined) : undefined,
-          uid: mimoUserId || riverUid || (msSession?.id ? String(msSession.id) : undefined) || (lcSession?.userId ? String(lcSession.userId) : undefined) || (lxUid ? String(lxUid) : undefined) || (dumateUserId ? String(dumateUserId) : undefined) || (meooUserId ? String(meooUserId) : undefined) || undefined,
+          uid: mimoUserId || riverUid || (msSession?.id ? String(msSession.id) : undefined) || (lcSession?.userId ? String(lcSession.userId) : undefined) || (xhxSession?.id ? String(xhxSession.id) : undefined) || (lxUid ? String(lxUid) : undefined) || (dumateUserId ? String(dumateUserId) : undefined) || (meooUserId ? String(meooUserId) : undefined) || undefined,
           source: 'web-session',
           meta: {
             cookieSiteId: site.id,
@@ -2186,6 +2307,8 @@ async function handleApi(req, res, url) {
           ...(msSession ? { msSession, msBalance } : {}),
           ...(lcPacks ? { longcatPacks: longcatSnapshot(lcPacks) } : {}),
           ...(lcSession ? { longcatSession: lcSession } : {}),
+          ...(xhxSession ? { raccoonSession: xhxSession } : {}),
+          ...(xhxBalance ? { raccoonBalance: xhxBalance } : {}),
           ...(lxSnapshot ? { lingxiPacks: lxSnapshot } : {}),
           },
         });
@@ -2221,6 +2344,9 @@ async function handleApi(req, res, url) {
             } else if (site.id === 'lingxi') {
               const { buildLingxiQuotaPayload } = await import('./lingxiClient.js');
               src = buildLingxiQuotaPayload(target).source;
+            } else if (site.id === 'xiaohuanxiong') {
+              const { buildXhxQuotaPayload } = await import('./xiaohuanxiongClient.js');
+              src = buildXhxQuotaPayload(target).source;
             }
             if (src) await tenrouter.pushQuotaCards({ onlySources: [src] });
           }
@@ -2255,10 +2381,12 @@ async function handleApi(req, res, url) {
         const m = await import(
           site.id === 'xiaomi-mimo' ? './xiaomiMimoClient.js'
           : site.id === 'river' ? './riverClient.js'
-          : site.id === 'longcat' ? './longcatClient.js' : './modelscopeClient.js');
+          : site.id === 'longcat' ? './longcatClient.js'
+          : site.id === 'xiaohuanxiong' ? './xiaohuanxiongClient.js' : './modelscopeClient.js');
         const build = site.id === 'xiaomi-mimo' ? m.buildXiaomiMimoQuotaPayload
           : site.id === 'river' ? m.buildRiverQuotaPayload
-          : site.id === 'longcat' ? m.buildLongcatQuotaPayload : m.buildModelScopeQuotaPayload;
+          : site.id === 'longcat' ? m.buildLongcatQuotaPayload
+          : site.id === 'xiaohuanxiong' ? m.buildXhxQuotaPayload : m.buildModelScopeQuotaPayload;
         return build(a).source;
       } catch { return null; }
     };
@@ -2755,6 +2883,9 @@ async function handleApi(req, res, url) {
           } else if (a.provider === 'longcat' || a.meta?.cookieSiteId === 'longcat') {
             const { buildLongcatQuotaPayload } = await import('./longcatClient.js');
             sources.add(buildLongcatQuotaPayload(a).source);
+          } else if (a.provider === 'xiaohuanxiong' || a.meta?.cookieSiteId === 'xiaohuanxiong') {
+            const { buildXhxQuotaPayload } = await import('./xiaohuanxiongClient.js');
+            sources.add(buildXhxQuotaPayload(a).source);
           }
         }
         return json(res, 200, await tenrouter.pushQuotaCards({ onlySources: [...sources] }));
@@ -2894,6 +3025,8 @@ async function handleApi(req, res, url) {
         loomy: dayKey(Date.now(), 'loomy'),     // Loomy 每日签到：签到轮按 dayKey(now, 'loomy') 落库（0 点翻日），
                                                 // 缺这一行时面板回退 state.today（Qoder 的 10 点界），每天 0–10 点徽章翻不成「今日已领」
         zcode: dayKey(Date.now(), 'zcode'),     // ZCode 活动领取：单日活动 0 点刷新——徽标按日界而非 26h 窗口（2026-11-20 用户实测「还有前一天的领取记录」）
+        xiaohuanxiong: dayKey(Date.now(), 'xiaohuanxiong'), // 办公小浣熊每日签到：签到轮按 dayKey(now, 'xiaohuanxiong') 落库（0 点翻日），
+                                                // 缺这一行时面板回退 state.today（Qoder 的 10 点界），每天 0–10 点徽章翻不成「今日已领」
       },
       scheduler: await getSchedulerInfo(),
       riskIdentity: riskIdentityAvailable(),
@@ -3321,16 +3454,17 @@ export async function startDaemon(port = DEFAULT_PORT, host = '127.0.0.1') {
         url.pathname === '/gateway/zcode/v1/messages'
         || url.pathname === '/gateway/v1/messages'
         || url.pathname === '/v1/messages'
+        || url.pathname === '/gateway/zcode/v1/models'
       ) {
-        return await zcodeGateway.handleGateway(req, res);
+        return await zcodeGateway.handleGateway(req, res, { models: url.pathname.endsWith('/v1/models') });
       }
       // MiniMax Code 本地 Anthropic 兼容网关
-      if (url.pathname === '/gateway/minimax/v1/messages') {
-        return await minimaxGateway.handleGateway(req, res);
+      if (url.pathname === '/gateway/minimax/v1/messages' || url.pathname === '/gateway/minimax/v1/models') {
+        return await minimaxGateway.handleGateway(req, res, { models: url.pathname.endsWith('/v1/models') });
       }
       // Trae SOLO 本地 Anthropic 兼容网关
-      if (url.pathname === '/gateway/trae/v1/messages') {
-        return await traeGateway.handleGateway(req, res);
+      if (url.pathname === '/gateway/trae/v1/messages' || url.pathname === '/gateway/trae/v1/models') {
+        return await traeGateway.handleGateway(req, res, { models: url.pathname.endsWith('/v1/models') });
       }
       // 10Router 外配额卡「刷新配额」回调（自鉴权：HMAC 签名，不走面板密码门；浏览器直连需 CORS）
       if (url.pathname === '/api/quota-refresh') {

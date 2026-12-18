@@ -39,7 +39,7 @@ const ZCODE_FIRST_DELAY_MS = 2 * 60 * 1000;
 const DAY_REFRESH_HOUR_UTC8 = { qoder: 10, 'qoder-cn': 10 };
 // 领取日志的积分单位：默认 Credits（Qoder/WorkBuddy 系），账号会话线各自带单位
 // （按 provider 取值，双线要各登记一次）
-const CHECKIN_UNIT = { lingxi: '灵点', doubao: '额度', meoo: '秒悟积分', loomy: '积分', dumate: '积分', quwork: '积分', autoclaw: '积分', 'autoclaw-cn': '积分', lobsterai: '积分' };
+const CHECKIN_UNIT = { lingxi: '灵点', doubao: '额度', meoo: '秒悟积分', loomy: '积分', dumate: '积分', quwork: '积分', autoclaw: '积分', 'autoclaw-cn': '积分', lobsterai: '积分', xiaohuanxiong: '积分' };
 
 let timerHandle = null;
 let zcodeTimerHandle = null;
@@ -330,8 +330,12 @@ async function runTickInner(opts) {
   // workbuddy-intl 无 checkin 动作（providers.js 的 intl 分支已删），providers 过滤天然跳过；
   // trae-intl 同理（ug 签到接口只在国内站注册，国际号连排程都不进——10R traeCheckin 同口径）。
   // 「活跃请求」全局开关随该机制一并删除（设置项不再读写）
+  // 自动轮（定时 / 引导 / CLI 全量）不碰小浣熊：上游强制每次过人机滑块，无人值守只会
+  // 反复弹窗且无法完成；手动单领（onlyAccountId）与手动「领取全部」（manual）继续可用。
+  const autoOnly = opts.manual !== true && !opts.onlyAccountId;
   const accounts = allAccounts.filter(
     (a) => a.provider !== 'trae-intl'
+        && !(autoOnly && a.provider === 'xiaohuanxiong')
         && (!opts.provider || a.provider === opts.provider)
         && (!opts.product || productOf(a.provider) === opts.product)
         && (!opts.onlyAccountId || a.id === opts.onlyAccountId)

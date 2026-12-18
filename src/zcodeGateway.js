@@ -48,6 +48,10 @@ import os from 'node:os';
 import { logger, summarizeAttempts } from './logger.js';
 import { t } from './i18n.js';
 import { formatDurationMs } from './formatDuration.js';
+import { sendAnthropicModelList } from './gatewayModels.js';
+
+// Start Plan 补全端点已确认的模型。
+export const GATEWAY_MODELS = ['GLM-5.3-Flash'];
 
 const PLAN_MESSAGES_URL = 'https://zcode.z.ai/api/v1/zcode-plan/anthropic/v1/messages';
 const CAPTCHA_CACHE_TTL_MS = 30_000;
@@ -566,10 +570,13 @@ export function remoteAllowed(remote, allowList) {
  * 访问控制：本机回环始终放行；开局域网后仅 IP 白名单内的机器可访问——
  * zcode-free 本就是 10Router 侧免授权供应商，10Router 所在机器加白即可，不再保留虚拟 key 鉴权。
  */
-export async function handleGateway(req, res) {
-  if (req.method !== 'POST') {
-    res.writeHead(405, { 'Content-Type': 'application/json' });
-    return res.end(JSON.stringify({ error: 'POST /gateway/zcode/v1/messages（Anthropic /v1/messages 形态）' }));
+export async function handleGateway(req, res, route = {}) {
+  const isModels = route.models === true;
+  if (req.method !== (isModels ? 'GET' : 'POST')) {
+    res.writeHead(405, { 'Content-Type': 'application/json', Allow: isModels ? 'GET' : 'POST' });
+    return res.end(JSON.stringify({ error: isModels
+      ? 'GET /gateway/zcode/v1/models（Anthropic /v1/models 形态）'
+      : 'POST /gateway/zcode/v1/messages（Anthropic /v1/messages 形态）' }));
   }
   // settings 一次读齐：开关 + 局域网鉴权共用，省掉一次 settings.json 磁盘读（热路径每请求都走）
   const settings = await loadSettings();
@@ -592,6 +599,7 @@ export async function handleGateway(req, res) {
       return res.end(JSON.stringify({ error: `来源 ${remoteHost(remote) || '未知'} 不在网关 IP 白名单内（面板 → ZCode → 接口设置里添加）` }));
     }
   }
+  if (isModels) return sendAnthropicModelList(res, GATEWAY_MODELS);
 
   let rawBody;
   try { rawBody = await readRawBody(req); } catch (e) {
