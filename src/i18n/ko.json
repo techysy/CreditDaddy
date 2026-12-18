@@ -361,6 +361,7 @@
   "AutoClaw 登录已失效（HTTP {status}）": "AutoClaw 로그인이 만료되었습니다(HTTP {status})",
   "AutoClaw 登录已失效：请在客户端重新登录后再「本机导入」": "AutoClaw 로그인이 더 이상 유효하지 않습니다: 클라이언트에서 재로그인한 뒤 ‘이 기기에서 가져오기’를 실행하세요",
   "AutoClaw 签到失败": "AutoClaw 체크인 실패",
+  "AutoClaw 签到失败（HTTP {status}）": "AutoClaw 체크인 실패 (HTTP {status})",
   "AutoClaw 签到请求失败：{err}": "AutoClaw 체크인 요청 실패: {err}",
   "AutoClaw 线不支持从 CreditDaddy 换号：请在 AutoClaw 客户端登录目标账号，再用「本机导入」把该账号加进来": "AutoClaw 라인은 CreditDaddy에서의 계정 전환을 지원하지 않습니다: AutoClaw 클라이언트에서 대상 계정으로 로그인한 뒤 ‘이 기기에서 가져오기’로 추가하세요",
   "AutoClaw 缺少设备身份（device_id），无法刷新凭据：请在客户端登录后重新「本机导入」": "AutoClaw 기기 식별자(device_id)가 없어 자격증명을 갱신할 수 없습니다: 클라이언트에서 로그인한 뒤 ‘이 기기에서 가져오기’를 다시 실행하세요",

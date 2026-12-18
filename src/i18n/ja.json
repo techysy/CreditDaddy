@@ -361,6 +361,7 @@
   "AutoClaw 登录已失效（HTTP {status}）": "AutoClaw のログインが無効です（HTTP {status}）",
   "AutoClaw 登录已失效：请在客户端重新登录后再「本机导入」": "AutoClaw のログインが無効になりました：クライアントで再ログイン後、「このマシンからインポート」を実行してください",
   "AutoClaw 签到失败": "AutoClaw チェックイン失敗",
+  "AutoClaw 签到失败（HTTP {status}）": "AutoClaw チェックイン失敗 (HTTP {status})",
   "AutoClaw 签到请求失败：{err}": "AutoClaw チェックイン要求の失敗：{err}",
   "AutoClaw 线不支持从 CreditDaddy 换号：请在 AutoClaw 客户端登录目标账号，再用「本机导入」把该账号加进来": "AutoClaw では CreditDaddy からのアカウント切り替えに対応していません：AutoClaw クライアントで対象アカウントにログイン後、「このマシンからインポート」で追加してください",
   "AutoClaw 缺少设备身份（device_id），无法刷新凭据：请在客户端登录后重新「本机导入」": "AutoClaw のデバイス識別子（device_id）がなく、認証情報をリフレッシュできません：クライアントでログイン後、「このマシンからインポート」を再度実行してください",

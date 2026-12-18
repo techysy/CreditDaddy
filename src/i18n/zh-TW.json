@@ -361,6 +361,7 @@
   "AutoClaw 登录已失效（HTTP {status}）": "AutoClaw 登錄已失效（HTTP {status}）",
   "AutoClaw 登录已失效：请在客户端重新登录后再「本机导入」": "AutoClaw 登錄已失效：請在客戶端重新登錄後再「本機導入」",
   "AutoClaw 签到失败": "AutoClaw 簽到失敗",
+  "AutoClaw 签到失败（HTTP {status}）": "AutoClaw 簽到失敗（HTTP {status}）",
   "AutoClaw 签到请求失败：{err}": "AutoClaw 簽到請求失敗：{err}",
   "AutoClaw 线不支持从 CreditDaddy 换号：请在 AutoClaw 客户端登录目标账号，再用「本机导入」把该账号加进来": "AutoClaw 線不支持從 CreditDaddy 換號：請在 AutoClaw 客戶端登錄目標賬號，再用「本機導入」把該賬號加進來",
   "AutoClaw 缺少设备身份（device_id），无法刷新凭据：请在客户端登录后重新「本机导入」": "AutoClaw 缺少設備身份（device_id），無法刷新憑據：請在客戶端登錄後重新「本機導入」",

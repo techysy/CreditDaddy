@@ -354,6 +354,33 @@ const WALLETS = {
   },
 };
 
+test('AutoClaw 账号面：本域回 410000「用户未登录」时自动换到 zhipuai.cn 域', async () => {
+  // 2026-12-18 实锤：OAuth 家族 token（source_id=autoclaw*）在 autoglm.ai 被判
+  // code 410000，但同一枚 token 在 zhipuai.cn 正常读到余额。CD 旧口径只打一个域，
+  // 把国内加速域签发的号全判死（截图里的「积分读取失败：用户未登录」）。
+  const at = mkJwt(INTL_CLAIMS);
+  const f = mockFetch([
+    [AUTOCLAW_GLOBAL_HOST + AUTOCLAW_PATHS.wallets, () => okRes({ code: 410000, msg: '用户未登录，请重新登录' })],
+    [AUTOCLAW_CN_HOST + AUTOCLAW_PATHS.wallets, () => okRes(WALLETS)],
+  ]);
+  const wallets = await fetchAutoclawWallets(at, { region: 'intl', fetchImpl: f });
+  assert.equal(wallets.total_balance, WALLETS.data.total_balance);
+  const hosts = f.calls.map((c) => new URL(c.url).origin);
+  assert.deepEqual(hosts, [AUTOCLAW_GLOBAL_HOST, AUTOCLAW_CN_HOST], '先本域，判死后才换域');
+});
+
+test('AutoClaw 账号面：非「域不认 token」的业务码不换域（避免吞真错误）', async () => {
+  const at = mkJwt(CN_CLAIMS);
+  const f = mockFetch([
+    [AUTOCLAW_CN_HOST + AUTOCLAW_PATHS.wallets, () => okRes({ code: 500000, msg: '资产服务异常' })],
+  ]);
+  await assert.rejects(
+    () => fetchAutoclawWallets(at, { region: 'cn', fetchImpl: f }),
+    (e) => /资产服务异常/.test(e.message),
+  );
+  assert.equal(f.calls.length, 1, '500000 是真实业务错误，不该继续换域白打');
+});
+
 test('AutoClaw 额度：钱包总额作主行，非零分类作明细', async () => {
   const at = mkJwt(CN_CLAIMS);
   const f = mockFetch([
@@ -837,6 +864,18 @@ test('checkinAutoclaw：已签到走 already（当天不再重打）', async () 
     const out = await checkinAutoclaw({ provider: 'autoclaw-cn', token: at }, { fetchImpl: f });
     assert.equal(out.status, 'already');
     assert.equal(out.claimedAmount, undefined);
+  });
+});
+
+test('checkinAutoclaw：上游 404 时错误带 HTTP 状态，不再吞成光秃秃的「签到失败」', async () => {
+  const at = mkJwt(CN_CLAIMS);
+  const f = mockFetch([
+    [AUTOCLAW_PATHS.taskComplete, () => okRes('404 page not found', 404)],
+  ]);
+  await withTempAutoclaw({ accessToken: at, refreshToken: mkJwt({ ...CN_CLAIMS, source_id: 'agentrefresh_token' }), userInfo: USER_INFO }, async () => {
+    const out = await checkinAutoclaw({ provider: 'autoclaw-cn', token: at }, { fetchImpl: f });
+    assert.equal(out.status, 'failed');
+    assert.match(out.error, /HTTP 404/, '用户/日志应能看到上游 404，便于判定是接口下线而非账号问题');
   });
 });
 

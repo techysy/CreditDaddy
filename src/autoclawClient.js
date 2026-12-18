@@ -57,6 +57,11 @@ export const AUTOCLAW_CN_SOURCE_ID = 'agent';
 
 export const AUTOCLAW_GLOBAL_HOST = 'https://autoglm-api.autoglm.ai';
 export const AUTOCLAW_CN_HOST = 'https://autoglm-api.zhipuai.cn';
+/** 国内加速域：本机客户端 1.20.0 的 getApiRequestHost() 默认就打这里。
+ *  2026-12-18 实测：一枚 source_id=autoclaw*（OAuth 家族）的 token 在 autoglm.ai
+ *  被判 code 410000「用户未登录」，但同一枚 token 在这条域和 zhipuai.cn 都是 code 0。
+ *  所以账号面读取不能只按 region 固定一个域名，必须按实测结果 failover。 */
+export const AUTOCLAW_ACCEL_HOST = 'https://autoglm-acceleration-api.zhipuai.cn';
 
 export const AUTOCLAW_PATHS = {
   refresh: '/userapi/v1/refresh',
@@ -413,27 +418,58 @@ export async function autoclawPost(host, path, payload, {
  * 账号面 GET：wallets 用 { code, data } 信封，task-list 用裸 { data: [...] }（无 code）——
  * 两种都认，显式非 0 的 code 一律拒绝。
  */
+/**
+ * 账号面 GET 的候选域名。2026-12-18 实测：同一个 OAuth 家族 token（source_id=autoclaw*）
+ * 在 autoglm-api.autoglm.ai 被判 code 410000「用户未登录」，但在 autoglm-api.zhipuai.cn
+ * 和加速域都 code 0 —— 本机客户端 1.20.0 实际就打这两条 zhipuai.cn 域。
+ * 所以「region=intl → 只打 autoglm.ai」的旧口径会把国内加速域签发的号全判死；
+ * 这里按 region 给出候选顺序，遇到「用户未登录」类业务码自动换下一个域。
+ * 只有 410000/401 这类「这个域不认这枚 token」的错才换域，其它业务码（余额、参数错）
+ * 原样抛出，避免把真错误吞掉。
+ */
+const DEAD_LOGIN_GET_CODES = new Set([410000, ...DEAD_LOGIN_CODES]);
+function autoclawGetHosts(host, region) {
+  const primary = host || autoclawRegionConfig(region).accountHost;
+  const alternatives = region === 'cn'
+    ? [AUTOCLAW_ACCEL_HOST, AUTOCLAW_GLOBAL_HOST]
+    : [AUTOCLAW_CN_HOST, AUTOCLAW_ACCEL_HOST];
+  return [...new Set([primary, ...alternatives])];
+}
+
 async function autoclawGet(host, path, accessToken, { region = 'intl', fetchImpl = null } = {}) {
   const doFetch = fetchImpl || defaultFetch;
-  let res, text = '';
-  try {
-    ({ res, text } = await fetchPreservingRedirect(doFetch, `${host}${path}`, { method: 'GET', headers: autoclawBizHeaders(region, accessToken) }));
-  } catch (e) {
-    throw new AutoclawApiError(t('AutoClaw 账号面请求失败：{err}', { err: e?.message || e }));
+  const hosts = autoclawGetHosts(host, region);
+  let lastErr = null;
+  for (const currentHost of hosts) {
+    let res, text = '';
+    try {
+      ({ res, text } = await fetchPreservingRedirect(doFetch, `${currentHost}${path}`, { method: 'GET', headers: autoclawBizHeaders(region, accessToken) }));
+    } catch (e) {
+      lastErr = new AutoclawApiError(t('AutoClaw 账号面请求失败：{err}', { err: e?.message || e }));
+      continue;
+    }
+    if (res.status === 401 || res.status === 403) {
+      lastErr = new AutoclawApiError(t('AutoClaw 登录已失效（HTTP {status}）', { status: res.status }), { status: res.status, signIn: 'expired' });
+      continue;
+    }
+    let env = null;
+    try { env = text ? JSON.parse(text) : null; } catch { env = null; }
+    const bareData = env && typeof env === 'object' && !('code' in env) && 'data' in env;
+    if (!env || (typeof env !== 'object') || (!bareData && env.code !== 0)) {
+      const code = bareData ? null : env?.code;
+      const err = new AutoclawApiError(
+        String(env?.msg || t('AutoClaw {path} 失败（HTTP {status}）', { path: path.split('?')[0], status: res.status })),
+        { code: code ?? null, status: res.status, data: env },
+      );
+      if (!bareData && DEAD_LOGIN_GET_CODES.has(Number(code))) {
+        lastErr = err;
+        continue;   // 这个域名不认这枚 token —— 换下一个域名试
+      }
+      throw err;
+    }
+    return env.data;
   }
-  if (res.status === 401 || res.status === 403) {
-    throw new AutoclawApiError(t('AutoClaw 登录已失效（HTTP {status}）', { status: res.status }), { status: res.status, signIn: 'expired' });
-  }
-  let env = null;
-  try { env = text ? JSON.parse(text) : null; } catch { env = null; }
-  const bareData = env && typeof env === 'object' && !('code' in env) && 'data' in env;
-  if (!env || (typeof env !== 'object') || (!bareData && env.code !== 0)) {
-    throw new AutoclawApiError(
-      String(env?.msg || t('AutoClaw {path} 失败（HTTP {status}）', { path: path.split('?')[0], status: res.status })),
-      { code: env?.code ?? null, status: res.status },
-    );
-  }
-  return env.data;
+  throw lastErr || new AutoclawApiError(t('AutoClaw 账号面请求失败：{err}', { err: t('AutoClaw 签到失败') }));
 }
 
 // ── 具体端点 ──
@@ -604,7 +640,14 @@ export async function claimAutoclawDailySignin(accessToken, { region = 'intl', d
     };
   }
   if (d.already_completed) return { claimed: false, already: true, points, streak, message: t('今日已签到') };
-  return { claimed: false, already: false, points: 0, streak: 0, message: String(d.message || env?.msg || t('AutoClaw 签到失败')) };
+  // 上游 404/非 JSON 时把 HTTP 状态带出来：2026-12-18 签到端点在几个域名全是 404
+  // 「page not found」，旧代码吞成「AutoClaw 签到失败」——用户和排查者都看不出是
+  // 上游接口下线还是账号问题。有业务 message 时用业务 message，否则补 HTTP 状态。
+  const detail = String(d.message || env?.msg || '').trim();
+  const fallback = Number(res.status) === 200
+    ? t('AutoClaw 签到失败')
+    : t('AutoClaw 签到失败（HTTP {status}）', { status: res.status });
+  return { claimed: false, already: false, points: 0, streak: 0, message: detail || fallback };
 }
 
 /**
