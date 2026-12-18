@@ -543,6 +543,19 @@ test('AutoClaw 到期桶：instances 端点失败不拖垮额度卡', async () =
   assert.ok(q.parts.some((p) => p.name === '奖励积分'), '降级回分类行');
 });
 
+test('AutoClaw 台账路径用 ? 起 query，不是 &（反解错误会让签到兜底永远 404）', async () => {
+  // 2026-12-18 实锤：ledgers_std 路径本身无 query，`&asset_type=...` 被上游当路径一部分
+  // 直接 404，台账兜底从来没生效过；改成 `?asset_type=...` 才读到当天签到入账。
+  const at = mkJwt(CN_CLAIMS);
+  const f = mockFetch([['/agent-assetmgr/api/v1/ledgers_std?asset_type=point', () => okRes({ code: 0, data: { entries: [
+    { mutation_type: 'credit', amount: 300, description: '每日签到奖励', occurred_at: `${new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10)}T01:00:00+08:00` },
+  ] } })]]);
+  const ledgers = await fetchAutoclawLedgers(at, { region: 'cn', fetchImpl: f });
+  assert.equal(ledgers.entries.length, 1);
+  assert.ok(f.calls[0].url.includes('/ledgers_std?asset_type=point'), 'query 必须走 ?');
+  assert.ok(!f.calls[0].url.includes('ledgers_std&'), '不能是 & 直接拼在路径后');
+});
+
 test('AutoClaw 签到状态：task 行滞后时以台账当日 credit 行兜底翻正', async () => {
   const at = mkJwt(CN_CLAIMS);
   const today = new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10);
@@ -558,11 +571,12 @@ test('AutoClaw 签到状态：task 行滞后时以台账当日 credit 行兜底�
   assert.equal(s.done, true, '台账当日「每日签到」credit 行证明当天已闭环');
 });
 
-test('AutoClaw 签到状态：连签加成行不算签到本体；昨日台账不翻今日', async () => {
-  // 只有「每日签到奖励」（+300 连签加成）→ 不算
+test('AutoClaw 签到状态：连签加成行也算签到；昨日台账不翻今日', async () => {
+  // 2026-12-18 实测：当天只有「每日签到奖励 +300」一笔（上游改了入账形状），
+  // 只认精确「每日签到」会把已签到成功的号判成未签 → 两种描述都算今天已签
   assert.equal(autoclawLedgerSignedInToday([
     { mutation_type: 'credit', amount: 300, description: '每日签到奖励', occurred_at: '2026-11-29T01:06:03+08:00' },
-  ], new Date('2026-11-29T10:00:00+08:00').getTime()), false);
+  ], new Date('2026-11-29T10:00:00+08:00').getTime()), true);
   // 「每日签到」在昨日 → 不算今日
   assert.equal(autoclawLedgerSignedInToday([
     { mutation_type: 'credit', amount: 200, description: '每日签到', occurred_at: '2026-11-28T01:06:03+08:00' },
@@ -869,13 +883,37 @@ test('checkinAutoclaw：已签到走 already（当天不再重打）', async () 
 
 test('checkinAutoclaw：上游 404 时错误带 HTTP 状态，不再吞成光秃秃的「签到失败」', async () => {
   const at = mkJwt(CN_CLAIMS);
+  const today = new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10);
   const f = mockFetch([
+    // 台账无当天签到行 → 继续打 task-complete，拿到 404
+    ['/agent-assetmgr/api/v1/ledgers_std?', () => okRes({ code: 0, data: { entries: [
+      { mutation_type: 'debit', amount: -10, description: '模型消耗', occurred_at: `${today}T03:00:00+08:00` },
+    ] } })],
+    [AUTOCLAW_PATHS.wallets, () => okRes(WALLETS)],
     [AUTOCLAW_PATHS.taskComplete, () => okRes('404 page not found', 404)],
   ]);
   await withTempAutoclaw({ accessToken: at, refreshToken: mkJwt({ ...CN_CLAIMS, source_id: 'agentrefresh_token' }), userInfo: USER_INFO }, async () => {
     const out = await checkinAutoclaw({ provider: 'autoclaw-cn', token: at }, { fetchImpl: f });
     assert.equal(out.status, 'failed');
     assert.match(out.error, /HTTP 404/, '用户/日志应能看到上游 404，便于判定是接口下线而非账号问题');
+  });
+});
+
+test('checkinAutoclaw：台账显示今天已签到时直接 already，不再打 404 端点', async () => {
+  const at = mkJwt(CN_CLAIMS);
+  const today = new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10);
+  const f = mockFetch([
+    ['/agent-assetmgr/api/v1/ledgers_std?', () => okRes({ code: 0, data: { entries: [
+      { mutation_type: 'credit', amount: 300, description: '每日签到奖励', occurred_at: `${today}T01:06:03+08:00` },
+    ] } })],
+    [AUTOCLAW_PATHS.wallets, () => okRes(WALLETS)],
+    [AUTOCLAW_PATHS.taskComplete, () => okRes('404 page not found', 404)],
+  ]);
+  await withTempAutoclaw({ accessToken: at, refreshToken: mkJwt({ ...CN_CLAIMS, source_id: 'agentrefresh_token' }), userInfo: USER_INFO }, async () => {
+    const out = await checkinAutoclaw({ provider: 'autoclaw-cn', token: at }, { fetchImpl: f });
+    assert.equal(out.status, 'already', '台账已入账就报已签到，别让卡面挂假失败');
+    assert.equal(out.balanceAfter, 20150);
+    assert.ok(!f.calls.some((c) => c.url.includes(AUTOCLAW_PATHS.taskComplete)), '已签到不应再打 404 端点');
   });
 });
 

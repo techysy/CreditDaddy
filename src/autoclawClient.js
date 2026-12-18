@@ -591,7 +591,7 @@ export async function fetchAutoclawExpiringInstances(accessToken, { region = 'in
 export async function fetchAutoclawLedgers(accessToken, { region = 'intl', pageSize = 20, fetchImpl = null } = {}) {
   const data = await autoclawGet(
     autoclawRegionConfig(region).accountHost,
-    `${AUTOCLAW_PATHS.ledgers}&asset_type=point&wallet_type=all&page_size=${pageSize}`,
+    `${AUTOCLAW_PATHS.ledgers}?asset_type=point&wallet_type=all&page_size=${pageSize}`,
     accessToken,
     { region, fetchImpl },
   );
@@ -681,14 +681,16 @@ export async function fetchAutoclawSigninStatus(accessToken, opts = {}) {
 /**
  * 台账里今天（Asia/Shanghai 换日，上游任务按北京时区）是否已付签到。
  * credit 行没有机器 reason（实测仅 debit 行带 metadata.reason=model_usage），
- * 靠 description 精确等值「每日签到」——「每日签到奖励」（+300 连签加成）是
- * 另一笔，前缀匹配会双触发。
+ * 靠 description 精确等值「每日签到」/「每日签到奖励」。2026-12-18 实测当天只有
+ * 「每日签到奖励 +300」（连签加成）一笔、没有基础「每日签到」行（上游改了入账
+ * 形状），只认精确「每日签到」会把已经签到成功的号判成未签——两种都算今天已签。
  */
+const AUTOCLAW_SIGNIN_LEDGER_DESCS = new Set(['每日签到', '每日签到奖励']);
 export function autoclawLedgerSignedInToday(entries, nowMs = Date.now()) {
   const today = new Date(nowMs + 8 * 3600_000).toISOString().slice(0, 10);
   for (const e of Array.isArray(entries) ? entries : []) {
     if (String(e?.mutation_type || '') !== 'credit') continue;
-    if (String(e?.description || '').trim() !== '每日签到') continue;
+    if (!AUTOCLAW_SIGNIN_LEDGER_DESCS.has(String(e?.description || '').trim())) continue;
     const booked = /^(\d{4}-\d{2}-\d{2})/.exec(String(e?.occurred_at || ''));
     if (booked && booked[1] === today) return true;
   }
@@ -1131,9 +1133,22 @@ export async function fetchAutoclawQuotaForAccount(account, ctx = {}) {
 export async function checkinAutoclaw(account, ctx = {}) {
   const auth = await resolveAutoclawAuth(account, ctx);
   const net = { region: auth.region, deviceId: auth.deviceId, fetchImpl: ctx.fetchImpl };
+  // 2026-12-18 实测 task-complete 端点在几个域名全 404（上游接口变动），但签到积分
+  // 仍由官方客户端/上游照常入账（当天台账有「每日签到奖励 +300」）。打 404 之前
+  // 先读台账：今天已入账就如实报 already，别让卡面挂着假「签到失败」。
+  // 台账读不到/报错一律忽略，继续走原 task-complete 路径（不吞真失败）。
+  let balanceAfter;
+  try {
+    const w = await fetchAutoclawWallets(auth.accessToken, net);
+    const total = num(w?.total_balance);
+    if (total !== null) balanceAfter = total;
+    const ledgers = await fetchAutoclawLedgers(auth.accessToken, net);
+    if (autoclawLedgerSignedInToday(ledgers?.entries)) {
+      return { status: 'already', message: t('今日已签到'), ...(balanceAfter !== undefined ? { balanceAfter } : {}) };
+    }
+  } catch { /* 台账/余额兜底尽力而为，继续走签到端点 */ }
   const r = await claimAutoclawDailySignin(auth.accessToken, net);
   if (r.claimed || r.already) {
-    let balanceAfter;
     try {
       const w = await fetchAutoclawWallets(auth.accessToken, net);
       const total = num(w?.total_balance);
