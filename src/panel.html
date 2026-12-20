@@ -2865,12 +2865,20 @@ function cardHtml(a) {
   const st = statusOf(a);
   const ex = expiryCell(a);
   const ident = a.email || maskPhone(a.phone) || (a.uid ? 'UID ' + a.uid.slice(0, 8) : a.tokenMasked);
-  // 反重力极简行：凭据状态用呼吸灯小圆点（绿=有效自动续期，琥珀/红=告警），文字进悬停；
-  // 沿用顶栏状态灯的 .dot/.pulse 动画与主题色，meta 的右列不再占宽
-  const credDot = a.product === 'antigravity'
+  // 凭据状态小圆点（绿=正常，琥珀=读取失败待重试，红=凭据失效需重新导入）：
+  // 网页会话站点卡另有自己的呼吸灯（下方 cardHtml 的 lastProbe 分支）；这里给**产品卡**
+  // 用同一份 meta.lastProbe——后台探活轮每 6 小时更新，面板关过再打开也能看到失效红点，
+  // 不再靠「面板恰好开着时读额度失败」才知道账号坏了。反重力沿用原极简行样式。
+  const lp = a.lastProbe;
+  const probeDot = lp && !lp.ok
+    ? '<span class="dot on ' + (lp.status === 'dead' ? 'probe-dead' : 'probe-warn') + '" style="width:8px;height:8px" title="'
+      + esc(T('上次探活失败（') + (lp.at ? fmtTime(lp.at) : '') + T('）：') + (lp.error || '')
+        + (lp.status === 'dead' ? T('。凭据已失效，请重新登录或重新导入') : T('。稍后自动重试'))) + '"></span>'
+    : '';
+  const credDot = probeDot || (a.product === 'antigravity'
     ? '<span class="dot on' + (ex.warn ? ' probe-warn' : '') + ' pulse" style="width:8px;height:8px" title="'
       + esc(ex.title || (ex.isPlan ? T('套餐到期') : ex.isAuto ? T('凭据状态') : T('有效期至')) + '：' + ex.label) + '"></span>'
-    : '';
+    : '');
   const isCurrent = isClientCurrent(a);
   const canCheckin = CHECKIN_PRODUCTS.has(a.product);
   const credit = creditHtml(a);

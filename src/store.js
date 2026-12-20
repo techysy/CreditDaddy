@@ -317,6 +317,11 @@ export function publicAccount(a) {
     qwenworkAuthFile: String(a.provider).startsWith('qwenwork') ? Boolean(meta.qwenworkAuthFile) : null,
     // Loomy 2.0 网页会话标识（仅返回布尔，绝不下发 Cookie 明文）：用于面板判断能否切入 Loomy 2.0 客户端
     hasLoomyWebSession: a.provider === 'loomy' ? Boolean(meta.loomyWebSession?.cookie) : null,
+    // 探活灯三态（后台配额推送 + 额度线探活轮共用 meta.lastProbe）：只回 ok/status/error/at，
+    // 绝不回凭据。产品卡据此在面板关过之后一打开也能看到「凭据失效」红点，不再静默冻住。
+    lastProbe: meta.lastProbe && typeof meta.lastProbe === 'object'
+      ? { ok: Boolean(meta.lastProbe.ok), status: meta.lastProbe.status, error: meta.lastProbe.error || null, at: meta.lastProbe.at || null }
+      : null,
     canSwitch: Boolean(
       meta.session?.account ||
       meta.credentials ||
