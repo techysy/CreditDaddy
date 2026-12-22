@@ -533,9 +533,11 @@ test('detectWorkbuddy：凭据目录存在但无客户端 exe 时 installed 为 
 
 test('切换 WorkBuddy 账号：写入当前会话并清除登出标记', async () => {
   const fake = await fs.mkdtemp(path.join(os.tmpdir(), 'wb-auth-'));
-  const saved = { LOCALAPPDATA: process.env.LOCALAPPDATA, XDG_DATA_HOME: process.env.XDG_DATA_HOME, HOME: process.env.HOME };
+  const saved = { LOCALAPPDATA: process.env.LOCALAPPDATA, XDG_DATA_HOME: process.env.XDG_DATA_HOME, HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
   process.env.LOCALAPPDATA = fake;
   process.env.XDG_DATA_HOME = fake;
+  process.env.HOME = fake;
+  process.env.USERPROFILE = fake;
   try {
     const dir = wbLocal.workbuddyAuthDir();
     if (process.platform === 'darwin') return; // macOS 路径固定在 ~/Library，跳过
