@@ -1821,6 +1821,13 @@ const PROV = {
 const CHECKIN_PRODUCTS = new Set(['qoder', 'workbuddy', 'trae', 'minimax', 'loomy', 'quwork', 'autoclaw', 'lobsterai', 'xiaohuanxiong']);
 // 账号会话卡支持「立即签到」的站点：provider 在 providers.js 挂了 checkin 且非 entryOnly
 const FREE_CHECKIN_SITES = new Set(['lingxi', 'meoo', 'doubao']);
+// 「网页会话签到线」：只有账号会话页里的站点卡，没有独立产品页/导航按钮。
+// 仪表盘「最近领取 / 需要处理」按 a.product 跳 #lingxi 会落进空白视图；添加弹窗把它们
+// 当普通 OAuth 产品过滤后，浏览器登录页签里一个选项都不剩（会回落到 Qoder 的
+// device/selectAccounts 链接）。这两处统一收口到账号会话页的「网页版 / 粘贴捕获」。
+const COOKIE_SESSION_PRODUCTS = new Set(['lingxi', 'meoo', 'doubao']);
+// 跳转目的地归一化：cookie 会话线 → #free，其余保持原产品页
+const entryView = (v) => COOKIE_SESSION_PRODUCTS.has(v) ? 'free' : v;
 const CLIENT_LABEL = { qoder: 'Qoder', qwenwork: 'QwenWork', workbuddy: 'WorkBuddy', zcode: 'ZCode', mirasim: 'mirasim', catpaw: '妙手', trae: 'Trae', minimax: 'MiniMax', loomy: 'Loomy', dumate: 'DuMate', quwork: 'QuWork', autoclaw: 'AutoClaw', meoo: 'Meoo', doubao: '豆包' };
 // 产品页顶部改用「有效套餐 N/M」而不是「剩余积分」的产品（单位不是积分：Token / % / Credits）。
 // ⚠️ 只影响**产品页头部文案**；「能不能并进仪表盘剩余积分合计」由下方的 CREDIT_SUM_EXCLUDED
@@ -3111,7 +3118,7 @@ const EMPTY_TIP = {
   quwork: '还没有 QuWork 账号。<br>点「添加账号 → 本机导入」读取本机 QuWork 客户端（人人租 QurWork）当前登录的账号（本地只读 %APPDATA%\\qurwork-desktop\\qurwork-desktop.sqlite，凭据不出本机）。每日自动签到领积分，可查看/填写邀请码（订单号/积分兑换码/邀请码均可兑换），并可一键同步给 10Router 网关。',
   meoo: '还没有 Meoo 账号。<br>到「账号会话」页点 Meoo 行的「网页版」登录 meoo.com（阿里云账号手机号 + 短信）后自动捕获，每日首登积分自动领取。',
   qwenwork: '还没有 QwenWork 账号。<br>点「添加账号 → 浏览器登录」走官方设备码授权（与 Qoder 同款流程，无需客户端）；或点「本机导入」读取本机 QwenWork 客户端已登录的账号（本地解密 auth-v2.dat，凭据不出本机）。登录即带快照，多账号可一键切换进客户端。',
-  lingxi: '还没有 WPS 灵犀账号。<br>到 lingxi.kdocs.cn 登录（WPS 账号）后在「账号会话」页捕获会话，或点「添加账号 → 网页登录」。CD 每日自动签到（+100 灵点，七天一轮第七天 200）并同步余额到 10Router。',
+  lingxi: '还没有 WPS 灵犀账号。<br>到「账号会话」页点灵犀行的「网页版」登录 lingxi.kdocs.cn（WPS 账号），或用「粘贴捕获」导入浏览器会话。CD 每日自动签到（+100 灵点，七天一轮第七天 200）并同步余额到 10Router。',
   autoclaw: '还没有 AutoClaw 账号。<br>点「添加账号 → 本机导入」可读取本机 AutoClaw（智谱澳龙）客户端当前登录的账号（本地解密 %APPDATA%\\autoclaw\\auth.json，凭据不出本机）。国际版与国内版是两套独立账号体系，导入时按凭据自动归线；每日自动签到领积分，额度按积分账面显示。',
   antigravity: '还没有 Antigravity（反重力）账号。<br>点「添加账号 → 浏览器登录 → Antigravity」走 Google 官方授权，浏览器里登录你要查看的号；凭据只存在 CreditDaddy 本机，不同步给 10Router，也不用于任何登录测试。额度按模型族的 5 小时 / 每周窗口百分比展示。',
   lobsterai: '还没有 LobsterAI 账号。<br>点「添加账号 → 浏览器登录」在有道龙虾门户登录（手机号 / 网易邮箱 / 微信）。CD 不在你电脑上时，登录后浏览器会跳到打不开的 127.0.0.1 页面——把地址栏里完整地址粘回授权框即可。CD 自持登录凭据（约 30 天，自动续期），每日自动签到 +100 积分，可查看邀请码与邀请进度。',
@@ -3484,7 +3491,7 @@ function renderDash() {
   for (const a of state.accounts) {
     const ex = expiryCell(a);
     const st = statusOf(a);
-    const base = { view: a.product, name: maskName(a.name || a.email || a.id), badges: provBadges(a.provider, false, a.flavor) };
+    const base = { view: entryView(a.product), name: maskName(a.name || a.email || a.id), badges: provBadges(a.provider, false, a.flavor) };
     if (a.verified === false) att.push(Object.assign({ pill: 'fail', text: T('token 无效') }, base));
     else if (ex.label === '已过期') att.push(Object.assign({ pill: 'fail', text: T('token 已过期') }, base));
     else if (ex.warn) att.push(Object.assign({ pill: 'limited', text: ex.label.slice(5, 10) + T(' 过期') }, base));
@@ -3515,7 +3522,7 @@ function renderDash() {
       const r = a.lastResult;
       let [cls, txt] = RES[r.status] || ['pending', r.status];
       const label = r.status === 'checked-in' && r.amount ? txt + ' +' + fmtNum(r.amount) : txt;
-      return '<div class="item" data-view="' + a.product + '" title="' + esc(r.message || '') + '"><span class="item-main"><span class="item-name">' + esc(maskName(a.name || a.email || a.id)) + '</span>' + provBadges(a.provider, false, a.flavor) + '</span>'
+      return '<div class="item" data-view="' + entryView(a.product) + '" title="' + esc(r.message || '') + '"><span class="item-main"><span class="item-name">' + esc(maskName(a.name || a.email || a.id)) + '</span>' + provBadges(a.provider, false, a.flavor) + '</span>'
         + '<span class="item-side"><span class="pill ' + cls + '">' + esc(label) + '</span><span class="item-time">' + fmtTime(r.at).slice(5) + '</span></span></div>';
     }).join('')
     : '<div class="muted-empty">' + T('还没有领取记录') + '</div>';
@@ -7157,6 +7164,15 @@ const LOCAL_HINT = {
 };
 function openAdd(product) {
   state.addProduct = product || '';
+  // cookie 会话线（灵犀 / Meoo / 豆包）没有独立产品页，也没有 OAuth 设备码流程；
+  // 它们只能在「账号会话」页用「网页版 / 粘贴捕获」登录。这里只引导跳转，
+  // 不再打开一堆过滤后空白的页签（尤其是会回落到 Qoder 的「浏览器登录」）。
+  if (COOKIE_SESSION_PRODUCTS.has(product)) {
+    closeModal('m-add');
+    if (state.view !== 'free') goView('free');
+    toast(T('请到「账号会话」页点 {name} 行的「网页版」或「粘贴捕获」登录', { name: prodLabel(product) }));
+    return;
+  }
   const isLoomy = product === 'loomy';
   // 各产品支持的添加方式
   const tabShown = {
@@ -8536,6 +8552,7 @@ function applyView() {
   renderStatus();
 }
 function goView(v) {
+  v = entryView(v);
   if (v === state.view) return;
   if (v === 'dash') history.pushState(null, '', location.pathname + location.search);
   else history.pushState(null, '', '#' + v);
