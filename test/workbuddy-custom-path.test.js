@@ -134,3 +134,88 @@ test('issue #52：真 Electron 路径的指纹判定为通过（防误杀真客�
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+// ── issue #84：WorkBuddy 5.12+/5.13+ 版本化安装目录 versions/<ver>/WorkBuddy-app.exe ──
+
+test('issue #84：顶层原生启动器 WorkBuddy.exe 解析到最新 semver 版本的 WorkBuddy-app.exe', async () => {
+  const { resolveWorkbuddyElectronExe } = await import('../src/workbuddyLocal.js');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wb-versioned-'));
+  try {
+    // 顶层 WorkBuddy.exe 是不含 Electron 指纹的轻量原生启动器
+    const launcher = path.join(tmp, 'WorkBuddy.exe');
+    fs.writeFileSync(launcher, Buffer.alloc(512, 0x41));
+
+    const writeFakeElectron = (ver, name = 'WorkBuddy-app.exe') => {
+      const dir = path.join(tmp, 'versions', ver);
+      fs.mkdirSync(dir, { recursive: true });
+      const file = path.join(dir, name);
+      const buf = Buffer.alloc(1024, 0x00);
+      Buffer.from('Electron electron_browser_workbuddy_storage').copy(buf, 0);
+      fs.writeFileSync(file, buf);
+      return file;
+    };
+
+    writeFakeElectron('5.9.0');
+    writeFakeElectron('5.13.1');
+    const latest = writeFakeElectron('5.13.2');
+
+    // 从顶层启动器与安装目录两种形态均应解析到 5.13.2（语义版本排序，5.13.2 > 5.9.0）
+    assert.equal(resolveWorkbuddyElectronExe(launcher), latest);
+    assert.equal(resolveWorkbuddyElectronExe(tmp), latest);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('issue #84：国际版 WorkBuddyAI.exe 解析到 WorkBuddyAI-app.exe，非 Electron 版本自动跳过', async () => {
+  const { resolveWorkbuddyElectronExe } = await import('../src/workbuddyLocal.js');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wb-intl-ver-'));
+  try {
+    const launcher = path.join(tmp, 'WorkBuddyAI.exe');
+    fs.writeFileSync(launcher, Buffer.alloc(256, 0x42));
+
+    // 5.13.2 是损坏/非 Electron 占位文件，应跳过并回退到合法的 5.13.1
+    const badDir = path.join(tmp, 'versions', '5.13.2');
+    fs.mkdirSync(badDir, { recursive: true });
+    fs.writeFileSync(path.join(badDir, 'WorkBuddyAI-app.exe'), Buffer.alloc(256, 0x00));
+
+    const okDir = path.join(tmp, 'versions', '5.13.1');
+    fs.mkdirSync(okDir, { recursive: true });
+    const okExe = path.join(okDir, 'WorkBuddyAI-app.exe');
+    fs.writeFileSync(okExe, Buffer.from('Electron workbuddyStorage'));
+
+    assert.equal(resolveWorkbuddyElectronExe(launcher), okExe);
+
+    // 黑名单工具名即使同目录存在 versions/ 也不得绕过拦截
+    const switchExe = path.join(tmp, 'workbuddy-switch.exe');
+    fs.writeFileSync(switchExe, Buffer.from('Electron'));
+    assert.equal(resolveWorkbuddyElectronExe(switchExe), null);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('issue #84：自定义安装目录仅含 versions/<ver>/WorkBuddy-app.exe 时 detectWorkbuddy 仍可识别', async () => {
+  const { _setDirsCacheForTest } = await import('../src/clientDirs.js');
+  const baseline = detectWorkbuddy();
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wb-custom-ver-'));
+  try {
+    const verDir = path.join(tmp, 'versions', '5.13.2');
+    fs.mkdirSync(verDir, { recursive: true });
+    const appExe = path.join(verDir, 'WorkBuddy-app.exe');
+    fs.writeFileSync(appExe, Buffer.from('Electron'));
+
+    _setDiscoveredClientPathForTest(null);
+    _setDirsCacheForTest({ workbuddy: tmp });
+    const d = detectWorkbuddy();
+    if (!baseline.clientPath) {
+      assert.equal(d.clientPath, appExe);
+      assert.equal(d.installed, true);
+    } else {
+      assert.equal(d.installed, true);
+    }
+  } finally {
+    _setDirsCacheForTest(null);
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
