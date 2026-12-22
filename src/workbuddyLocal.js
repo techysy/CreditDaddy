@@ -1,14 +1,18 @@
 /**
  * 本机 WorkBuddy 客户端凭据 — 读取已登录账号、切换当前账号。
  *
- * WorkBuddy（与 CodeBuddy CLI / 插件共用）把会话存成明文 JSON：
+ * WorkBuddy（5.13+）把会话迁移到用户主目录：
+ *   国内版：~/.workbuddy/auth/workbuddy-desktop.info（Windows：%USERPROFILE%\.workbuddy\auth\）
+ *   国际版：~/.workbuddy-ai/auth/workbuddy-desktop-ai.info
+ * 5.13 之前（以及 CodeBuddy CLI / 插件）把会话存在旧目录：
  *   Windows: %LOCALAPPDATA%\CodeBuddyExtension\Data\Public\auth\<认证ID>.info
  *   macOS:   ~/Library/Application Support/CodeBuddyExtension/Data/Public/auth/
  *   Linux:   ~/.local/share/CodeBuddyExtension/Data/Public/auth/
- * 当前会话是 workbuddy-desktop.info（国际版客户端可能用其他认证 ID），带时间戳的同名文件是客户端留下的历史会话。
+ * 5.13+ 首次启动会把旧目录凭据迁移过去并留下 .migrated 标记，此后旧目录文件被冻结不再读取。
+ * 当前会话是 workbuddy-desktop.info（国际版客户端用 workbuddy-desktop-ai.info），带时间戳的同名文件是客户端留下的历史会话。
  * 文件结构：{ account: { uid, nickname, phoneNumber, enterpriseId… }, auth: { accessToken, refreshToken, expiresAt, domain… }, accounts: [...] }
  *
- * 切换账号：原子写入会话文件 + 删除同目录的 "<文件>.logged-out" 登出标记；
+ * 切换账号：原子写入活动凭据目录（已迁移时同步镜像已存在的旧目录，兼顾回退与 CLI 共用）+ 删除同目录的 "<文件>.logged-out" 登出标记；
  * WorkBuddy 监听该文件，外部改动会被直接应用（客户端日志 "External change applied to session"）。
  */
 
@@ -180,14 +184,54 @@ export async function decryptSessionJson(session, clientPath) {
 
 // ===================== 凭据与会话管理 =====================
 
-export function workbuddyAuthDir() {
-  const home = os.homedir();
+function userHomeDir() {
+  if (process.platform === 'win32') return process.env.USERPROFILE || os.homedir();
+  return process.env.HOME || os.homedir();
+}
+
+function isDir(p) {
+  try { return fs.statSync(p).isDirectory(); } catch { return false; }
+}
+
+/** 5.13 之前（以及 CodeBuddy CLI / 插件共用）的旧凭据目录 */
+export function legacyWorkbuddyAuthDir() {
+  const home = userHomeDir();
   const tail = ['CodeBuddyExtension', 'Data', 'Public', 'auth'];
   if (process.platform === 'win32') {
     return path.join(process.env.LOCALAPPDATA || path.join(home, 'AppData', 'Local'), ...tail);
   }
   if (process.platform === 'darwin') return path.join(home, 'Library', 'Application Support', ...tail);
   return path.join(process.env.XDG_DATA_HOME || path.join(home, '.local', 'share'), ...tail);
+}
+
+/** WorkBuddy 5.13+ 迁移后的新凭据目录（国内 ~/.workbuddy/auth，国际 ~/.workbuddy-ai/auth） */
+export function workbuddyV513AuthDir(flavor = 'cn') {
+  return path.join(userHomeDir(), flavor === 'intl' ? '.workbuddy-ai' : '.workbuddy', 'auth');
+}
+
+function hasMigratedAuthDir(flavor = 'cn', legacyDir = legacyWorkbuddyAuthDir()) {
+  const newDir = workbuddyV513AuthDir(flavor);
+  if (isDir(newDir)) return true;
+  if (flavor === 'intl') {
+    return fs.existsSync(path.join(legacyDir, 'workbuddy-desktop-ai.info.migrated'));
+  }
+  return fs.existsSync(path.join(legacyDir, 'workbuddy-desktop.info.migrated'))
+    || fs.existsSync(path.join(legacyDir, '.migrated'));
+}
+
+/**
+ * 当前生效的 WorkBuddy 凭据目录（issue #84：5.13+ 优先返回 ~/.workbuddy/auth，
+ * 未迁移的旧版回落 CodeBuddyExtension/Data/Public/auth）。
+ */
+export function workbuddyAuthDir(flavor = 'cn') {
+  const legacyDir = legacyWorkbuddyAuthDir();
+  if (flavor === 'intl') {
+    if (hasMigratedAuthDir('intl', legacyDir)) return workbuddyV513AuthDir('intl');
+    const cnNew = workbuddyV513AuthDir('cn');
+    if (isDir(cnNew) && fs.existsSync(path.join(cnNew, 'workbuddy-desktop-ai.info'))) return cnNew;
+    return legacyDir;
+  }
+  return hasMigratedAuthDir('cn', legacyDir) ? workbuddyV513AuthDir('cn') : legacyDir;
 }
 
 const CURRENT_RE = /^[a-z0-9-]+\.info$/i;           // workbuddy-desktop.info
@@ -241,33 +285,69 @@ export async function sessionToAccount(rawSession, source, clientPath) {
 
 /**
  * 读取本机 WorkBuddy 会话：当前会话 + 历史会话（按 uid 去重，保留最新）。
+ * 5.13+ 已迁移到 ~/.workbuddy/auth（国际 ~/.workbuddy-ai/auth）时，同时扫描新旧目录以保留历史会话，
+ * 但只认新目录里的活动会话为 current——防止旧目录冻结文件（或升级前误写的旧文件）抢占「客户端当前登录」。
  * @returns {{ dir, accounts: Array<{...账号记录, current: boolean, file, fileTime}>, errors }}
  */
 export async function readWorkbuddySessions(options = {}) {
   const dir = options.dir || workbuddyAuthDir();
   const clientPath = options.clientPath !== undefined ? options.clientPath : detectWorkbuddy().clientPath;
   const out = { dir, accounts: [], errors: [] };
-  let names = [];
-  try { names = fs.readdirSync(dir); } catch { return out; }
+
+  const legacyDir = legacyWorkbuddyAuthDir();
+  const cnNewDir = workbuddyV513AuthDir('cn');
+  const intlNewDir = workbuddyV513AuthDir('intl');
+  const cnMigrated = !options.dir && hasMigratedAuthDir('cn', legacyDir);
+  const intlMigrated = !options.dir && (
+    hasMigratedAuthDir('intl', legacyDir)
+    || (cnMigrated && fs.existsSync(path.join(cnNewDir, 'workbuddy-desktop-ai.info')))
+  );
+
+  const scanEntries = options.dir
+    ? [{ dir: options.dir, legacy: false }]
+    : (() => {
+        const seen = new Set();
+        const list = [];
+        for (const entry of [
+          { dir: cnNewDir, legacy: false },
+          { dir: intlNewDir, legacy: false },
+          { dir: legacyDir, legacy: true },
+        ]) {
+          const norm = path.resolve(entry.dir);
+          if (seen.has(norm) || !isDir(entry.dir)) continue;
+          seen.add(norm);
+          list.push(entry);
+        }
+        return list;
+      })();
+
   const byUid = new Map();
   // 密钥只取一次给整个目录用：缓存未命中时首个加密文件触发一次子进程（异步不阻塞），
   // 之后的文件全部走内存缓存；明文文件在密钥不可用时仍可正常收割
   let keyPromise = null;
-  for (const name of names) {
-    if (!CURRENT_RE.test(name) && !HISTORY_RE.test(name)) continue;
-    const file = path.join(dir, name);
-    try {
-      const current = !HISTORY_RE.test(name);
-      if (current && fs.existsSync(`${file}.logged-out`)) continue;   // 已登出
-      const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
-      const rec = await sessionToAccount(parsed, current ? 'WorkBuddy 当前登录' : 'WorkBuddy 历史会话', clientPath);
-      if (!rec) continue;
-      const fileTime = fs.statSync(file).mtimeMs;
-      const item = { ...rec, current, file, fileTime };
-      const prev = byUid.get(rec.uid);
-      if (!prev || (current && !prev.current) || (current === prev.current && fileTime > prev.fileTime)) byUid.set(rec.uid, item);
-    } catch (e) {
-      out.errors.push({ file, error: e.message });
+  for (const { dir: scanDir, legacy } of scanEntries) {
+    let names = [];
+    try { names = fs.readdirSync(scanDir); } catch { continue; }
+    for (const name of names) {
+      if (!CURRENT_RE.test(name) && !HISTORY_RE.test(name)) continue;
+      const file = path.join(scanDir, name);
+      try {
+        const isCurrentFile = !HISTORY_RE.test(name);
+        if (isCurrentFile && fs.existsSync(`${file}.logged-out`)) continue;   // 已登出
+        const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+        const rec = await sessionToAccount(parsed, isCurrentFile ? 'WorkBuddy 当前登录' : 'WorkBuddy 历史会话', clientPath);
+        if (!rec) continue;
+        // 5.13+ 迁移后旧目录文件已被客户端冻结：仍作为历史会话收录防丢号，但不算「当前登录」
+        const superseded = legacy && (rec.provider === 'workbuddy-intl' ? intlMigrated : cnMigrated);
+        const current = isCurrentFile && !superseded;
+        if (superseded) rec.source = 'WorkBuddy 历史会话';
+        const fileTime = fs.statSync(file).mtimeMs;
+        const item = { ...rec, current, file, fileTime };
+        const prev = byUid.get(rec.uid);
+        if (!prev || (current && !prev.current) || (current === prev.current && fileTime > prev.fileTime)) byUid.set(rec.uid, item);
+      } catch (e) {
+        out.errors.push({ file, error: e.message });
+      }
     }
   }
   void keyPromise;
@@ -427,21 +507,21 @@ export function detectWorkbuddy() {
   // signedIn 只做轻量文件判定（当前会话文件存在且无 logged-out 标记）：
   // 绝不在此调 readWorkbuddySessions——那会对加密会话起子进程解密（异步），
   // 而 detectWorkbuddy 是同步函数且被 /api/status 每轮调用，解密等待会拖慢状态轮
-  let signedIn = false;
-  if (dirExists) {
-    const curFile = path.join(dir, 'workbuddy-desktop.info');
-    try { signedIn = fs.existsSync(curFile) && !fs.existsSync(`${curFile}.logged-out`); } catch { /* 保持 false */ }
-    if (!signedIn) {
-      // 多认证 ID 形态（Tencent-Cloud.*.info 等非固定名）：目录里任一无登出标记的 .info 即视为登录态
-      try {
-        for (const name of fs.readdirSync(dir)) {
-          if (!CURRENT_RE.test(name) || name === 'workbuddy-desktop.info') continue;
-          if (HISTORY_RE.test(name)) continue;
-          if (!fs.existsSync(path.join(dir, `${name}.logged-out`))) { signedIn = true; break; }
-        }
-      } catch { /* 保持 false */ }
-    }
-  }
+  const hasSignedInIn = (authDir) => {
+    if (!isDir(authDir)) return false;
+    const curFile = path.join(authDir, 'workbuddy-desktop.info');
+    try { if (fs.existsSync(curFile) && !fs.existsSync(`${curFile}.logged-out`)) return true; } catch {}
+    // 多认证 ID 形态（workbuddy-desktop-ai.info / Tencent-Cloud.*.info 等）：目录里任一无登出标记的 .info 即视为登录态
+    try {
+      for (const name of fs.readdirSync(authDir)) {
+        if (!CURRENT_RE.test(name) || name === 'workbuddy-desktop.info') continue;
+        if (HISTORY_RE.test(name)) continue;
+        if (!fs.existsSync(path.join(authDir, `${name}.logged-out`))) return true;
+      }
+    } catch {}
+    return false;
+  };
+  const signedIn = (dirExists && hasSignedInIn(dir)) || hasSignedInIn(workbuddyV513AuthDir('intl'));
   return {
     dir,
     dirExists,
@@ -519,19 +599,22 @@ export function buildWorkbuddySession(account) {
  * 把账号写成 WorkBuddy 当前会话（切换账号）。需要账号带有导入时保存的会话信息。
  * 如果原模板是 $wbEncrypted 信封格式，写回时将自动封包为合法信封。
  * 若无保存过的会话信息，则用账号凭据动态合成完整会话。
- * 对国际版（workbuddy-intl）与国内版（workbuddy）自动分流并双写（workbuddy-desktop.info 与 workbuddy-desktop-ai.info），
- * 确保 WorkBuddy（国内端）与 WorkBuddyAI（国际端）均能实时应用切换。
+ * 5.13+ 优先写入迁移后的 ~/.workbuddy/auth（国际 ~/.workbuddy-ai/auth），并在旧目录已存在时同步镜像，
+ * 兼顾 5.13.2 新路径、回退 5.13.1/5.12 以及 CodeBuddy CLI 共用场景。
  * @returns {{ file, previousUid }}
  */
 export async function writeWorkbuddySession(account, { clientPath } = {}) {
   const s = account.meta?.session?.account ? account.meta.session : buildWorkbuddySession(account);
   if (!s?.account) throw new Error('该账号缺少 WorkBuddy 会话信息，请从本机重新导入后再切换');
-  const dir = workbuddyAuthDir();
-  fs.mkdirSync(dir, { recursive: true });
 
   const isIntlAccount = account.provider === 'workbuddy-intl' || s.auth?.domain?.includes('.ai');
+  const flavor = isIntlAccount ? 'intl' : 'cn';
+  const legacyDir = legacyWorkbuddyAuthDir();
+  const primaryDir = workbuddyAuthDir(flavor);
+  fs.mkdirSync(primaryDir, { recursive: true });
+
   const primaryFileName = isIntlAccount ? 'workbuddy-desktop-ai.info' : 'workbuddy-desktop.info';
-  const primaryFile = path.join(dir, primaryFileName);
+  const primaryFile = path.join(primaryDir, primaryFileName);
   let previousUid = null;
   try { previousUid = JSON.parse(fs.readFileSync(primaryFile, 'utf8'))?.account?.uid || null; } catch {}
 
@@ -541,46 +624,92 @@ export async function writeWorkbuddySession(account, { clientPath } = {}) {
   // 获取加密主密钥（若目标环境或模板需要加密）
   let masterKey = await getWorkbuddyMasterKey(clientPath);
 
-  // 待写入的文件列表：国际版优先写 workbuddy-desktop-ai.info 并兼顾 workbuddy-desktop.info；国内版写 workbuddy-desktop.info
-  const targetFiles = isIntlAccount
-    ? ['workbuddy-desktop-ai.info', 'workbuddy-desktop.info']
-    : ['workbuddy-desktop.info'];
+  // 待写入路径（主路径最先，去重）：
+  //   - 国内版：活动目录 workbuddy-desktop.info；若已迁移且旧目录已存在，同步镜像旧目录
+  //   - 国际版：活动目录 workbuddy-desktop-ai.info（旧目录模式下保持兼写 workbuddy-desktop.info）；
+  //             若已迁移且旧目录已存在，同步镜像旧目录 workbuddy-desktop-ai.info
+  const targetPaths = [];
+  const addTarget = (p) => {
+    const norm = path.resolve(p);
+    if (!targetPaths.some((x) => path.resolve(x) === norm)) targetPaths.push(p);
+  };
+  addTarget(primaryFile);
+  if (isIntlAccount) {
+    if (path.resolve(primaryDir) === path.resolve(legacyDir)) {
+      addTarget(path.join(legacyDir, 'workbuddy-desktop.info'));
+    } else if (isDir(legacyDir)) {
+      addTarget(path.join(legacyDir, 'workbuddy-desktop-ai.info'));
+    }
+  } else if (path.resolve(primaryDir) !== path.resolve(legacyDir) && isDir(legacyDir)) {
+    addTarget(path.join(legacyDir, 'workbuddy-desktop.info'));
+  }
 
-  for (const fileName of targetFiles) {
-    const file = path.join(dir, fileName);
-    let isEncryptedTemplate = isWbEncrypted(rawAuth.accessToken) || isWbEncrypted(rawAuth.refreshToken);
-    let templateEnv = {};
+  let primaryEncrypted = false;
+  let primaryNickEncrypted = false;
+  let primaryTemplateEnv = null;
+
+  for (const file of targetPaths) {
+    const fileName = path.basename(file);
+    let templateEnv = primaryTemplateEnv ? { ...primaryTemplateEnv } : {};
+    let existing = null;
 
     // 检查目标文件现有模板是否加密
     try {
-      const existing = JSON.parse(fs.readFileSync(file, 'utf8'));
+      existing = JSON.parse(fs.readFileSync(file, 'utf8'));
       if (isWbEncrypted(existing.auth?.accessToken)) {
-        isEncryptedTemplate = true;
         templateEnv = JSON.parse(Buffer.from(existing.auth.accessToken.envelope, 'base64').toString('utf8'));
+      } else if (isWbEncrypted(existing.auth?.refreshToken)) {
+        templateEnv = JSON.parse(Buffer.from(existing.auth.refreshToken.envelope, 'base64').toString('utf8'));
       }
     } catch {}
 
+    const existingHasPlainAccess = typeof existing?.auth?.accessToken === 'string';
+    const existingHasEncAccess = isWbEncrypted(existing?.auth?.accessToken);
+    const existingHasEncRefresh = isWbEncrypted(existing?.auth?.refreshToken);
+    const isEncryptedTemplate = existingHasEncAccess || existingHasEncRefresh
+      || (!existingHasPlainAccess && (
+        primaryEncrypted
+        || isWbEncrypted(rawAuth.accessToken)
+        || isWbEncrypted(rawAuth.refreshToken)
+        || isWbEncrypted(s.account?.nickname)
+        || isWbEncrypted(s.account?.phoneNumber)
+      ));
+
+    const existingHasPlainNick = typeof existing?.account?.nickname === 'string';
+    const existingHasEncNick = isWbEncrypted(existing?.account?.nickname);
+    if (file === primaryFile) {
+      primaryEncrypted = isEncryptedTemplate;
+      primaryNickEncrypted = existingHasEncNick;
+      primaryTemplateEnv = templateEnv.keyId ? { ...templateEnv } : null;
+    }
+
     const keyId = templateEnv.keyId || (masterKey ? crypto.createHash('sha256').update(masterKey).digest('hex').slice(0, 16) : '9127dea1b44020a7');
-    const sealOpts = { suite: 1, keyId };
+    const sealOpts = { suite: templateEnv.suite || 1, keyId };
 
     const accessPayload = isEncryptedTemplate && masterKey
       ? sealEnvelope(account.token, masterKey, sealOpts)
       : account.token;
 
     const refreshVal = account.refreshToken || rawAuth.refreshToken;
-    const refreshPayload = isEncryptedTemplate && masterKey && refreshVal
+    const refreshPayload = isEncryptedTemplate && masterKey && refreshVal && !isWbEncrypted(refreshVal)
       ? sealEnvelope(refreshVal, masterKey, sealOpts)
       : refreshVal;
 
-    // 国际端 workbuddy-desktop-ai.info 中的 nickname 也是加密字段，写入时需同步封包
+    // nickname：国际端或目标模板使用 $wbEncrypted 时同步封包，已是信封则不二次封包
+    const nickShouldEncrypt = Boolean(masterKey) && (
+      fileName.includes('-ai')
+      || existingHasEncNick
+      || (!existingHasPlainNick && (primaryNickEncrypted || isWbEncrypted(s.account?.nickname)))
+    );
     const nickVal = account.name || s.account.nickname || 'User';
-    const nickPayload = fileName.includes('-ai') && masterKey
-      ? sealEnvelope(nickVal, masterKey, sealOpts)
-      : nickVal;
+    const nickPayload = isWbEncrypted(nickVal)
+      ? nickVal
+      : (nickShouldEncrypt ? sealEnvelope(nickVal, masterKey, sealOpts) : nickVal);
 
     const session = {
       account: {
         ...s.account,
+        type: s.account.type || 'personal',
         nickname: nickPayload,
       },
       auth: {
@@ -594,6 +723,7 @@ export async function writeWorkbuddySession(account, { clientPath } = {}) {
       ...(Array.isArray(s.allAccounts) ? { allAccounts: s.allAccounts } : {}),
     };
 
+    fs.mkdirSync(path.dirname(file), { recursive: true });
     const tmp = `${file}.${process.pid}.${crypto.randomUUID()}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify(session, null, 2), { mode: 0o600 });
     fs.renameSync(tmp, file);

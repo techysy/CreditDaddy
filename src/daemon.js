@@ -1690,7 +1690,9 @@ async function handleApi(req, res, url) {
     }
 
     // 先把客户端当前会话的最新 token 收回账号库，避免被覆盖后丢失
-    const cur = (await readWorkbuddySessions()).accounts.find((a) => a.current);
+    const wbAccounts = (await readWorkbuddySessions()).accounts;
+    const cur = wbAccounts.find((a) => a.current && a.provider === target.provider)
+      || wbAccounts.find((a) => a.current);
     if (cur && cur.uid !== target.uid) {
       const { file: _f, fileTime: _t, current: _c, ...rec } = cur;
       await addAccount(rec, { trusted: true }).catch((e) => logger.warn('DAEMON', '同步 WorkBuddy 当前会话失败:{err}', { err: e.message }));
