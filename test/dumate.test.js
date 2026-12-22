@@ -309,6 +309,10 @@ test('DuMate 供应商登记与 10Router 映射一致性', () => {
   const impl = productImpl('dumate');
   assert.equal(typeof impl.checkin, 'function');
   assert.equal(typeof impl.quota, 'function');
+  // 面板 CHECKIN_PRODUCTS 必须含 dumate，否则产品页不出「立即领取 / 领取全部」与今日已领徽章
+  const panel = fs.readFileSync(new URL('../src/panel.html', import.meta.url), 'utf8');
+  const m = panel.match(/const CHECKIN_PRODUCTS = new Set\(\[([^\]]*)\]\)/);
+  assert.ok(m && /'dumate'/.test(m[1]), 'panel.html 的 CHECKIN_PRODUCTS 必须含 dumate');
 });
 
 test('DuMate 积分明细 quota_overview 真实解析', async () => {

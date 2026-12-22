@@ -1818,7 +1818,7 @@ const PROV = {
 // 支持每日签到的产品（ZCode / mirasim / 妙手 额度靠套餐、按笔额度或滚动窗口发放，不做签到）
 // ⚠️ 办公小浣熊也在名单里：provider 挂了 checkin（providers.js 的 checkinXiaohuanxiong），
 // 不进名单就不会长出「立即领取」按钮、头部「今日已领」统计与「领取全部」（用户实测「没看到按钮」）。
-const CHECKIN_PRODUCTS = new Set(['qoder', 'workbuddy', 'trae', 'minimax', 'loomy', 'quwork', 'autoclaw', 'lobsterai', 'xiaohuanxiong']);
+const CHECKIN_PRODUCTS = new Set(['qoder', 'workbuddy', 'trae', 'minimax', 'loomy', 'dumate', 'quwork', 'autoclaw', 'lobsterai', 'xiaohuanxiong']);
 // 账号会话卡支持「立即签到」的站点：provider 在 providers.js 挂了 checkin 且非 entryOnly
 const FREE_CHECKIN_SITES = new Set(['lingxi', 'meoo', 'doubao']);
 // 「网页会话签到线」：只有账号会话页里的站点卡，没有独立产品页/导航按钮。
