@@ -196,3 +196,58 @@ test('issue #84：looksLikeWbElectronClient 识别 2MB 之后的 Electron 指纹
   fs.writeFileSync(fake, Buffer.alloc(2048, 0x41));
   assert.equal(looksLikeWbElectronClient(fake), false, '第三方 switch 工具必须拦截');
 }));
+
+test('WorkBuddy AI 5.12.5+：resolveWorkbuddyElectronExe 解析 WorkBuddyAI.exe 启动器且国际版切换不覆盖国内版', withIsolatedEnv(async (tmp) => {
+  if (process.platform === 'win32') {
+    const aiInstall = path.join(tmp, 'Programs', 'WorkBuddyAI');
+    const v5125 = path.join(aiInstall, 'versions', '5.12.5');
+    fs.mkdirSync(v5125, { recursive: true });
+    const aiLauncher = path.join(aiInstall, 'WorkBuddyAI.exe');
+    const aiApp = path.join(v5125, 'WorkBuddyAI-app.exe');
+    fs.writeFileSync(aiLauncher, 'stub');
+    fs.writeFileSync(aiApp, 'app-5125');
+    fs.writeFileSync(path.join(aiInstall, 'activation.record'), 'WB-ACTIVATION-1\n1\nhealthy\n5.12.5\n-\n0\n');
+    assert.equal(resolveWorkbuddyElectronExe(aiLauncher), aiApp);
+    assert.equal(resolveWorkbuddyElectronExe(aiApp), aiApp);
+  }
+
+  const dummyKey = crypto.createHash('sha256').update('test-intl-isolate-key', 'utf8').digest();
+  resetMasterKeyCacheForTest(dummyKey);
+  const cnDir = workbuddyConfigAuthDir(false);
+  const legacyDir = workbuddyLegacyAuthDir();
+  fs.mkdirSync(cnDir, { recursive: true });
+  fs.mkdirSync(legacyDir, { recursive: true });
+
+  const cnFile = path.join(cnDir, 'workbuddy-desktop.info');
+  const aiFile = path.join(legacyDir, 'workbuddy-desktop-ai.info');
+  const cnTok = fakeJwt('cn-keep', 'https://www.workbuddy.cn/auth/realms/copilot');
+  const intlTok = fakeJwt('intl-new', 'https://www.workbuddy.ai/auth/realms/copilot');
+  fs.writeFileSync(path.join(cnDir, 'workbuddy-desktop.info.migrated'), '{"version":1,"result":"copied"}');
+  fs.writeFileSync(cnFile, JSON.stringify({
+    account: { uid: 'cn-keep', nickname: 'CNUser' },
+    auth: { accessToken: cnTok, refreshToken: 'r-cn', domain: 'www.workbuddy.cn' },
+    accounts: [],
+  }));
+
+  const res = await writeWorkbuddySession({
+    provider: 'workbuddy-intl',
+    uid: 'intl-new',
+    name: 'IntlUser',
+    token: intlTok,
+    refreshToken: 'r-intl',
+    meta: {
+      domain: 'www.workbuddy.ai',
+      session: {
+        account: { uid: 'intl-new', nickname: 'IntlUser' },
+        auth: { domain: 'www.workbuddy.ai' },
+        accounts: [],
+      },
+    },
+  });
+
+  assert.equal(res.file, aiFile);
+  const writtenAi = JSON.parse(fs.readFileSync(aiFile, 'utf8'));
+  assert.equal(writtenAi.account.uid, 'intl-new');
+  const untouchedCn = JSON.parse(fs.readFileSync(cnFile, 'utf8'));
+  assert.equal(untouchedCn.account.uid, 'cn-keep', '切换国际版绝不能覆盖国内版 workbuddy-desktop.info');
+}));

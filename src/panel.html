@@ -2496,7 +2496,6 @@ function statusOf(a) {
   // 而不是继续挂着「未领取」——豆包走本机客户端自动化通道要好几秒，只让按钮转圈、
   // 徽章不动，用户看不出系统在工作，只能干等 toast（2026-11-27 用户实测反馈）。
   if (state.busy && state.busy[a.id]) return { cls: 'pending', text: T('签到中…'), msg: '', busy: true };
-  if (a.provider === 'workbuddy-intl') return { cls: '', text: '', msg: '' };   // 国际版无签到动作（活跃领取线已删），不显示徽标
   const byProd = (state.status && state.status.todayByProduct) || {};
   const today = byProd[a.product] || (state.status && state.status.today);
   const done = state.status && state.status.todayDone && state.status.todayDone[a.id] === today;
@@ -2812,7 +2811,9 @@ function creditHtml(a) {
               ? (q.checkin.streak > 1 ? T('今日已领（连签 {n} 天）', { n: q.checkin.streak }) : T('今日已领'))
               : T('签到可得 {n} 积分', { n: q.checkin.reward || 200 }))
             + '">' + esc(q.checkin.done ? T('今日已领') : T('今日未领')) + '</span>' : '')
-          + (isClientCurrent(a) ? '<span class="pill cur" title="' + esc(CLIENT_LABEL[a.product] ? T(CLIENT_LABEL[a.product]) : '') + T(' 客户端当前登录的账号">客户端当前</span>') : '')
+          + (isClientCurrent(a) ? (a.product === 'workbuddy' && a.codebuddyIdeFlavor
+            ? '<span class="pill cur" title="' + esc(T('CodeBuddy IDE 当前账号')) + '">' + esc(T('IDE 当前')) + '</span>'
+            : '<span class="pill cur" title="' + esc(CLIENT_LABEL[a.product] ? T(CLIENT_LABEL[a.product]) : '') + T(' 客户端当前登录的账号">客户端当前</span>')) : '')
           + '</span></div>'
         : T('<div class="credit-line"><span class="credit"><span class="lbl">剩余</span><b>') + fmtNum(q.remaining) + '</b>' + esc(unit) + '</span>'
           + '<span class="credit dim" title="' + items + '">'
@@ -2903,7 +2904,9 @@ function cardHtml(a) {
         + esc(T('DuMate 付费套餐生效中') + (state.quotas[a.id].planExpiresAt ? T('，') + fmtTime(state.quotas[a.id].planExpiresAt).slice(0, 10) + T(' 到期') : '')) + '">'
         + esc(state.quotas[a.id].plan) + '</span>' : '')
     // 积分行实际放得下徽章才从标题行移走；没有额度或只有待生效包时仍保留。
-    + (isCurrent && !credit.includes('class="pill cur"') ? '<span class="pill cur" title="' + esc(CLIENT_LABEL[a.product] ? T(CLIENT_LABEL[a.product]) : '') + T(' 客户端当前登录的账号">客户端当前</span>') : '')
+    + (isCurrent && !credit.includes('class="pill cur"') ? (a.product === 'workbuddy' && a.codebuddyIdeFlavor
+      ? '<span class="pill cur" title="' + esc(T('CodeBuddy IDE 当前账号')) + '">' + esc(T('IDE 当前')) + '</span>'
+      : '<span class="pill cur" title="' + esc(CLIENT_LABEL[a.product] ? T(CLIENT_LABEL[a.product]) : '') + T(' 客户端当前登录的账号">客户端当前</span>')) : '')
     + (a.product === 'zcode' && isGatewayCurrent(a) ? (zgwAccountCount() > 1
       ? T('<span class="pill gw" title="体验包接口最近 30 分钟内服役过的账号（{n} 个 ZCode 账号按轮转分摊请求，每个请求换一个，与客户端登录无关）">接口使用中</span>', { n: zgwAccountCount() })
       : T('<span class="pill gw" title="体验包接口最近 30 分钟内服役过的账号（多账号时按轮转自动选择，与客户端登录无关）">接口使用中</span>')) : '')
@@ -2927,7 +2930,7 @@ function cardHtml(a) {
     + (a.product === 'autoclaw' ? T('<button class="icon-btn" data-act="my-invite" title="我的邀请码（查看本账号的专属邀请码与剩余名额，复制分享）">') + I.invite + '</button>' : '')
     // LobsterAI：只读邀请进度（GET /api/invitation/progress）；被邀请方在桌面端登录页填码，CD 不做填码
     + (a.product === 'lobsterai' ? T('<button class="icon-btn" data-act="my-invite" title="我的邀请码（查看本账号的邀请码、已邀请人数与阶段奖励，复制分享）">') + I.invite + '</button>' : '')
-    + (canCheckin && a.provider !== 'workbuddy-intl' ? '<button class="icon-btn' + (state.busy[a.id] ? ' busy' : '') + '" data-act="checkin" title="' + T('立即领取') + '">' + (state.busy[a.id] ? I.refresh : I.play) + '</button>' : '')
+    + (canCheckin ? '<button class="icon-btn' + (state.busy[a.id] ? ' busy' : '') + '" data-act="checkin" title="' + T('立即领取') + '">' + (state.busy[a.id] ? I.refresh : I.play) + '</button>' : '')
     + (a.qoderWebDead ? '<button class="icon-btn" data-act="webrenew" title="' + T('账号会话已失效——打开登录窗口重新授权，关闭窗口时自动补 cookie（API token 不受影响）') + '">' + I.swap + '</button>' : '')
     + (a.canSwitch && !isCurrent && st.cls !== 'fail' && !(a.product === 'loomy' && state.status?.loomyClient?.isV2 && !a.hasLoomyWebSession) ? (a.codebuddyIdeFlavor ? '<button class="icon-btn" data-act="switch" title="' + esc(T('切换 CodeBuddy IDE 到此账号')) + '">' + I.swap + '</button>' : T('<button class="icon-btn" data-act="switch" title="切换 ') + (CLIENT_LABEL[a.product] ? T(CLIENT_LABEL[a.product]) : prodLabel(a.product)) + T(' 客户端到此账号">') + I.swap + '</button>') : '')
     + T('<button class="icon-btn" data-act="quota" title="刷新积分">') + I.refresh + '</button>'

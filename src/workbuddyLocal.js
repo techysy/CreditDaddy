@@ -383,16 +383,19 @@ let discoveredClientPath = null;   // 异步发现到的自定义安装路径（
 let discoverPromise = null;        // 在途去重
 
 /**
- * WorkBuddy 5.13.2+ 启动器解析：根目录 WorkBuddy.exe（~545KB）是原生启动器 stub，
- * 真正 Electron 主程序位于 versions\<activeVersion>\WorkBuddy-app.exe（由 activation.record 指向）。
+ * WorkBuddy 5.13.2+ / WorkBuddy AI 5.12.5+ 启动器解析：根目录 WorkBuddy.exe / WorkBuddyAI.exe（~545KB）是原生启动器 stub，
+ * 真正 Electron 主程序位于 versions\<activeVersion>\WorkBuddy-app.exe 或 WorkBuddyAI-app.exe（由 activation.record 指向）。
  * 零子进程纯文件系统解析，非启动器形态原样返回。
  */
 export function resolveWorkbuddyElectronExe(exePath) {
   const p = String(exePath || '');
   if (!p || process.platform !== 'win32') return p;
   const base = path.basename(p);
-  if (/^WorkBuddy-app\.exe$/i.test(base)) return p;
-  if (!/^WorkBuddy\.exe$/i.test(base)) return p;
+  if (/^WorkBuddy(?:AI)?-app\.exe$/i.test(base)) return p;
+  const isIntlLauncher = /^WorkBuddyAI\.exe$/i.test(base);
+  const isCnLauncher = /^WorkBuddy\.exe$/i.test(base);
+  if (!isCnLauncher && !isIntlLauncher) return p;
+  const appExeName = isIntlLauncher ? 'WorkBuddyAI-app.exe' : 'WorkBuddy-app.exe';
   const dir = path.dirname(p);
   const versionsDir = path.join(dir, 'versions');
   try {
@@ -407,11 +410,11 @@ export function resolveWorkbuddyElectronExe(exePath) {
     const activeVer = (lines[0] === 'WB-ACTIVATION-1' ? lines[3] : null)
       || lines.find((l) => /^\d+\.\d+\.\d+/.test(l));
     if (activeVer) {
-      const candidate = path.join(versionsDir, activeVer, 'WorkBuddy-app.exe');
+      const candidate = path.join(versionsDir, activeVer, appExeName);
       if (fs.existsSync(candidate)) return candidate;
     }
   } catch { /* 回退扫描 versions 目录 */ }
-  // ② 回退：扫 versions 下非隐藏子目录，取最高版本号里的 WorkBuddy-app.exe
+  // ② 回退：扫 versions 下非隐藏子目录，取最高版本号里的 WorkBuddy-app.exe / WorkBuddyAI-app.exe
   try {
     const parseVer = (v) => v.split(/[.+-]/).map((s) => (/^\d+$/.test(s) ? Number(s) : 0));
     const cmpVer = (a, b) => {
@@ -428,16 +431,16 @@ export function resolveWorkbuddyElectronExe(exePath) {
       .map((d) => d.name)
       .sort(cmpVer);
     for (const ver of vers) {
-      const candidate = path.join(versionsDir, ver, 'WorkBuddy-app.exe');
+      const candidate = path.join(versionsDir, ver, appExeName);
       if (fs.existsSync(candidate)) return candidate;
     }
   } catch { /* 原样返回 */ }
   return p;
 }
 
-/** 轮询口径（/api/status 用）：读 winProc 10s 快照，零阻塞；覆盖 5.13.2+ 的 WorkBuddy-app.exe */
+/** 轮询口径（/api/status 用）：读 winProc 10s 快照，零阻塞；覆盖 WorkBuddy-app.exe 与 WorkBuddyAI-app.exe */
 export function workbuddyRunningCached() {
-  return procRunningCached(['WorkBuddy.exe', 'WorkBuddy-app.exe', 'WorkBuddyAI.exe', 'CodeBuddy CN.exe', 'CodeBuddy.exe']);
+  return procRunningCached(['WorkBuddy.exe', 'WorkBuddy-app.exe', 'WorkBuddyAI.exe', 'WorkBuddyAI-app.exe', 'CodeBuddy CN.exe', 'CodeBuddy.exe']);
 }
 
 /** 候选 exe 是否像「真 WorkBuddy/CodeBuddy Electron 客户端」（issue #52 防误判闸）：
@@ -496,7 +499,7 @@ export function warmWorkbuddyClientPath() {
       // ② 运行中的进程路径（客户端已启动但注册表没写 DisplayIcon 的情况）——同闸
       const ps = await new Promise((resolve) => {
         cp.execFile('powershell', ['-NoProfile', '-NonInteractive', '-Command',
-          "Get-Process -Name 'WorkBuddy','WorkBuddy-app','WorkBuddyAI','CodeBuddy*' -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Path -Unique"],
+          "Get-Process -Name 'WorkBuddy','WorkBuddy-app','WorkBuddyAI','WorkBuddyAI-app','CodeBuddy*' -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Path -Unique"],
           { encoding: 'utf8', windowsHide: true, timeout: 4000 },
           (err, stdout) => resolve(err ? '' : String(stdout)));
       });
@@ -639,8 +642,8 @@ export function buildWorkbuddySession(account) {
  * 把账号写成 WorkBuddy 当前会话（切换账号）。需要账号带有导入时保存的会话信息。
  * 如果原模板是 $wbEncrypted 信封格式，写回时将自动封包为合法信封。
  * 若无保存过的会话信息，则用账号凭据动态合成完整会话。
- * 对国际版（workbuddy-intl）与国内版（workbuddy）自动分流并双写（workbuddy-desktop.info 与 workbuddy-desktop-ai.info），
- * 确保 WorkBuddy（国内端）与 WorkBuddyAI（国际端）均能实时应用切换。
+ * 对国际版（workbuddy-intl）与国内版（workbuddy）严格分流写入各自的独立会话文件：
+ * 国际版只写 workbuddy-desktop-ai.info，国内版只写 workbuddy-desktop.info，绝不跨端覆盖。
  * @returns {{ file, previousUid }}
  */
 export async function writeWorkbuddySession(account, { clientPath } = {}) {
@@ -660,11 +663,8 @@ export async function writeWorkbuddySession(account, { clientPath } = {}) {
   // 获取加密主密钥（若目标环境或模板需要加密）
   let masterKey = await getWorkbuddyMasterKey(clientPath);
 
-  // 待写入的文件列表：国际版优先写 workbuddy-desktop-ai.info 并兼顾 workbuddy-desktop.info；国内版写 workbuddy-desktop.info
-  // 每个文件名独立解析其当前生效目录（5.13.0+ 已迁移的走 ~/.workbuddy/auth，未迁移的走旧目录）
-  const targetFiles = isIntlAccount
-    ? ['workbuddy-desktop-ai.info', 'workbuddy-desktop.info']
-    : ['workbuddy-desktop.info'];
+  // 国际版与国内版严格隔离，各自只写对应会话文件（避免切国际版把国内版 5.13+ .workbuddy/auth 登录覆盖掉）
+  const targetFiles = [primaryFileName];
 
   for (const fileName of targetFiles) {
     const dir = workbuddyAuthDirFor(fileName);
