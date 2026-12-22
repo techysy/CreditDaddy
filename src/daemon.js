@@ -61,7 +61,7 @@ import {
 } from './store.js';
 import { addAccount, importAccounts, refreshContext } from './accounts.js';
 import { productImpl } from './providers.js';
-import { readWorkbuddySessions, writeWorkbuddySession, workbuddyAuthDir, currentWorkbuddyUids, detectWorkbuddy, warmWorkbuddyClientPath } from './workbuddyLocal.js';
+import { readWorkbuddySessions, writeWorkbuddySession, workbuddyAuthDir, currentWorkbuddyUids, detectWorkbuddy, warmWorkbuddyClientPath, workbuddyRunningCached } from './workbuddyLocal.js';
 import { inspectToken } from './workbuddyClient.js';
 import {
   readCodeBuddyIdeSession, writeCodeBuddyIdeSession, codebuddySessionToAccount,
@@ -3038,7 +3038,7 @@ async function handleApi(req, res, url) {
       codebuddyIdeCurrentUid: await getActiveCodeBuddyIdeUid('cn'),
       codebuddyIdeIntlCurrentUid: await getActiveCodeBuddyIdeUid('intl'),
       codebuddyIdeClients: detectCodeBuddyIdeAll(),
-      workbuddyClient: (() => { const d = detectWorkbuddy(); return { installed: d.installed, signedIn: d.signedIn, running: false }; })(),
+      workbuddyClient: (() => { const d = detectWorkbuddy(); return { installed: d.installed, signedIn: d.signedIn, running: workbuddyRunningCached() }; })(),
       qoderCurrent: qoderCurrentIds(accounts, qoder),
       qoderCurrentToken: qoder.tokens,
       qoderCurrentUid: qoder.uids,

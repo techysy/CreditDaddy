@@ -1,15 +1,19 @@
 /**
  * 本机 WorkBuddy 客户端凭据 — 读取已登录账号、切换当前账号。
  *
- * WorkBuddy（与 CodeBuddy CLI / 插件共用）把会话存成明文 JSON：
- *   Windows: %LOCALAPPDATA%\CodeBuddyExtension\Data\Public\auth\<认证ID>.info
- *   macOS:   ~/Library/Application Support/CodeBuddyExtension/Data/Public/auth/
- *   Linux:   ~/.local/share/CodeBuddyExtension/Data/Public/auth/
- * 当前会话是 workbuddy-desktop.info（国际版客户端可能用其他认证 ID），带时间戳的同名文件是客户端留下的历史会话。
+ * WorkBuddy（与 CodeBuddy CLI / 插件共用）把会话存成 JSON：
+ *   旧路径（< 5.13.0，以及尚未迁移的 WorkBuddy AI）：
+ *     Windows: %LOCALAPPDATA%\CodeBuddyExtension\Data\Public\auth\<认证ID>.info
+ *     macOS:   ~/Library/Application Support/CodeBuddyExtension/Data/Public/auth/
+ *     Linux:   ~/.local/share/CodeBuddyExtension/Data/Public/auth/
+ *   新路径（WorkBuddy 5.13.0+，含 5.13.2）：
+ *     ${WORKBUDDY_CONFIG_DIR || ~/.workbuddy}/auth/<认证ID>.info
+ *     迁移完成后生成 <认证ID>.info.migrated，此后客户端只读写/监听新路径。
+ * 当前会话是 workbuddy-desktop.info（国际版客户端用 workbuddy-desktop-ai.info），带时间戳的同名文件是客户端留下的历史会话。
  * 文件结构：{ account: { uid, nickname, phoneNumber, enterpriseId… }, auth: { accessToken, refreshToken, expiresAt, domain… }, accounts: [...] }
  *
- * 切换账号：原子写入会话文件 + 删除同目录的 "<文件>.logged-out" 登出标记；
- * WorkBuddy 监听该文件，外部改动会被直接应用（客户端日志 "External change applied to session"）。
+ * 切换账号：原子写入活动会话文件 + 删除同目录的 "<文件>.logged-out" 登出标记；
+ * WorkBuddy 监听活动会话所在目录，外部改动会被直接应用（客户端日志 "External change applied to session"）。
  */
 
 import fs from 'node:fs';
@@ -19,6 +23,7 @@ import crypto from 'node:crypto';
 import cp from 'node:child_process';
 import { inspectToken } from './workbuddyClient.js';
 import { customExeCandidates } from './clientDirs.js';
+import { procRunningCached } from './winProc.js';
 
 // ===================== WorkBuddy 5.6+ $wbEncrypted 信封加解密 =====================
 
@@ -76,8 +81,10 @@ export async function getWorkbuddyMasterKey(clientPath) {
   if (cachedMasterKey) return cachedMasterKey;
   if (masterKeyFailAt && Date.now() - masterKeyFailAt < KEY_RETRY_MS) return null;
   if (masterKeyInflight) return masterKeyInflight;
-  const exe = clientPath || detectWorkbuddy().clientPath;
-  if (!exe) return null;
+  const rawExe = clientPath || detectWorkbuddy().clientPath;
+  if (!rawExe) return null;
+  // WorkBuddy 5.13.2+ 根目录 WorkBuddy.exe 为多版本启动器 stub，真正 Electron 主程序在 versions\<ver>\WorkBuddy-app.exe
+  const exe = resolveWorkbuddyElectronExe(rawExe);
   // #52 防线：被污染的缓存值（如 workbuddy-switch 的 exe）绝不能拉起——非 Electron
   // 程序不消费 -e 参数，会弹出自己的 GUI 窗口 2 秒后被 kill（报告者实测复现现象）。
   if (!looksLikeWbElectronClient(exe)) {
@@ -180,7 +187,8 @@ export async function decryptSessionJson(session, clientPath) {
 
 // ===================== 凭据与会话管理 =====================
 
-export function workbuddyAuthDir() {
+/** 旧版凭据目录（WorkBuddy < 5.13.0，及未迁移的 WorkBuddy AI / CodeBuddy） */
+export function workbuddyLegacyAuthDir() {
   const home = os.homedir();
   const tail = ['CodeBuddyExtension', 'Data', 'Public', 'auth'];
   if (process.platform === 'win32') {
@@ -188,6 +196,39 @@ export function workbuddyAuthDir() {
   }
   if (process.platform === 'darwin') return path.join(home, 'Library', 'Application Support', ...tail);
   return path.join(process.env.XDG_DATA_HOME || path.join(home, '.local', 'share'), ...tail);
+}
+
+/** WorkBuddy 5.13.0+ 新版凭据目录（与官方 runtime-context2 / auth-storage-location 保持一致） */
+export function workbuddyConfigAuthDir(isIntl = false) {
+  if (isIntl) {
+    const custom = process.env.WORKBUDDY_AI_CONFIG_DIR?.trim();
+    return path.join(custom || path.join(os.homedir(), '.workbuddy-ai'), 'auth');
+  }
+  const custom = process.env.WORKBUDDY_CONFIG_DIR?.trim();
+  return path.join(custom || path.join(os.homedir(), '.workbuddy'), 'auth');
+}
+
+/** 对齐 WorkBuddy 5.13+ resolveSettledState：目标文件、登出标记或 .migrated 任一存在即视为已迁移 */
+function hasSettledAuthState(dir, fileName) {
+  if (!dir || !fileName) return false;
+  const target = path.join(dir, fileName);
+  try {
+    return fs.existsSync(target) || fs.existsSync(`${target}.logged-out`) || fs.existsSync(`${target}.migrated`);
+  } catch {
+    return false;
+  }
+}
+
+/** 按会话文件名解析当前生效的认证目录（已迁移走新目录，未迁移回退旧目录） */
+export function workbuddyAuthDirFor(fileName = 'workbuddy-desktop.info') {
+  const isIntl = /desktop-ai\.info$/i.test(String(fileName || ''));
+  const cfgDir = workbuddyConfigAuthDir(isIntl);
+  if (hasSettledAuthState(cfgDir, fileName)) return cfgDir;
+  return workbuddyLegacyAuthDir();
+}
+
+export function workbuddyAuthDir() {
+  return workbuddyAuthDirFor('workbuddy-desktop.info');
 }
 
 const CURRENT_RE = /^[a-z0-9-]+\.info$/i;           // workbuddy-desktop.info
@@ -244,30 +285,44 @@ export async function sessionToAccount(rawSession, source, clientPath) {
  * @returns {{ dir, accounts: Array<{...账号记录, current: boolean, file, fileTime}>, errors }}
  */
 export async function readWorkbuddySessions(options = {}) {
-  const dir = options.dir || workbuddyAuthDir();
+  const explicitDir = options.dir || null;
+  const activeCnDir = explicitDir || workbuddyAuthDirFor('workbuddy-desktop.info');
+  const activeIntlDir = explicitDir || workbuddyAuthDirFor('workbuddy-desktop-ai.info');
+  const legacyDir = explicitDir || workbuddyLegacyAuthDir();
+  const dirs = explicitDir
+    ? [explicitDir]
+    : [...new Set([workbuddyConfigAuthDir(false), workbuddyConfigAuthDir(true), legacyDir])];
   const clientPath = options.clientPath !== undefined ? options.clientPath : detectWorkbuddy().clientPath;
-  const out = { dir, accounts: [], errors: [] };
-  let names = [];
-  try { names = fs.readdirSync(dir); } catch { return out; }
+  const out = { dir: activeCnDir, accounts: [], errors: [] };
   const byUid = new Map();
   // 密钥只取一次给整个目录用：缓存未命中时首个加密文件触发一次子进程（异步不阻塞），
   // 之后的文件全部走内存缓存；明文文件在密钥不可用时仍可正常收割
   let keyPromise = null;
-  for (const name of names) {
-    if (!CURRENT_RE.test(name) && !HISTORY_RE.test(name)) continue;
-    const file = path.join(dir, name);
-    try {
-      const current = !HISTORY_RE.test(name);
-      if (current && fs.existsSync(`${file}.logged-out`)) continue;   // 已登出
-      const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
-      const rec = await sessionToAccount(parsed, current ? 'WorkBuddy 当前登录' : 'WorkBuddy 历史会话', clientPath);
-      if (!rec) continue;
-      const fileTime = fs.statSync(file).mtimeMs;
-      const item = { ...rec, current, file, fileTime };
-      const prev = byUid.get(rec.uid);
-      if (!prev || (current && !prev.current) || (current === prev.current && fileTime > prev.fileTime)) byUid.set(rec.uid, item);
-    } catch (e) {
-      out.errors.push({ file, error: e.message });
+  for (const dir of dirs) {
+    let names = [];
+    try { names = fs.readdirSync(dir); } catch { continue; }
+    for (const name of names) {
+      if (!CURRENT_RE.test(name) && !HISTORY_RE.test(name)) continue;
+      const file = path.join(dir, name);
+      try {
+        let current = !HISTORY_RE.test(name);
+        if (!explicitDir && current) {
+          // 5.13.0+ 迁移完成后，旧目录中的同名文件不再是活跃会话，降级为历史会话以便保留导入能力而不抢占「客户端当前」
+          const lower = name.toLowerCase();
+          if (lower === 'workbuddy-desktop.info' && path.resolve(dir) !== path.resolve(activeCnDir)) current = false;
+          else if (lower === 'workbuddy-desktop-ai.info' && path.resolve(dir) !== path.resolve(activeIntlDir)) current = false;
+        }
+        if (current && fs.existsSync(`${file}.logged-out`)) continue;   // 已登出
+        const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+        const rec = await sessionToAccount(parsed, current ? 'WorkBuddy 当前登录' : 'WorkBuddy 历史会话', clientPath);
+        if (!rec) continue;
+        const fileTime = fs.statSync(file).mtimeMs;
+        const item = { ...rec, current, file, fileTime };
+        const prev = byUid.get(rec.uid);
+        if (!prev || (current && !prev.current) || (current === prev.current && fileTime > prev.fileTime)) byUid.set(rec.uid, item);
+      } catch (e) {
+        out.errors.push({ file, error: e.message });
+      }
     }
   }
   void keyPromise;
@@ -327,22 +382,81 @@ const CLIENT_CANDIDATES = process.platform === 'win32'
 let discoveredClientPath = null;   // 异步发现到的自定义安装路径（进程内缓存）
 let discoverPromise = null;        // 在途去重
 
+/**
+ * WorkBuddy 5.13.2+ 启动器解析：根目录 WorkBuddy.exe（~545KB）是原生启动器 stub，
+ * 真正 Electron 主程序位于 versions\<activeVersion>\WorkBuddy-app.exe（由 activation.record 指向）。
+ * 零子进程纯文件系统解析，非启动器形态原样返回。
+ */
+export function resolveWorkbuddyElectronExe(exePath) {
+  const p = String(exePath || '');
+  if (!p || process.platform !== 'win32') return p;
+  const base = path.basename(p);
+  if (/^WorkBuddy-app\.exe$/i.test(base)) return p;
+  if (!/^WorkBuddy\.exe$/i.test(base)) return p;
+  const dir = path.dirname(p);
+  const versionsDir = path.join(dir, 'versions');
+  try {
+    if (!fs.statSync(versionsDir).isDirectory()) return p;
+  } catch {
+    return p;
+  }
+  // ① 优先读 activation.record（WB-ACTIVATION-1 格式第 4 行为当前激活版本号）
+  try {
+    const lines = fs.readFileSync(path.join(dir, 'activation.record'), 'utf8')
+      .split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+    const activeVer = (lines[0] === 'WB-ACTIVATION-1' ? lines[3] : null)
+      || lines.find((l) => /^\d+\.\d+\.\d+/.test(l));
+    if (activeVer) {
+      const candidate = path.join(versionsDir, activeVer, 'WorkBuddy-app.exe');
+      if (fs.existsSync(candidate)) return candidate;
+    }
+  } catch { /* 回退扫描 versions 目录 */ }
+  // ② 回退：扫 versions 下非隐藏子目录，取最高版本号里的 WorkBuddy-app.exe
+  try {
+    const parseVer = (v) => v.split(/[.+-]/).map((s) => (/^\d+$/.test(s) ? Number(s) : 0));
+    const cmpVer = (a, b) => {
+      const pa = parseVer(a);
+      const pb = parseVer(b);
+      for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+        const diff = (pb[i] || 0) - (pa[i] || 0);
+        if (diff !== 0) return diff;
+      }
+      return b.localeCompare(a);
+    };
+    const vers = fs.readdirSync(versionsDir, { withFileTypes: true })
+      .filter((d) => d.isDirectory() && !d.name.startsWith('.'))
+      .map((d) => d.name)
+      .sort(cmpVer);
+    for (const ver of vers) {
+      const candidate = path.join(versionsDir, ver, 'WorkBuddy-app.exe');
+      if (fs.existsSync(candidate)) return candidate;
+    }
+  } catch { /* 原样返回 */ }
+  return p;
+}
+
+/** 轮询口径（/api/status 用）：读 winProc 10s 快照，零阻塞；覆盖 5.13.2+ 的 WorkBuddy-app.exe */
+export function workbuddyRunningCached() {
+  return procRunningCached(['WorkBuddy.exe', 'WorkBuddy-app.exe', 'WorkBuddyAI.exe', 'CodeBuddy CN.exe', 'CodeBuddy.exe']);
+}
+
 /** 候选 exe 是否像「真 WorkBuddy/CodeBuddy Electron 客户端」（issue #52 防误判闸）：
  *  - 文件名排除：同厂工具（workbuddy-switch 等）名字里带产品词但不是客户端；
  *  - Electron 二进制校验：真客户端内嵌 electron.exe 图标资源，Rust/原生 GUI 程序没有——
  *    零子进程（读文件字节，不起进程），误判的代价是 getWorkbuddyMasterKey 把
  *    非 Electron exe 当 Electron 拉起来（弹自己的 GUI 窗口 2 秒后被 kill，#52 现象）。 */
-function looksLikeWbElectronClient(exePath) {
+export function looksLikeWbElectronClient(exePath) {
   const p = String(exePath || '');
   const base = path.basename(p).replace(/\.exe$/i, '');
   // 文件名黑名单：第三方/衍生工具（不区分大小写，workbuddy-switch / wb-switch-rust 等全拦）
   if (/switch|launcher|uninstall|setup|crashpad|updater|squirrel/i.test(base)) return false;
   // Electron 指纹：官方客户端由 electron-builder 打包，exe 内嵌 'Electron' 的 PE 资源段。
-  // 读文件头 2MB 扫 ASCII 'Electron'——Electron exe 必中，Rust/Go/原生 GUI 基本不会误含。
+  // WorkBuddy 5.13.2 / WorkBuddyAI 实测首个 ASCII 'Electron' 偏移在 2,140,936（超出旧 2MB 上限约 43KB），
+  // 因此扫描前 8MB——仍属零子进程本地读，且 Rust/Go/原生 GUI 不会误含。
   try {
     const fd = fs.openSync(p, 'r');
     try {
-      const buf = Buffer.alloc(2 * 1024 * 1024);
+      const buf = Buffer.alloc(8 * 1024 * 1024);
       const bytes = fs.readSync(fd, buf, 0, buf.length, 0);
       return buf.slice(0, bytes).includes('Electron');
     } finally { fs.closeSync(fd); }
@@ -382,7 +496,7 @@ export function warmWorkbuddyClientPath() {
       // ② 运行中的进程路径（客户端已启动但注册表没写 DisplayIcon 的情况）——同闸
       const ps = await new Promise((resolve) => {
         cp.execFile('powershell', ['-NoProfile', '-NonInteractive', '-Command',
-          "Get-Process -Name 'WorkBuddy','WorkBuddyAI','CodeBuddy*' -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Path -Unique"],
+          "Get-Process -Name 'WorkBuddy','WorkBuddy-app','WorkBuddyAI','CodeBuddy*' -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Path -Unique"],
           { encoding: 'utf8', windowsHide: true, timeout: 4000 },
           (err, stdout) => resolve(err ? '' : String(stdout)));
       });
@@ -428,17 +542,23 @@ export function detectWorkbuddy() {
   // 绝不在此调 readWorkbuddySessions——那会对加密会话起子进程解密（异步），
   // 而 detectWorkbuddy 是同步函数且被 /api/status 每轮调用，解密等待会拖慢状态轮
   let signedIn = false;
-  if (dirExists) {
-    const curFile = path.join(dir, 'workbuddy-desktop.info');
-    try { signedIn = fs.existsSync(curFile) && !fs.existsSync(`${curFile}.logged-out`); } catch { /* 保持 false */ }
-    if (!signedIn) {
-      // 多认证 ID 形态（Tencent-Cloud.*.info 等非固定名）：目录里任一无登出标记的 .info 即视为登录态
+  const cnFile = path.join(dir, 'workbuddy-desktop.info');
+  const intlDir = workbuddyAuthDirFor('workbuddy-desktop-ai.info');
+  const intlFile = path.join(intlDir, 'workbuddy-desktop-ai.info');
+  try { signedIn = fs.existsSync(cnFile) && !fs.existsSync(`${cnFile}.logged-out`); } catch { /* 保持 false */ }
+  if (!signedIn) {
+    try { signedIn = fs.existsSync(intlFile) && !fs.existsSync(`${intlFile}.logged-out`); } catch { /* 保持 false */ }
+  }
+  if (!signedIn && dirExists) {
+    // 多认证 ID 形态（Tencent-Cloud.*.info 等非固定名）：目录里任一无登出标记的 .info 即视为登录态
+    for (const scanDir of new Set([dir, workbuddyLegacyAuthDir()])) {
       try {
-        for (const name of fs.readdirSync(dir)) {
-          if (!CURRENT_RE.test(name) || name === 'workbuddy-desktop.info') continue;
+        for (const name of fs.readdirSync(scanDir)) {
+          if (!CURRENT_RE.test(name) || name === 'workbuddy-desktop.info' || name === 'workbuddy-desktop-ai.info') continue;
           if (HISTORY_RE.test(name)) continue;
-          if (!fs.existsSync(path.join(dir, `${name}.logged-out`))) { signedIn = true; break; }
+          if (!fs.existsSync(path.join(scanDir, `${name}.logged-out`))) { signedIn = true; break; }
         }
+        if (signedIn) break;
       } catch { /* 保持 false */ }
     }
   }
@@ -526,12 +646,11 @@ export function buildWorkbuddySession(account) {
 export async function writeWorkbuddySession(account, { clientPath } = {}) {
   const s = account.meta?.session?.account ? account.meta.session : buildWorkbuddySession(account);
   if (!s?.account) throw new Error('该账号缺少 WorkBuddy 会话信息，请从本机重新导入后再切换');
-  const dir = workbuddyAuthDir();
-  fs.mkdirSync(dir, { recursive: true });
 
   const isIntlAccount = account.provider === 'workbuddy-intl' || s.auth?.domain?.includes('.ai');
   const primaryFileName = isIntlAccount ? 'workbuddy-desktop-ai.info' : 'workbuddy-desktop.info';
-  const primaryFile = path.join(dir, primaryFileName);
+  const primaryDir = workbuddyAuthDirFor(primaryFileName);
+  const primaryFile = path.join(primaryDir, primaryFileName);
   let previousUid = null;
   try { previousUid = JSON.parse(fs.readFileSync(primaryFile, 'utf8'))?.account?.uid || null; } catch {}
 
@@ -542,11 +661,14 @@ export async function writeWorkbuddySession(account, { clientPath } = {}) {
   let masterKey = await getWorkbuddyMasterKey(clientPath);
 
   // 待写入的文件列表：国际版优先写 workbuddy-desktop-ai.info 并兼顾 workbuddy-desktop.info；国内版写 workbuddy-desktop.info
+  // 每个文件名独立解析其当前生效目录（5.13.0+ 已迁移的走 ~/.workbuddy/auth，未迁移的走旧目录）
   const targetFiles = isIntlAccount
     ? ['workbuddy-desktop-ai.info', 'workbuddy-desktop.info']
     : ['workbuddy-desktop.info'];
 
   for (const fileName of targetFiles) {
+    const dir = workbuddyAuthDirFor(fileName);
+    fs.mkdirSync(dir, { recursive: true });
     const file = path.join(dir, fileName);
     let isEncryptedTemplate = isWbEncrypted(rawAuth.accessToken) || isWbEncrypted(rawAuth.refreshToken);
     let templateEnv = {};
