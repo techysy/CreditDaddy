@@ -22,7 +22,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import cp from 'node:child_process';
 import { inspectToken } from './workbuddyClient.js';
-import { customExeCandidates } from './clientDirs.js';
+import { customExeCandidates, customInstallDir } from './clientDirs.js';
 
 // ===================== WorkBuddy 5.6+ $wbEncrypted 信封加解密 =====================
 
@@ -80,18 +80,22 @@ export async function getWorkbuddyMasterKey(clientPath) {
   if (cachedMasterKey) return cachedMasterKey;
   if (masterKeyFailAt && Date.now() - masterKeyFailAt < KEY_RETRY_MS) return null;
   if (masterKeyInflight) return masterKeyInflight;
-  const exe = clientPath || detectWorkbuddy().clientPath;
-  if (!exe) return null;
+  const rawExe = clientPath || detectWorkbuddy().clientPath;
+  if (!rawExe) return null;
+  // 5.12.1+/5.13+ 顶层 WorkBuddy.exe 仅是原生启动器，真正的 Electron 主程序在 versions/<版本>/WorkBuddy-app.exe
+  const exe = resolveWorkbuddyElectronExe(rawExe);
   // #52 防线：被污染的缓存值（如 workbuddy-switch 的 exe）绝不能拉起——非 Electron
   // 程序不消费 -e 参数，会弹出自己的 GUI 窗口 2 秒后被 kill（报告者实测复现现象）。
-  if (!looksLikeWbElectronClient(exe)) {
+  if (!exe || !looksLikeWbElectronClient(exe)) {
     masterKeyFailAt = Date.now();
     return null;
   }
 
   const code = [
-    "const b = process._linkedBinding('electron_browser_workbuddy_storage');",
-    "const p = JSON.parse(b.loggerGet());",
+    "let b;",
+    "try { b = process._linkedBinding('electron_browser_workbuddy_storage'); } catch {}",
+    "if (!b) { try { b = require('electron').workbuddyStorage; } catch {} }",
+    "const p = b && typeof b.loggerGet === 'function' ? JSON.parse(b.loggerGet()) : null;",
     "if (p && typeof p.atRestSecretKey === 'string') process.stdout.write(p.atRestSecretKey);",
   ].join('\n');
   masterKeyInflight = new Promise((resolve) => {
@@ -407,6 +411,23 @@ const CLIENT_CANDIDATES = process.platform === 'win32'
 let discoveredClientPath = null;   // 异步发现到的自定义安装路径（进程内缓存）
 let discoverPromise = null;        // 在途去重
 
+const CLIENT_BLACKLIST_RE = /switch|launcher|uninstall|setup|crashpad|updater|squirrel/i;
+
+function compareVersionDesc(a, b) {
+  const split = (s) => {
+    const [ver, ...rest] = String(s).split('-');
+    return [ver.split('.').map((n) => Number(n) || 0), rest.join('-')];
+  };
+  const [av, ar] = split(a);
+  const [bv, br] = split(b);
+  for (let i = 0; i < Math.max(av.length, bv.length); i++) {
+    if ((av[i] || 0) !== (bv[i] || 0)) return (bv[i] || 0) - (av[i] || 0);
+  }
+  const an = Number(ar), bn = Number(br);
+  if (Number.isFinite(an) && Number.isFinite(bn) && an !== bn) return bn - an;
+  return br.localeCompare(ar);
+}
+
 /** 候选 exe 是否像「真 WorkBuddy/CodeBuddy Electron 客户端」（issue #52 防误判闸）：
  *  - 文件名排除：同厂工具（workbuddy-switch 等）名字里带产品词但不是客户端；
  *  - Electron 二进制校验：真客户端内嵌 electron.exe 图标资源，Rust/原生 GUI 程序没有——
@@ -416,7 +437,7 @@ function looksLikeWbElectronClient(exePath) {
   const p = String(exePath || '');
   const base = path.basename(p).replace(/\.exe$/i, '');
   // 文件名黑名单：第三方/衍生工具（不区分大小写，workbuddy-switch / wb-switch-rust 等全拦）
-  if (/switch|launcher|uninstall|setup|crashpad|updater|squirrel/i.test(base)) return false;
+  if (CLIENT_BLACKLIST_RE.test(base)) return false;
   // Electron 指纹：官方客户端由 electron-builder 打包，exe 内嵌 'Electron' 的 PE 资源段。
   // 读文件头 2MB 扫 ASCII 'Electron'——Electron exe 必中，Rust/Go/原生 GUI 基本不会误含。
   try {
@@ -427,6 +448,80 @@ function looksLikeWbElectronClient(exePath) {
       return buf.slice(0, bytes).includes('Electron');
     } finally { fs.closeSync(fd); }
   } catch { return false; }
+}
+
+/**
+ * 扫描 <installDir>/versions/<版本号>/ 下的真实客户端主程序（WorkBuddy 5.12.1+/5.13+）：
+ * 按语义版本号降序选取最新版本目录下的 WorkBuddy-app.exe / WorkBuddyAI-app.exe。
+ */
+function resolveVersionedExe(installDir, hintName = '', { requireElectron = false } = {}) {
+  const versionsDir = path.join(installDir, 'versions');
+  if (!isDir(versionsDir)) return null;
+  let versions = [];
+  try {
+    versions = fs.readdirSync(versionsDir, { withFileTypes: true })
+      .filter((e) => e.isDirectory() && /^\d+(\.\d+)*/.test(e.name))
+      .map((e) => e.name)
+      .sort(compareVersionDesc);
+  } catch { return null; }
+
+  const hint = String(hintName || '').replace(/\.exe$/i, '').replace(/-app$/i, '');
+  const names = /^workbuddyai$/i.test(hint)
+    ? ['WorkBuddyAI-app.exe', 'WorkBuddy-app.exe', 'WorkBuddyAI.exe']
+    : /^workbuddy$/i.test(hint)
+      ? ['WorkBuddy-app.exe', 'WorkBuddy.exe']
+      : hint
+        ? [`${hint}-app.exe`, `${hint}.exe`, 'WorkBuddy-app.exe', 'WorkBuddyAI-app.exe']
+        : ['WorkBuddy-app.exe', 'WorkBuddyAI-app.exe', 'WorkBuddy.exe', 'WorkBuddyAI.exe'];
+
+  for (const ver of versions) {
+    for (const name of names) {
+      const cand = path.join(versionsDir, ver, name);
+      try {
+        if (!fs.existsSync(cand)) continue;
+        if (!requireElectron || looksLikeWbElectronClient(cand)) return cand;
+      } catch {}
+    }
+  }
+  return null;
+}
+
+/**
+ * 把客户端安装目录或顶层启动器（WorkBuddy.exe / WorkBuddy.app）解析到真正可运行
+ * ELECTRON_RUN_AS_NODE 的 Electron 主程序（5.12.1+/5.13+ 为 versions/<ver>/WorkBuddy-app.exe）。
+ */
+export function resolveWorkbuddyElectronExe(exeOrDir) {
+  const p = String(exeOrDir || '').trim();
+  if (!p) return null;
+
+  if (p.toLowerCase().endsWith('.app') && isDir(p)) {
+    const bundleName = path.basename(p, '.app');
+    for (const name of [bundleName, 'WorkBuddy', 'WorkBuddy AI', 'WorkBuddyAI']) {
+      const bin = path.join(p, 'Contents', 'MacOS', name);
+      try { if (fs.existsSync(bin)) return bin; } catch {}
+    }
+    return null;
+  }
+
+  if (isDir(p)) {
+    const versioned = resolveVersionedExe(p, '', { requireElectron: true });
+    if (versioned) return versioned;
+    for (const name of ['WorkBuddy.exe', 'WorkBuddyAI.exe', 'CodeBuddy CN.exe', 'CodeBuddy.exe']) {
+      const cand = path.join(p, name);
+      try { if (fs.existsSync(cand) && looksLikeWbElectronClient(cand)) return cand; } catch {}
+    }
+    return null;
+  }
+
+  const base = path.basename(p).replace(/\.exe$/i, '');
+  if (CLIENT_BLACKLIST_RE.test(base)) return null;
+
+  // 顶层 WorkBuddy.exe / WorkBuddyAI.exe 可能是轻量启动器：优先解析同目录 versions/<ver>/*-app.exe
+  if (!/-app$/i.test(base)) {
+    const versioned = resolveVersionedExe(path.dirname(p), base, { requireElectron: true });
+    if (versioned) return versioned;
+  }
+  try { return fs.existsSync(p) ? p : null; } catch { return null; }
 }
 
 /** 异步预热：注册表 / 进程探测（唯一允许起子进程的地方，且绝不阻塞调用方）。
@@ -440,35 +535,37 @@ export function warmWorkbuddyClientPath() {
       // ① 注册表 Uninstall 键：DisplayIcon / InstallLocation 指向真实安装目录。
       //    /f 模糊搜索会误命中名字含产品词的第三方工具（#52：workbuddy-switch 的
       //    DisplayIcon 指 wb-switch-rust.exe，曾被当客户端缓存 → 反复弹窗），
-      //    所以命中后必须过 looksLikeWbElectronClient 双闸才入缓存。
+      //    所以命中后必须经 resolveWorkbuddyElectronExe + looksLikeWbElectronClient 双闸才入缓存。
       const out = await new Promise((resolve) => {
         cp.execFile('reg', ['query', 'HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall', '/s', '/f', 'WorkBuddy', '/d'],
           { encoding: 'utf8', windowsHide: true, timeout: 4000, maxBuffer: 2 * 1024 * 1024 },
           (err, stdout) => resolve(err ? '' : String(stdout)));
       });
-      let hits = String(out).match(/DisplayIcon\s+REG_SZ\s+([^\r\n]+)/gi) || [];
+      let hits = String(out).match(/(?:DisplayIcon|InstallLocation)\s+REG_SZ\s+([^\r\n]+)/gi) || [];
       // CodeBuddy 是另一个产品名，再查一次
       const out2 = await new Promise((resolve) => {
         cp.execFile('reg', ['query', 'HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall', '/s', '/f', 'CodeBuddy', '/d'],
           { encoding: 'utf8', windowsHide: true, timeout: 4000, maxBuffer: 2 * 1024 * 1024 },
           (err, stdout) => resolve(err ? '' : String(stdout)));
       });
-      hits = hits.concat(String(out2).match(/DisplayIcon\s+REG_SZ\s+([^\r\n]+)/gi) || []);
+      hits = hits.concat(String(out2).match(/(?:DisplayIcon|InstallLocation)\s+REG_SZ\s+([^\r\n]+)/gi) || []);
       for (const line of hits) {
         // DisplayIcon 常见值：D:\Apps\WorkBuddy\WorkBuddy.exe / "...\WorkBuddy.exe",0
-        const raw = line.replace(/^DisplayIcon\s+REG_SZ\s+/i, '').trim().replace(/^"(.*)"(?:,\d+)?$/, '$1').replace(/,\d+$/, '');
-        if (/\.exe$/i.test(raw) && fs.existsSync(raw) && looksLikeWbElectronClient(raw)) { discoveredClientPath = raw; return; }
+        const raw = line.replace(/^(?:DisplayIcon|InstallLocation)\s+REG_SZ\s+/i, '').trim().replace(/^"(.*)"(?:,\d+)?$/, '$1').replace(/,\d+$/, '');
+        const resolved = resolveWorkbuddyElectronExe(raw);
+        if (resolved && looksLikeWbElectronClient(resolved)) { discoveredClientPath = resolved; return; }
       }
-      // ② 运行中的进程路径（客户端已启动但注册表没写 DisplayIcon 的情况）——同闸
+      // ② 运行中的进程路径（客户端已启动但注册表没写 DisplayIcon 的情况，兼容 5.12+/5.13+ WorkBuddy-app.exe）——同闸
       const ps = await new Promise((resolve) => {
         cp.execFile('powershell', ['-NoProfile', '-NonInteractive', '-Command',
-          "Get-Process -Name 'WorkBuddy','WorkBuddyAI','CodeBuddy*' -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Path -Unique"],
+          "Get-Process -Name 'WorkBuddy*','CodeBuddy*' -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Path -Unique"],
           { encoding: 'utf8', windowsHide: true, timeout: 4000 },
           (err, stdout) => resolve(err ? '' : String(stdout)));
       });
       for (const line of String(ps).split(/\r?\n/)) {
         const p = line.trim();
-        if (/\.exe$/i.test(p) && fs.existsSync(p) && looksLikeWbElectronClient(p)) { discoveredClientPath = p; return; }
+        const resolved = resolveWorkbuddyElectronExe(p);
+        if (resolved && looksLikeWbElectronClient(resolved)) { discoveredClientPath = resolved; return; }
       }
     } catch { /* 探测失败只是保持「未发现」，不影响既有候选路径判定 */ }
   })().finally(() => { discoverPromise = null; });
@@ -477,6 +574,21 @@ export function warmWorkbuddyClientPath() {
 
 /** 测试用：注入/清除自定义安装路径缓存 */
 export function _setDiscoveredClientPathForTest(p) { discoveredClientPath = p || null; }
+
+function winClientCandidates() {
+  const local = process.env.LOCALAPPDATA || path.join(userHomeDir(), 'AppData', 'Local');
+  const pf = process.env.ProgramFiles || 'C:\\Program Files';
+  const pf86 = process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)';
+  return [
+    ...CLIENT_CANDIDATES.map((cand) => path.join(local, ...cand)),
+    path.join(pf, 'WorkBuddy', 'WorkBuddy.exe'),
+    path.join(pf, 'WorkBuddyAI', 'WorkBuddyAI.exe'),
+    path.join(pf, 'CodeBuddy CN', 'CodeBuddy CN.exe'),
+    path.join(pf, 'CodeBuddy', 'CodeBuddy.exe'),
+    path.join(pf86, 'WorkBuddy', 'WorkBuddy.exe'),
+    path.join(pf86, 'WorkBuddyAI', 'WorkBuddyAI.exe'),
+  ];
+}
 
 /**
  * 本机 WorkBuddy / CodeBuddy 客户端探测（面板「客户端：未安装」提示与切换拦截用）。
@@ -489,16 +601,25 @@ export function detectWorkbuddy() {
   let dirExists = false;
   try { dirExists = fs.statSync(dir).isDirectory(); } catch { /* 未安装 / 从未登录 */ }
   let clientPath = null;
-  for (const cand of CLIENT_CANDIDATES) {
-    const p = process.platform === 'win32' && Array.isArray(cand)
-      ? path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), ...cand)
-      : cand;
-    try { if (fs.existsSync(p)) { clientPath = p; break; } } catch { /* 下一个候选 */ }
+  const candidates = process.platform === 'win32' ? winClientCandidates() : CLIENT_CANDIDATES;
+  for (const p of candidates) {
+    try {
+      if (fs.existsSync(p)) { clientPath = p; break; }
+      if (process.platform === 'win32') {
+        const versioned = resolveVersionedExe(path.dirname(p), path.basename(p, '.exe'));
+        if (versioned) { clientPath = versioned; break; }
+      }
+    } catch { /* 下一个候选 */ }
   }
-  // 自定义安装目录（面板设置手填，2026-11-30 通用机制）优先于固定候选与自动发现
+  // 自定义安装目录（面板设置手填，2026-11-30 通用机制）优先于自动发现
   if (!clientPath) {
     const custom = customExeCandidates('workbuddy').find((p) => { try { return fs.existsSync(p); } catch { return false; } });
-    if (custom) clientPath = custom;
+    if (custom) {
+      clientPath = custom;
+    } else {
+      const cdir = customInstallDir('workbuddy');
+      if (cdir) clientPath = resolveVersionedExe(cdir);
+    }
   }
   // 固定候选全落空时用异步发现的路径（自定义盘符 / 目录，issue #46）
   if (!clientPath && discoveredClientPath) {

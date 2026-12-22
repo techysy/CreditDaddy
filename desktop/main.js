@@ -2349,8 +2349,14 @@ function registerAuthWindowIpc() {
       const os = require('node:os');
       const fs = require('node:fs');
       const local = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
+      const pf = process.env.ProgramFiles || 'C:\\Program Files';
       const names = String(flavor || 'cn') === 'intl' ? ['WorkBuddyAI'] : ['WorkBuddy'];
-      for (const cand of [...await customClientCands('workbuddy', names), ...names.map((n) => path.join(local, 'Programs', n, n + '.exe'))]) {
+      const defaults = names.flatMap((n) => [
+        path.join(local, 'Programs', n, n + '.exe'),
+        path.join(pf, n, n + '.exe'),
+        path.join(local, n, n + '.exe'),
+      ]);
+      for (const cand of [...await customClientCands('workbuddy', names), ...defaults]) {
         if (process.platform === 'win32' && fs.existsSync(cand)) {
           const err = await shell.openPath(cand);
           if (!err) return { ok: true };
