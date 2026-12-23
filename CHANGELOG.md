@@ -5,6 +5,7 @@
 ---
 
 ## [Unreleased]
+- **「飞书交流群」菜单图标改用飞书线框 SVG**：右上角菜单里的飞书交流群入口此前用 Lucide 纸飞机图标（`I.send`），现对齐 10Router 侧栏改用自绘飞书线框 SVG 图标（`I.feishu`，基于 IconPark Apache 2.0 `new-lark` 简化为纯描边，跟随 `currentColor`），链接与文案不变。
 - **Docker 容器镜像（CI 新增 `docker-publish` 工作流）**：此前各发布渠道只有桌面 exe/dmg、fnOS fpk、Linux 服务器版 tar.gz 与 npm 包，没有容器镜像。现补仓库根 `Dockerfile`（`node:22-alpine` 运行阶段，只带 `bin` + `src` + `package.json` + `announcements.json` + `README.md` 运行期清单，零 npm 依赖，数据目录 `/data` 即 `CREDITDADDY_HOME`，非 root 的 `node` 用户运行，带 `/api/status` 健康检查）与 `.github/workflows/docker-publish.yml`（打 `v*` tag 或手动触发，`docker/build-push-action` 构建 `linux/amd64` + `linux/arm64` 双架构推送 GHCR，tag 版打 `<版本号>` + `latest`，手动触发另出 `sha-<短commit>`；构建身份沿用 `gen-build-info.js`）。README 补「方式四：Docker 容器镜像」。
 - **AutoClaw 签到切到新版接口（1.8.9-test.5）**：上游把签到卡换成 VIP 横幅 + 连签 7 格的新样式，状态/领取也换成了 `GET /asset-operation/api/v2/checkin/card`、`POST /asset-operation/api/v2/checkin/claim`（UUID 幂等键）；旧 `task-list` / `task-complete` 在三个域名实测全 404。现在先读新卡：今日已领直接报「今日已签到」并带出积分与连签天数，未领才打新领取端点；只有新端点传输失败才回退旧路径，台账继续作第二层兜底。真机只读复验新端点返回 `claim_status=claimed`、300 积分、连签 2 天，与客户端截图一致。新增 6 条回归用例（含反向可红的路径字面量断言），串行全量 891/891。
 - **灵犀最近记录跳转与添加入口修正（1.8.9-test.4）**：仪表盘「最近记录 / 需要处理」里的灵犀账号此前按产品 id 跳到 `#lingxi`，但这里并没有独立产品页/导航按钮，点进去是一片空白；在灵犀页点「添加账号」又会弹出一个空荡荡的「浏览器登录」页签（选项过滤后空了，自动回落到 Qoder 的 `qoder.com/device/selectAccounts` 授权链接），完全不是 WPS 账号的登录方式。现在 cookie 会话签到线（灵犀 / Meoo / 豆包）的所有入口统一跳到「账号会话」`#free` 页；这类线点「添加账号」不再打开添加弹窗，而是直接引导到账号会话页对应站点的「网页版」或「粘贴捕获」，空态文案也同步改掉。新增 1 条面板挂点回归用例，i18n 四语词典补齐。

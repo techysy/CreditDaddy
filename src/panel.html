@@ -1604,8 +1604,8 @@ const I = {
   monitor: svg('<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/>'),
   clock: svg('<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5l3 2"/>'),
   msg: svg('<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>'),
-  // 纸飞机（Lucide send）：飞书交流群入口用
-  send: svg('<path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/>'),
+  // 飞书线框图标（对齐 10Router 侧栏 FeishuIcon，基于 IconPark Apache 2.0 new-lark 简化为纯描边）
+  feishu: svg('<path d="M8.5 14.5c2 0 4-1.03 5.5-2.8C18 7 20.71 8.41 22 9c-2.75 1.5-1.75 5.81-5.5 9c-2.31 1.96-4.75 2.51-7 2.5c-3.24-.01-6.07-1.62-7.5-2.8V8.5"/><path d="M2 8.5c1.38 2 4.05 4.8 7 6.8c2.95 2 6.25 3 8.5 1.7"/><path d="M16.8 8.5c-.38-1.15-1.37-3.53-3-5h-8C7.61 5.34 11.5 8 13.5 12"/>'),
   heart: svg('<path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>'),
   // 喇叭（Lucide megaphone）：顶栏公告入口
   megaphone: svg('<path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>'),
@@ -2356,9 +2356,9 @@ function initTheme() {
   withIcon('feedback-btn', I.msg);
   if ($('announcements-ico')) $('announcements-ico').innerHTML = I.megaphone;
   if ($('donate-btn')) $('donate-btn').innerHTML = I.heart;
-  // 飞书交流群（<a> 无 id，按 href 定位）——纸飞机图标
+  // 飞书交流群（<a> 无 id，按 href 定位）——飞书线框 SVG 图标
   const fsLink = document.querySelector('#hmenu-pop a[href*="applink.feishu.cn"]');
-  if (fsLink) fsLink.innerHTML = I.send + fsLink.textContent;
+  if (fsLink) fsLink.innerHTML = I.feishu + fsLink.textContent;
   // 检查更新：桌面版走应用内更新；纯浏览器（无 updater 桥）也保留入口——点开给「去 Releases 手动下载」的承接。
   $('hm-update').onclick = () => { closeHmenu(); openUpdateModal(true); };
   $('hm-restart').onclick = async () => {
