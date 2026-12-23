@@ -44,6 +44,7 @@
 | 飞牛 fnOS | `CreditDaddy-FnOS-Window-<版本>-arm.fpk` | 桌面窗口入口（ARM） |
 | 飞牛 fnOS | `CreditDaddy-FnOS-<版本>-x86.fpk` | 独立全屏 / 兼容入口（x86） |
 | 飞牛 fnOS | `CreditDaddy-FnOS-<版本>-arm.fpk` | 独立全屏 / 兼容入口（ARM） |
+| Docker | `ghcr.io/techysy/creditdaddy` | 容器镜像（linux/amd64 + linux/arm64），由 CI 在打 `v*` tag 时自动构建推送；跑同一套守护进程 + Web 面板，详见[方式四](#方式四docker-容器镜像) |
 
 > macOS 安装包未做代码签名：首次打开请在「应用程序」里**右键 → 打开**，或在终端执行 `xattr -cr /Applications/CreditDaddy.app`。
 > 飞牛 fnOS 部署自动启用密码保护，首次安装在向导中设置密码，「应用设置」中可重置。
@@ -272,6 +273,24 @@ creditdaddy import backup.json [--password 密码] # 导入备份数据（兼容
 creditdaddy umid install            # Linux / fnOS 安装 Qoder 国际版设备身份组件
 creditdaddy help                    # 查看完整命令行帮助
 ```
+
+### 方式四：Docker 容器镜像
+
+镜像由 CI 在打 `v*` tag 时自动构建并推送到 [GHCR](https://github.com/techysy/CreditDaddy/pkgs/container/creditdaddy)（`linux/amd64` + `linux/arm64` 双架构）；手动触发 `docker-publish` 工作流可先出 `sha-<短commit>` 标签验证。镜像里跑的是同一套 `bin/creditdaddy.js` 守护进程 + Web 面板（零外部依赖，只需 Node 运行时）。
+
+```bash
+docker run -d --name creditdaddy \
+  -p 47860:47860 \
+  -v creditdaddy-data:/data \
+  -e CREDITDADDY_PASSWORD='换成一个强口令' \
+  ghcr.io/techysy/creditdaddy:latest
+```
+
+- 面板：`http://<宿主机>:47860`；数据（accounts / state / settings / logs）落在卷 `/data`（即 `CREDITDADDY_HOME`），容器重建不丢账号。
+- **监听 `0.0.0.0` 时必须设 `CREDITDADDY_PASSWORD`**：未设访问密钥时任何能连到该端口的人都能读写账号 API（daemon 启动时会打警告）。
+- 只给本机用（不想暴露到局域网）可改为 `-p 127.0.0.1:47860:47860`。
+- 需要 `--host` / `--port` 时覆盖命令：`docker run ... ghcr.io/techysy/creditdaddy:latest daemon --host 0.0.0.0 --port 47860`。
+- 本机直接构建：`docker build -t creditdaddy .`（见仓库根 `Dockerfile`）。
 
 ## 本地 HTTP API
 
