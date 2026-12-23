@@ -327,8 +327,8 @@ async function runTickNow(opts) {
 
 async function runTickInner(opts) {
   const allAccounts = await loadAccounts();
-  // workbuddy-intl 无 checkin 动作（providers.js 的 intl 分支已删），providers 过滤天然跳过；
-  // trae-intl 同理（ug 签到接口只在国内站注册，国际号连排程都不进——10R traeCheckin 同口径）。
+  // workbuddy-intl 与国内版共用 checkinWorkbuddy（WorkBuddy AI 5.12.5 实测同协议每日签到有效）；
+  // trae-intl 的 ug 签到接口只在国内站注册，国际号连排程都不进（10R traeCheckin 同口径）。
   // 「活跃请求」全局开关随该机制一并删除（设置项不再读写）
   // 自动轮（定时 / 引导 / CLI 全量）不碰小浣熊：上游强制每次过人机滑块，无人值守只会
   // 反复弹窗且无法完成；手动单领（onlyAccountId）与手动「领取全部」（manual）继续可用。
@@ -542,6 +542,7 @@ export function stopScheduler() {
   nextTickAt = null;
   clearZcodeTimers();
   clearDailyPlanTimers();
+  stopQuotaWatch();
 }
 
 
@@ -591,4 +592,94 @@ export function startWebSessionWatch() {
   setTimeout(tick, 45 * 1000).unref?.();   // 启动 45 秒后先跑一轮首检
   wsWatchTimer = setInterval(tick, WS_WATCH_INTERVAL_MS);
   wsWatchTimer.unref?.();
+  // 额度线探活与它同节奏启动（错开 75 秒，别和 Qoder 首检挤在同一时刻打上游）
+  setTimeout(() => startQuotaWatch(), 75 * 1000).unref?.();
+}
+
+// ── 额度线探活（2026-12-20 盘点补的缺口）──
+// 签到线每 2 小时被签到轮扫一遍，凭据失效当场就在卡片上现形；但**没有签到动作**的线
+// （ZCode / 千问办公 / 反重力 / mirasim / catpaw …）只在面板打开时才读额度——面板关着
+// 就没人看，凭据过期后状态一直冻在最后一次结果上（实测 7 个号冻了一个月，无一提醒）。
+// 这里给它们补一个低频心跳：读一次额度，结果落 meta.lastProbe（与网页会话站点同一份
+// 三态：ok / warn / dead），面板与日志据此报「凭据失效」而不是静默停住。
+//   - 凭据失效（e.auth，401/403 一类）→ dead：卡片标红 + 写一条提醒日志
+//   - 其他失败（网络抖动 / 上游 5xx）→ warn：不判死，下一轮再试，避免一次抖动误报
+//   - 成功 → ok：清掉上次的红/黄（网站恢复、用户重新导入后自动复活）
+// dead 之后降频到 QW_DEAD_RETRY_MS 再试（少打上游，又能自愈），由 shouldQuotaProbe 统一判定。
+let qwWatchTimer = null;
+export const QUOTA_WATCH_INTERVAL_MS = 6 * 3600 * 1000;   // 常规每 6 小时一检
+export const QW_DEAD_RETRY_MS = 12 * 3600 * 1000;         // 已判死的号 12 小时才重试一次
+
+/** 该账号是否需要探活：只管「没有签到动作」且注册了额度读取的线（下架线 productImpl 为 undefined，自然跳过） */
+export function isQuotaWatchAccount(account) {
+  const provider = String(account?.provider || '');
+  if (!provider) return false;
+  const impl = productImpl(provider);
+  return Boolean(impl && typeof impl.quota === 'function' && typeof impl.checkin !== 'function');
+}
+
+/** 这轮要不要真打上游：没有记录或已到重试时间才打 */
+export function shouldQuotaProbe(account, nowMs = Date.now()) {
+  const lp = account?.meta?.lastProbe;
+  if (!lp || lp.ok) return true;
+  const at = Date.parse(lp.at || '');
+  if (!Number.isFinite(at)) return true;
+  const wait = lp.status === 'dead' ? QW_DEAD_RETRY_MS : QUOTA_WATCH_INTERVAL_MS;
+  return (nowMs - at) >= wait;
+}
+
+/** 探活单轮（导出以便回归测试直测）。quotaImpl 可注入，缺省走 productImpl(provider).quota */
+export async function runQuotaWatchTick({ quotaImpl = null, now = () => new Date() } = {}) {
+  const accounts = (await loadAccounts()).filter(isQuotaWatchAccount);
+  let okCount = 0, warnCount = 0, deadCount = 0, skipped = 0;
+  // 「到没到重试时间」与「写进去的探测时间」必须用同一个时钟，否则注入时钟时永远对不上
+  const nowMs = now().getTime();
+  for (const account of accounts) {
+    if (!shouldQuotaProbe(account, nowMs)) { skipped += 1; continue; }
+    const label = `[${PROVIDER_LABEL[account.provider] || account.provider}] ${account.name || account.id}`;
+    // 注入的桩是函数本身；生产路径取 providers 表的 quota 方法
+    const readQuota = quotaImpl || ((a, ctx) => productImpl(a.provider).quota(a, ctx));
+    const at = now().toISOString();
+    let probe;
+    try {
+      await readQuota(account, refreshContext(account, () => {}));
+      probe = { ok: true, status: 'ok', error: null, at };
+      okCount += 1;
+    } catch (err) {
+      const dead = err?.auth === true || err?.status === 401 || err?.status === 403;
+      probe = { ok: false, status: dead ? 'dead' : 'warn', error: String(err?.message || err).slice(0, 200), at };
+      if (dead) deadCount += 1; else warnCount += 1;
+    }
+    const prev = account.meta?.lastProbe || null;
+    // 只在状态翻转时落盘 + 写日志：每 6 小时重复记同一条「仍然失效」只会把运行日志刷满
+    if (prev?.ok === probe.ok && prev?.status === probe.status && prev?.error === probe.error) continue;
+    await withAccounts((list) => {
+      const hit = list.find((x) => x.id === account.id);
+      if (hit) {
+        hit.meta = { ...(hit.meta || {}), lastProbe: probe };
+        hit.updatedAt = at;
+      }
+    }).catch(() => {});
+    if (probe.ok) {
+      logger.info('QUOTA-WATCH', '{label} 额度探活通过', { label });
+    } else if (probe.status === 'dead') {
+      logger.warn('QUOTA-WATCH', '{label} 凭据已失效（{err}）——请重新登录或重新导入该账号', { label, err: probe.error });
+    } else {
+      logger.warn('QUOTA-WATCH', '{label} 额度读取失败（{err}），稍后自动重试', { label, err: probe.error });
+    }
+  }
+  return { total: accounts.length, ok: okCount, warn: warnCount, dead: deadCount, skipped };
+}
+
+export function startQuotaWatch() {
+  if (qwWatchTimer) return;
+  const tick = () => runQuotaWatchTick().catch((e) =>
+    logger.warn('QUOTA-WATCH', '额度线探活失败:{err}', { err: e?.message || e }));
+  qwWatchTimer = setInterval(tick, QUOTA_WATCH_INTERVAL_MS);
+  qwWatchTimer.unref?.();
+}
+
+export function stopQuotaWatch() {
+  if (qwWatchTimer) clearInterval(qwWatchTimer);
+  qwWatchTimer = null;
 }

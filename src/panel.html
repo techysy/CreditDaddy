@@ -1818,9 +1818,16 @@ const PROV = {
 // 支持每日签到的产品（ZCode / mirasim / 妙手 额度靠套餐、按笔额度或滚动窗口发放，不做签到）
 // ⚠️ 办公小浣熊也在名单里：provider 挂了 checkin（providers.js 的 checkinXiaohuanxiong），
 // 不进名单就不会长出「立即领取」按钮、头部「今日已领」统计与「领取全部」（用户实测「没看到按钮」）。
-const CHECKIN_PRODUCTS = new Set(['qoder', 'workbuddy', 'trae', 'minimax', 'loomy', 'quwork', 'autoclaw', 'lobsterai', 'xiaohuanxiong']);
+const CHECKIN_PRODUCTS = new Set(['qoder', 'workbuddy', 'trae', 'minimax', 'loomy', 'dumate', 'quwork', 'autoclaw', 'lobsterai', 'xiaohuanxiong']);
 // 账号会话卡支持「立即签到」的站点：provider 在 providers.js 挂了 checkin 且非 entryOnly
 const FREE_CHECKIN_SITES = new Set(['lingxi', 'meoo', 'doubao']);
+// 「网页会话签到线」：只有账号会话页里的站点卡，没有独立产品页/导航按钮。
+// 仪表盘「最近领取 / 需要处理」按 a.product 跳 #lingxi 会落进空白视图；添加弹窗把它们
+// 当普通 OAuth 产品过滤后，浏览器登录页签里一个选项都不剩（会回落到 Qoder 的
+// device/selectAccounts 链接）。这两处统一收口到账号会话页的「网页版 / 粘贴捕获」。
+const COOKIE_SESSION_PRODUCTS = new Set(['lingxi', 'meoo', 'doubao']);
+// 跳转目的地归一化：cookie 会话线 → #free，其余保持原产品页
+const entryView = (v) => COOKIE_SESSION_PRODUCTS.has(v) ? 'free' : v;
 const CLIENT_LABEL = { qoder: 'Qoder', qwenwork: 'QwenWork', workbuddy: 'WorkBuddy', zcode: 'ZCode', mirasim: 'mirasim', catpaw: '妙手', trae: 'Trae', minimax: 'MiniMax', loomy: 'Loomy', dumate: 'DuMate', quwork: 'QuWork', autoclaw: 'AutoClaw', meoo: 'Meoo', doubao: '豆包' };
 // 产品页顶部改用「有效套餐 N/M」而不是「剩余积分」的产品（单位不是积分：Token / % / Credits）。
 // ⚠️ 只影响**产品页头部文案**；「能不能并进仪表盘剩余积分合计」由下方的 CREDIT_SUM_EXCLUDED
@@ -2496,7 +2503,6 @@ function statusOf(a) {
   // 而不是继续挂着「未领取」——豆包走本机客户端自动化通道要好几秒，只让按钮转圈、
   // 徽章不动，用户看不出系统在工作，只能干等 toast（2026-11-27 用户实测反馈）。
   if (state.busy && state.busy[a.id]) return { cls: 'pending', text: T('签到中…'), msg: '', busy: true };
-  if (a.provider === 'workbuddy-intl') return { cls: '', text: '', msg: '' };   // 国际版无签到动作（活跃领取线已删），不显示徽标
   const byProd = (state.status && state.status.todayByProduct) || {};
   const today = byProd[a.product] || (state.status && state.status.today);
   const done = state.status && state.status.todayDone && state.status.todayDone[a.id] === today;
@@ -2812,7 +2818,9 @@ function creditHtml(a) {
               ? (q.checkin.streak > 1 ? T('今日已领（连签 {n} 天）', { n: q.checkin.streak }) : T('今日已领'))
               : T('签到可得 {n} 积分', { n: q.checkin.reward || 200 }))
             + '">' + esc(q.checkin.done ? T('今日已领') : T('今日未领')) + '</span>' : '')
-          + (isClientCurrent(a) ? '<span class="pill cur" title="' + esc(CLIENT_LABEL[a.product] ? T(CLIENT_LABEL[a.product]) : '') + T(' 客户端当前登录的账号">客户端当前</span>') : '')
+          + (isClientCurrent(a) ? (a.product === 'workbuddy' && a.codebuddyIdeFlavor
+            ? '<span class="pill cur" title="' + esc(T('CodeBuddy IDE 当前账号')) + '">' + esc(T('IDE 当前')) + '</span>'
+            : '<span class="pill cur" title="' + esc(CLIENT_LABEL[a.product] ? T(CLIENT_LABEL[a.product]) : '') + T(' 客户端当前登录的账号">客户端当前</span>')) : '')
           + '</span></div>'
         : T('<div class="credit-line"><span class="credit"><span class="lbl">剩余</span><b>') + fmtNum(q.remaining) + '</b>' + esc(unit) + '</span>'
           + '<span class="credit dim" title="' + items + '">'
@@ -2865,12 +2873,20 @@ function cardHtml(a) {
   const st = statusOf(a);
   const ex = expiryCell(a);
   const ident = a.email || maskPhone(a.phone) || (a.uid ? 'UID ' + a.uid.slice(0, 8) : a.tokenMasked);
-  // 反重力极简行：凭据状态用呼吸灯小圆点（绿=有效自动续期，琥珀/红=告警），文字进悬停；
-  // 沿用顶栏状态灯的 .dot/.pulse 动画与主题色，meta 的右列不再占宽
-  const credDot = a.product === 'antigravity'
+  // 凭据状态小圆点（绿=正常，琥珀=读取失败待重试，红=凭据失效需重新导入）：
+  // 网页会话站点卡另有自己的呼吸灯（下方 cardHtml 的 lastProbe 分支）；这里给**产品卡**
+  // 用同一份 meta.lastProbe——后台探活轮每 6 小时更新，面板关过再打开也能看到失效红点，
+  // 不再靠「面板恰好开着时读额度失败」才知道账号坏了。反重力沿用原极简行样式。
+  const lp = a.lastProbe;
+  const probeDot = lp && !lp.ok
+    ? '<span class="dot on ' + (lp.status === 'dead' ? 'probe-dead' : 'probe-warn') + '" style="width:8px;height:8px" title="'
+      + esc(T('上次探活失败（') + (lp.at ? fmtTime(lp.at) : '') + T('）：') + (lp.error || '')
+        + (lp.status === 'dead' ? T('。凭据已失效，请重新登录或重新导入') : T('。稍后自动重试'))) + '"></span>'
+    : '';
+  const credDot = probeDot || (a.product === 'antigravity'
     ? '<span class="dot on' + (ex.warn ? ' probe-warn' : '') + ' pulse" style="width:8px;height:8px" title="'
       + esc(ex.title || (ex.isPlan ? T('套餐到期') : ex.isAuto ? T('凭据状态') : T('有效期至')) + '：' + ex.label) + '"></span>'
-    : '';
+    : '');
   const isCurrent = isClientCurrent(a);
   const canCheckin = CHECKIN_PRODUCTS.has(a.product);
   const credit = creditHtml(a);
@@ -2895,7 +2911,9 @@ function cardHtml(a) {
         + esc(T('DuMate 付费套餐生效中') + (state.quotas[a.id].planExpiresAt ? T('，') + fmtTime(state.quotas[a.id].planExpiresAt).slice(0, 10) + T(' 到期') : '')) + '">'
         + esc(state.quotas[a.id].plan) + '</span>' : '')
     // 积分行实际放得下徽章才从标题行移走；没有额度或只有待生效包时仍保留。
-    + (isCurrent && !credit.includes('class="pill cur"') ? '<span class="pill cur" title="' + esc(CLIENT_LABEL[a.product] ? T(CLIENT_LABEL[a.product]) : '') + T(' 客户端当前登录的账号">客户端当前</span>') : '')
+    + (isCurrent && !credit.includes('class="pill cur"') ? (a.product === 'workbuddy' && a.codebuddyIdeFlavor
+      ? '<span class="pill cur" title="' + esc(T('CodeBuddy IDE 当前账号')) + '">' + esc(T('IDE 当前')) + '</span>'
+      : '<span class="pill cur" title="' + esc(CLIENT_LABEL[a.product] ? T(CLIENT_LABEL[a.product]) : '') + T(' 客户端当前登录的账号">客户端当前</span>')) : '')
     + (a.product === 'zcode' && isGatewayCurrent(a) ? (zgwAccountCount() > 1
       ? T('<span class="pill gw" title="体验包接口最近 30 分钟内服役过的账号（{n} 个 ZCode 账号按轮转分摊请求，每个请求换一个，与客户端登录无关）">接口使用中</span>', { n: zgwAccountCount() })
       : T('<span class="pill gw" title="体验包接口最近 30 分钟内服役过的账号（多账号时按轮转自动选择，与客户端登录无关）">接口使用中</span>')) : '')
@@ -2919,7 +2937,7 @@ function cardHtml(a) {
     + (a.product === 'autoclaw' ? T('<button class="icon-btn" data-act="my-invite" title="我的邀请码（查看本账号的专属邀请码与剩余名额，复制分享）">') + I.invite + '</button>' : '')
     // LobsterAI：只读邀请进度（GET /api/invitation/progress）；被邀请方在桌面端登录页填码，CD 不做填码
     + (a.product === 'lobsterai' ? T('<button class="icon-btn" data-act="my-invite" title="我的邀请码（查看本账号的邀请码、已邀请人数与阶段奖励，复制分享）">') + I.invite + '</button>' : '')
-    + (canCheckin && a.provider !== 'workbuddy-intl' ? '<button class="icon-btn' + (state.busy[a.id] ? ' busy' : '') + '" data-act="checkin" title="' + T('立即领取') + '">' + (state.busy[a.id] ? I.refresh : I.play) + '</button>' : '')
+    + (canCheckin ? '<button class="icon-btn' + (state.busy[a.id] ? ' busy' : '') + '" data-act="checkin" title="' + T('立即领取') + '">' + (state.busy[a.id] ? I.refresh : I.play) + '</button>' : '')
     + (a.qoderWebDead ? '<button class="icon-btn" data-act="webrenew" title="' + T('账号会话已失效——打开登录窗口重新授权，关闭窗口时自动补 cookie（API token 不受影响）') + '">' + I.swap + '</button>' : '')
     + (a.canSwitch && !isCurrent && st.cls !== 'fail' && !(a.product === 'loomy' && state.status?.loomyClient?.isV2 && !a.hasLoomyWebSession) ? (a.codebuddyIdeFlavor ? '<button class="icon-btn" data-act="switch" title="' + esc(T('切换 CodeBuddy IDE 到此账号')) + '">' + I.swap + '</button>' : T('<button class="icon-btn" data-act="switch" title="切换 ') + (CLIENT_LABEL[a.product] ? T(CLIENT_LABEL[a.product]) : prodLabel(a.product)) + T(' 客户端到此账号">') + I.swap + '</button>') : '')
     + T('<button class="icon-btn" data-act="quota" title="刷新积分">') + I.refresh + '</button>'
@@ -3100,7 +3118,7 @@ const EMPTY_TIP = {
   quwork: '还没有 QuWork 账号。<br>点「添加账号 → 本机导入」读取本机 QuWork 客户端（人人租 QurWork）当前登录的账号（本地只读 %APPDATA%\\qurwork-desktop\\qurwork-desktop.sqlite，凭据不出本机）。每日自动签到领积分，可查看/填写邀请码（订单号/积分兑换码/邀请码均可兑换），并可一键同步给 10Router 网关。',
   meoo: '还没有 Meoo 账号。<br>到「账号会话」页点 Meoo 行的「网页版」登录 meoo.com（阿里云账号手机号 + 短信）后自动捕获，每日首登积分自动领取。',
   qwenwork: '还没有 QwenWork 账号。<br>点「添加账号 → 浏览器登录」走官方设备码授权（与 Qoder 同款流程，无需客户端）；或点「本机导入」读取本机 QwenWork 客户端已登录的账号（本地解密 auth-v2.dat，凭据不出本机）。登录即带快照，多账号可一键切换进客户端。',
-  lingxi: '还没有 WPS 灵犀账号。<br>到 lingxi.kdocs.cn 登录（WPS 账号）后在「账号会话」页捕获会话，或点「添加账号 → 网页登录」。CD 每日自动签到（+100 灵点，七天一轮第七天 200）并同步余额到 10Router。',
+  lingxi: '还没有 WPS 灵犀账号。<br>到「账号会话」页点灵犀行的「网页版」登录 lingxi.kdocs.cn（WPS 账号），或用「粘贴捕获」导入浏览器会话。CD 每日自动签到（+100 灵点，七天一轮第七天 200）并同步余额到 10Router。',
   autoclaw: '还没有 AutoClaw 账号。<br>点「添加账号 → 本机导入」可读取本机 AutoClaw（智谱澳龙）客户端当前登录的账号（本地解密 %APPDATA%\\autoclaw\\auth.json，凭据不出本机）。国际版与国内版是两套独立账号体系，导入时按凭据自动归线；每日自动签到领积分，额度按积分账面显示。',
   antigravity: '还没有 Antigravity（反重力）账号。<br>点「添加账号 → 浏览器登录 → Antigravity」走 Google 官方授权，浏览器里登录你要查看的号；凭据只存在 CreditDaddy 本机，不同步给 10Router，也不用于任何登录测试。额度按模型族的 5 小时 / 每周窗口百分比展示。',
   lobsterai: '还没有 LobsterAI 账号。<br>点「添加账号 → 浏览器登录」在有道龙虾门户登录（手机号 / 网易邮箱 / 微信）。CD 不在你电脑上时，登录后浏览器会跳到打不开的 127.0.0.1 页面——把地址栏里完整地址粘回授权框即可。CD 自持登录凭据（约 30 天，自动续期），每日自动签到 +100 积分，可查看邀请码与邀请进度。',
@@ -3473,7 +3491,7 @@ function renderDash() {
   for (const a of state.accounts) {
     const ex = expiryCell(a);
     const st = statusOf(a);
-    const base = { view: a.product, name: maskName(a.name || a.email || a.id), badges: provBadges(a.provider, false, a.flavor) };
+    const base = { view: entryView(a.product), name: maskName(a.name || a.email || a.id), badges: provBadges(a.provider, false, a.flavor) };
     if (a.verified === false) att.push(Object.assign({ pill: 'fail', text: T('token 无效') }, base));
     else if (ex.label === '已过期') att.push(Object.assign({ pill: 'fail', text: T('token 已过期') }, base));
     else if (ex.warn) att.push(Object.assign({ pill: 'limited', text: ex.label.slice(5, 10) + T(' 过期') }, base));
@@ -3504,7 +3522,7 @@ function renderDash() {
       const r = a.lastResult;
       let [cls, txt] = RES[r.status] || ['pending', r.status];
       const label = r.status === 'checked-in' && r.amount ? txt + ' +' + fmtNum(r.amount) : txt;
-      return '<div class="item" data-view="' + a.product + '" title="' + esc(r.message || '') + '"><span class="item-main"><span class="item-name">' + esc(maskName(a.name || a.email || a.id)) + '</span>' + provBadges(a.provider, false, a.flavor) + '</span>'
+      return '<div class="item" data-view="' + entryView(a.product) + '" title="' + esc(r.message || '') + '"><span class="item-main"><span class="item-name">' + esc(maskName(a.name || a.email || a.id)) + '</span>' + provBadges(a.provider, false, a.flavor) + '</span>'
         + '<span class="item-side"><span class="pill ' + cls + '">' + esc(label) + '</span><span class="item-time">' + fmtTime(r.at).slice(5) + '</span></span></div>';
     }).join('')
     : '<div class="muted-empty">' + T('还没有领取记录') + '</div>';
@@ -7146,6 +7164,15 @@ const LOCAL_HINT = {
 };
 function openAdd(product) {
   state.addProduct = product || '';
+  // cookie 会话线（灵犀 / Meoo / 豆包）没有独立产品页，也没有 OAuth 设备码流程；
+  // 它们只能在「账号会话」页用「网页版 / 粘贴捕获」登录。这里只引导跳转，
+  // 不再打开一堆过滤后空白的页签（尤其是会回落到 Qoder 的「浏览器登录」）。
+  if (COOKIE_SESSION_PRODUCTS.has(product)) {
+    closeModal('m-add');
+    if (state.view !== 'free') goView('free');
+    toast(T('请到「账号会话」页点 {name} 行的「网页版」或「粘贴捕获」登录', { name: prodLabel(product) }));
+    return;
+  }
   const isLoomy = product === 'loomy';
   // 各产品支持的添加方式
   const tabShown = {
@@ -8525,6 +8552,7 @@ function applyView() {
   renderStatus();
 }
 function goView(v) {
+  v = entryView(v);
   if (v === state.view) return;
   if (v === 'dash') history.pushState(null, '', location.pathname + location.search);
   else history.pushState(null, '', '#' + v);

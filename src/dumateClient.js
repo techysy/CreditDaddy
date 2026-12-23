@@ -15,6 +15,9 @@
  *      捕获后可直接同步至 10Router（映射为 dumate 连接，以 Cookie 作为 apiKey）。
  */
 
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { fetchJsonRace } from './zcodeClient.js';
 import { FETCH_TIMEOUT_MS } from './constants.js';
 import { t } from './i18n.js';
@@ -23,11 +26,43 @@ export const DUMATE_CONSOLE_ORIGIN = 'https://console.bce.baidu.com';
 export const DUMATE_CONSOLE_HOST = 'console.bce.baidu.com';
 export const DUMATE_TOKEN_URL = `${DUMATE_CONSOLE_ORIGIN}/api/dumate/app/token/get`;
 export const DUMATE_LOGIN_BONUS_URL = `${DUMATE_CONSOLE_ORIGIN}/api/dumate/points/loginBonus`;
+export const DUMATE_LOGIN_BONUS_INFO_URL = `${DUMATE_CONSOLE_ORIGIN}/api/dumate/points/loginBonusInfo`;
 export const DUMATE_QUOTA_OVERVIEW_URL = `${DUMATE_CONSOLE_ORIGIN}/api/dumate/points/quota_overview`;
 export const DUMATE_USER_INFO_URL = `${DUMATE_CONSOLE_ORIGIN}/api/dumate/user/info`;
 export const DUMATE_INVITE_GET_URL = `${DUMATE_CONSOLE_ORIGIN}/api/dumate/invitation_code/get`;
 export const DUMATE_INVITE_REDEEM_URL = `${DUMATE_CONSOLE_ORIGIN}/api/dumate/invitation_code/redeem`;
 export const DUMATE_INVITED_COUNT_URL = `${DUMATE_CONSOLE_ORIGIN}/api/dumate/invitation_code/invited/count`;
+/** 2026-12-22 实测：上游 loginBonus 要求 dumate-version + X-Dumate-Client-Type + { riskContext: {} }，缺任一均回 410105 */
+export const DUMATE_DEFAULT_VERSION = '1.0.104';
+
+let cachedDumateVersion = null;
+function cmpSemver(a, b) {
+  const pa = String(a || '').split('.').map((s) => Number(s) || 0);
+  const pb = String(b || '').split('.').map((s) => Number(s) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) - (pb[i] || 0);
+  }
+  return 0;
+}
+/** 读本机 dumate-install.json 取已装版本号（与基线取较大值，避免旧版客户端再撞 410105） */
+export function resolveDumateClientVersion() {
+  if (cachedDumateVersion) return cachedDumateVersion;
+  let ver = DUMATE_DEFAULT_VERSION;
+  try {
+    const candidates = process.platform === 'win32'
+      ? [path.join(process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'), 'qianfan-desktop-app', 'dumate-install.json')]
+      : [];
+    for (const f of candidates) {
+      if (!fs.existsSync(f)) continue;
+      const j = JSON.parse(fs.readFileSync(f, 'utf8'));
+      if (typeof j?.version === 'string' && /^\d+\.\d+\.\d+/.test(j.version) && cmpSemver(j.version, ver) > 0) {
+        ver = j.version;
+      }
+    }
+  } catch { /* 回退基线版本 */ }
+  cachedDumateVersion = ver;
+  return ver;
+}
 /** 个人版官网（邀请分享链接同客户端口径） */
 export const DUMATE_HOME_URL = 'https://www.dumate.cn/?track=yqyl';
 /** 个人版登录入口（客户端 login-config 现网值，from=oa_dumate 标记个人版渠道） */
@@ -269,21 +304,40 @@ export async function checkinDumate(account, { fetchImpl, persistCookieJar } = {
   }
 
   const doIt = fetchImpl || ((u, init) => fetchJsonRace(u, { ...init, timeoutMs: FETCH_TIMEOUT_MS }));
+  const clientVersion = resolveDumateClientVersion();
+  const baseHeaders = {
+    Cookie: buildDumateCookieHeader(cookies),
+    csrftoken,
+    Accept: 'application/json',
+    'X-Requested-With': 'XMLHttpRequest',
+    Origin: DUMATE_CONSOLE_ORIGIN,
+    Referer: `${DUMATE_CONSOLE_ORIGIN}/`,
+    'User-Agent': DUMATE_USER_AGENT,
+    'dumate-version': clientVersion,
+    'X-Dumate-Client-Type': 'desktop',
+  };
 
   try {
+    // 1) 先只读查询 loginBonusInfo：今日已签直接返回 already，避免重复 POST 撞风控或版本校验
+    try {
+      const infoRes = await doIt(DUMATE_LOGIN_BONUS_INFO_URL, {
+        method: 'GET',
+        headers: baseHeaders,
+        redirect: 'manual',
+      });
+      if (infoRes.status >= 200 && infoRes.status < 300) {
+        const infoPayload = parseConsoleJson(await infoRes.text().catch(() => ''));
+        if (infoPayload?.code === 0 && infoPayload?.success === true && infoPayload?.result?.hasIssued === true) {
+          return { status: 'already', message: t('今日已签') };
+        }
+      }
+    } catch { /* 状态预查失败不阻断后续领取 */ }
+
+    // 2) 领取请求必须带 dumate-version + X-Dumate-Client-Type + { riskContext: {} }，缺任一上游回 410105
     const res = await doIt(DUMATE_LOGIN_BONUS_URL, {
       method: 'POST',
-      headers: {
-        Cookie: buildDumateCookieHeader(cookies),
-        csrftoken,
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-        'X-Requested-With': 'XMLHttpRequest',
-        Origin: DUMATE_CONSOLE_ORIGIN,
-        Referer: `${DUMATE_CONSOLE_ORIGIN}/`,
-        'User-Agent': DUMATE_USER_AGENT,
-      },
-      body: '{}',
+      headers: { ...baseHeaders, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ riskContext: {} }),
       redirect: 'manual',
     });
 

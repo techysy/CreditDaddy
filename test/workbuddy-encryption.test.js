@@ -136,8 +136,10 @@ test('writeWorkbuddySession：原模板为 $wbEncrypted 时写回重新封包为
   };
 
   const oldEnv = process.env.LOCALAPPDATA;
-  // 覆盖 auth 目录为临时目录
+  const oldWbDir = process.env.WORKBUDDY_CONFIG_DIR;
+  // 覆盖 auth 目录为临时目录（同时隔离 5.13+ 新路径 WORKBUDDY_CONFIG_DIR）
   process.env.LOCALAPPDATA = tmpDir;
+  process.env.WORKBUDDY_CONFIG_DIR = path.join(tmpDir, '.workbuddy-isolated');
 
   try {
     const res = await writeWorkbuddySession(targetAccount);
@@ -147,7 +149,8 @@ test('writeWorkbuddySession：原模板为 $wbEncrypted 时写回重新封包为
     const decryptedWrittenToken = openEnvelope(written.auth.accessToken, dummyKey);
     assert.equal(decryptedWrittenToken, 'new-plain-access-token');
   } finally {
-    process.env.LOCALAPPDATA = oldEnv;
+    if (oldEnv === undefined) delete process.env.LOCALAPPDATA; else process.env.LOCALAPPDATA = oldEnv;
+    if (oldWbDir === undefined) delete process.env.WORKBUDDY_CONFIG_DIR; else process.env.WORKBUDDY_CONFIG_DIR = oldWbDir;
     resetMasterKeyCacheForTest(null);
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

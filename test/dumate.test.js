@@ -18,6 +18,8 @@ import {
   redeemDumateInviteCode,
   DUMATE_TOKEN_URL,
   DUMATE_LOGIN_BONUS_URL,
+  DUMATE_LOGIN_BONUS_INFO_URL,
+  DUMATE_DEFAULT_VERSION,
   DUMATE_USER_INFO_URL,
   DUMATE_INVITE_GET_URL,
   DUMATE_INVITE_REDEEM_URL,
@@ -90,6 +92,10 @@ test('DuMate 每日登录积分签到：成功领取', async () => {
       assert.equal(init.method, 'POST');
       assert.equal(init.headers.csrftoken, '2026-11-13T05:16:00Z|user-1234567');
       assert.ok(init.headers.Cookie.includes('BDUSS='));
+      // 2026-12-22 实锤：缺 dumate-version / X-Dumate-Client-Type / riskContext 会回 410105
+      assert.ok(init.headers['dumate-version'], '应携带 dumate-version 头');
+      assert.equal(init.headers['X-Dumate-Client-Type'], 'desktop');
+      assert.deepEqual(JSON.parse(init.body), { riskContext: {} });
       return res(200, { code: 0, success: true, result: true });
     }
     throw new Error('unexpected url');
@@ -99,6 +105,26 @@ test('DuMate 每日登录积分签到：成功领取', async () => {
   const r = await checkinDumate(account, { fetchImpl: mockFetch });
   assert.equal(r.status, 'checked-in');
   assert.match(r.message, /已领取今日登录/);
+});
+
+test('DuMate 签到：loginBonusInfo 显示今日已签（hasIssued=true）时直接返回 already，不发 POST', async () => {
+  let postCalled = false;
+  const mockFetch = async (url, init) => {
+    if (url === DUMATE_LOGIN_BONUS_INFO_URL) {
+      assert.equal(init.method, 'GET');
+      assert.ok(init.headers['dumate-version']);
+      return res(200, { code: 0, success: true, result: { totalTimes: 20, totalPoints: 10000, hasIssued: true } });
+    }
+    if (url === DUMATE_LOGIN_BONUS_URL) {
+      postCalled = true;
+      return res(200, { code: 0, success: true, result: true });
+    }
+    throw new Error('unexpected url: ' + url);
+  };
+  const r = await checkinDumate({ meta: { cookieSiteSession: { cookie: COOKIE_HEADER } } }, { fetchImpl: mockFetch });
+  assert.equal(r.status, 'already');
+  assert.equal(postCalled, false, '今日已签不应再发 POST loginBonus');
+  assert.ok(DUMATE_DEFAULT_VERSION);
 });
 
 test('DuMate 签到：罐里缺 bce-user-info → heal 补齐并回写账号库（persistCookieJar）', async () => {
@@ -283,6 +309,10 @@ test('DuMate 供应商登记与 10Router 映射一致性', () => {
   const impl = productImpl('dumate');
   assert.equal(typeof impl.checkin, 'function');
   assert.equal(typeof impl.quota, 'function');
+  // 面板 CHECKIN_PRODUCTS 必须含 dumate，否则产品页不出「立即领取 / 领取全部」与今日已领徽章
+  const panel = fs.readFileSync(new URL('../src/panel.html', import.meta.url), 'utf8');
+  const m = panel.match(/const CHECKIN_PRODUCTS = new Set\(\[([^\]]*)\]\)/);
+  assert.ok(m && /'dumate'/.test(m[1]), 'panel.html 的 CHECKIN_PRODUCTS 必须含 dumate');
 });
 
 test('DuMate 积分明细 quota_overview 真实解析', async () => {

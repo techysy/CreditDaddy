@@ -1,0 +1,21 @@
+# ── 不进 Docker 构建上下文的东西 ─────────────────────────────
+# 镜像只需要：package.json / README.md / LICENSE / DISCLOSURE / announcements.json / bin / src / scripts/gen-build-info.js
+.git
+.gitignore
+.github
+node_modules
+desktop
+fnos-packaging
+packaging
+test
+docs
+assets
+release-files
+*.log
+*.tgz
+.tmp-*
+.mirasim
+.claude
+.v2c
+.zcodeignore
+build.json

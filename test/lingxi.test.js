@@ -1,5 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { checkinLingxi, fetchLingxiStatus, lingxiIdentityFromCookie, maskLingxiUid, LINGXI_TASKS_URL, LINGXI_BALANCE_URL, LINGXI_BASE } from '../src/lingxiClient.js';
 
 // 七天一轮：每天 reward 100，第七天 200（#53 提案者实测口径）
@@ -107,4 +110,25 @@ test('maskLingxiUid：≥7 位前3后3、4~6 位前1后1、更短全掩（手机
   assert.equal(maskLingxiUid('123'), '****');
   assert.equal(maskLingxiUid(''), '****');
   assert.equal(maskLingxiUid(null), '****');
+});
+
+// 面板挂点：cookie 会话签到线（灵犀 / Meoo / 豆包）没有独立产品页，
+// 仪表盘最近记录/需要处理必须跳 #free，添加弹窗必须引导到网页版/粘贴捕获，
+// 不能留下过滤后空白的「浏览器登录」页签（Qoder 授权链接误生成）。
+test('面板挂点：cookie 会话线跳 #free、添加弹窗改引导账号会话页', () => {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const panel = fs.readFileSync(path.join(root, 'src/panel.html'), 'utf8');
+  const setMatch = /const COOKIE_SESSION_PRODUCTS = new Set\(\[([^\]]*)\]\)/.exec(panel);
+  assert.ok(setMatch, 'COOKIE_SESSION_PRODUCTS 未定义');
+  for (const id of ['lingxi', 'meoo', 'doubao']) assert.ok(setMatch[1].includes(`'${id}'`), `cookie 会话线缺 ${id}`);
+  assert.ok(/const entryView = \(v\) => COOKIE_SESSION_PRODUCTS\.has\(v\) \? 'free' : v/.test(panel), '缺 entryView 跳转归一化');
+  assert.ok(/const base = \{ view: entryView\(a\.product\)/.test(panel), '需要处理行没走 entryView');
+  assert.ok(/data-view="' \+ entryView\(a\.product\)/.test(panel), '最近记录行没走 entryView');
+  assert.ok(/function goView\(v\) \{\r?\n  v = entryView\(v\);/.test(panel), 'goView 未归一化 → hash 直达 #lingxi 仍空白');
+  const add = /function openAdd\(product\) \{[\s\S]*?\n  const isLoomy/.exec(panel);
+  assert.ok(add, 'openAdd 未找到');
+  assert.ok(/if \(COOKIE_SESSION_PRODUCTS\.has\(product\)\) \{[\s\S]*?goView\('free'\)[\s\S]*?return;/.test(add[0]), '添加弹窗没引导到账号会话页');
+  assert.ok(!/添加账号 → 网页登录/.test(panel), '灵犀空态仍误导去添加账号的网页登录页签');
+  const dict = JSON.parse(fs.readFileSync(path.join(root, 'src/i18n/en.json'), 'utf8'));
+  assert.ok(Object.keys(dict).some((k) => k.startsWith('请到「账号会话」页点')), '引导文案缺词典 key');
 });
