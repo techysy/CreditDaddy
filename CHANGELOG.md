@@ -5,6 +5,7 @@
 ---
 
 ## [Unreleased]
+- **千问办公用量同步细化到逐次调用**：此前 `qwenwork` 来源读 `qwenwork.db` 的 `session` 汇总表，一个会话只记一行（会话级累计），10Router 里的「请求数」其实是会话数，失败调用也被一律记成 ok。现改读同库 `message` 表的 assistant 轮次（与 MiMo 同构）：一条 assistant 消息 = 一次模型调用，时间戳取本轮完成时刻 `time.completed`，`data.error` 如实记 error，0-token 的失败轮（如余额不足 402）跳过；刚完成 / 缺完成时间的轮次照旧吃 1 小时结算窗等定型。实测本机双线 12 个会话的各轮 token 加总与 `session` 汇总表逐位相等——总量不变，只把粒度从会话细化到逐次调用（本机 12 行 → 45 行）。双线归属（目录段精确匹配）、provider 前缀、cost 照记源值口径不变；`meta` 改带 `qwenworkMessageId` + `qwenworkSessionId` + `variant`。10Router 通用导入接口零改动。新增逐轮对账与未定型跳过回归用例，串行全量 871/871。
 - **「飞书交流群」菜单图标改用飞书线框 SVG**：右上角菜单里的飞书交流群入口此前用 Lucide 纸飞机图标（`I.send`），现对齐 10Router 侧栏改用自绘飞书线框 SVG 图标（`I.feishu`，基于 IconPark Apache 2.0 `new-lark` 简化为纯描边，跟随 `currentColor`），链接与文案不变。
 - **Docker 容器镜像（CI 新增 `docker-publish` 工作流）**：此前各发布渠道只有桌面 exe/dmg、fnOS fpk、Linux 服务器版 tar.gz 与 npm 包，没有容器镜像。现补仓库根 `Dockerfile`（`node:22-alpine` 运行阶段，只带 `bin` + `src` + `package.json` + `announcements.json` + `README.md` 运行期清单，零 npm 依赖，数据目录 `/data` 即 `CREDITDADDY_HOME`，非 root 的 `node` 用户运行，带 `/api/status` 健康检查）与 `.github/workflows/docker-publish.yml`（打 `v*` tag 或手动触发，`docker/build-push-action` 构建 `linux/amd64` + `linux/arm64` 双架构推送 GHCR，tag 版打 `<版本号>` + `latest`，手动触发另出 `sha-<短commit>`；构建身份沿用 `gen-build-info.js`）。README 补「方式四：Docker 容器镜像」。
 - **AutoClaw 签到切到新版接口（1.8.9-test.5）**：上游把签到卡换成 VIP 横幅 + 连签 7 格的新样式，状态/领取也换成了 `GET /asset-operation/api/v2/checkin/card`、`POST /asset-operation/api/v2/checkin/claim`（UUID 幂等键）；旧 `task-list` / `task-complete` 在三个域名实测全 404。现在先读新卡：今日已领直接报「今日已签到」并带出积分与连签天数，未领才打新领取端点；只有新端点传输失败才回退旧路径，台账继续作第二层兜底。真机只读复验新端点返回 `claim_status=claimed`、300 积分、连签 2 天，与客户端截图一致。新增 6 条回归用例（含反向可红的路径字面量断言），串行全量 891/891。
@@ -1269,3 +1270,4 @@ Theme: Trae 9074 device-id rotation retry (#31) + WorkBuddy intl "active-claim" 
 - 本地守护进程架构（监听 127.0.0.1，Host/Origin 校验防 DNS 重绑定与 CSRF，数据全留本机）。
 - Electron 桌面版外壳（Windows 托盘常驻）与飞牛 fnOS 应用包（fpk）支持。
 - Qoder PKCE 设备码登录与本机 IDE 凭据扫描。
+
