@@ -127,8 +127,6 @@ test('默认 8 组件为已知支持签到线，且已有账号产品线绝不�
   const panel = fs.readFileSync(path.join(ROOT, 'src/panel.html'), 'utf8');
   assert.match(panel, /const DEFAULT_VISIBLE_COMP = \['workbuddy', 'minimax', 'loomy', 'dumate', 'lobsterai', 'autoclaw', 'free', 'tenrouter'\]/);
   assert.match(panel, /\.nav \{ display: flex; flex-wrap: wrap;/);
-  assert.match(panel, /默认收起 ≠ 藏掉已有账号/);
-  assert.match(panel, /for \(const id of owned\) if \(state\.hidden\.delete\(id\)\) revealed = true;/);
 });
 
 test('组合菜单毛玻璃 + 主题色板分组选择器', () => {
@@ -152,4 +150,13 @@ test('跟随系统改为小开关：默认组与毛玻璃组各自跟随系统�
   assert.match(panel, /const FOLLOW_SYS_KEY = 'qd_follow_system'/);
   assert.match(panel, /if \(saved === 'glass-light' \|\| saved === 'glass-dark'\) return sysDark\(\) \? 'glass-dark' : 'glass-light'/);
   assert.match(panel, /if \(followSystemOn\(\)\) applyTheme\(effectiveTheme\(\)\)/);
+});
+
+test('外观独立弹窗 + 隐藏组件升级后不再复活', () => {
+  const panel = fs.readFileSync(path.join(ROOT, 'src/panel.html'), 'utf8');
+  assert.match(panel, /id="m-appearance"/);
+  assert.ok(!/id="theme-seg"/.test(panel.slice(panel.indexOf('id="hmenu-pop"'), panel.indexOf('id="m-appearance"'))), '主题选择不应留在聚合菜单里');
+  assert.match(panel, /openModal\('m-appearance'\)/);
+  // 用户手动隐藏后的产品线，装新版本不会再被自动放出
+  assert.ok(!/for \(const id of owned\) if \(state\.hidden\.delete\(id\)\)/.test(panel), '隐藏组件不得在 loadAccounts 时自动复活');
 });

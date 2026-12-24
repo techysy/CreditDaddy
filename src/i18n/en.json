@@ -3130,5 +3130,6 @@
   "玻璃深：暗色毛玻璃 + 彩色光斑（移植自 10Router）": "Glass dark: dark frosted glass + colorful light blobs (ported from 10Router)",
   "预设配色": "Presets",
   "毛玻璃": "Frosted glass",
-  "开启后：默认配色按系统浅/深切亮色/暗色，毛玻璃按系统浅/深切玻璃浅/玻璃深": "When on: default palette follows system light/dark, and frosted glass follows system glass light/glass dark"
+  "开启后：默认配色按系统浅/深切亮色/暗色，毛玻璃按系统浅/深切玻璃浅/玻璃深": "When on: default palette follows system light/dark, and frosted glass follows system glass light/glass dark",
+  "外观与主题（点击打开主题选择）": "Appearance & theme (click to choose)"
 }

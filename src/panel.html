@@ -843,7 +843,7 @@
       <span class="head-sep"></span>
       <button class="icon-btn ann-btn" id="announcements-btn" title="公告"><span class="ann-ico" id="announcements-ico"></span><span class="ann-badge" id="announcements-badge" hidden></span></button>
       <button class="icon-btn" id="donate-btn" title="捐赠支持"></button>
-      <button class="icon-btn" id="btn-theme" title="主题"></button>
+      <button class="icon-btn" id="btn-theme" title="外观与主题（点击打开主题选择）" data-i18n="外观与主题（点击打开主题选择）"></button>
       <div class="head-setpop">
         <button class="icon-btn" id="btn-comp" title="面板设置：访问密码、组件显隐与排序、账号卡片排序"></button>
         <!-- 面板设置（右上角齿轮） -->
@@ -965,35 +965,10 @@
         </div>
         
       </div>
-      <!-- 聚合菜单（最右侧）：工作区 / 外观 / 语言 / 关于四分区，下拉紧贴按钮（图标由 JS 注入，Lucide 描边同款）。
-           主题两处入口联动：菜单分段控件（跟随系统/亮色/暗色） + 头部独立按钮一键循环，都经 applyThemeMode 同一存储 -->
+      <!-- 聚合菜单（最右侧）：语言 / 工作区 / 关于三分区，下拉紧贴按钮。主题选择独立在 #m-appearance 弹窗 -->
       <div class="hmenu">
         <button class="icon-btn" id="btn-header-menu" title="更多操作：更新、主题、重启、反馈"></button>
         <div class="hmenu-pop" id="hmenu-pop">
-          <div class="hmenu-group">
-            <div class="hmenu-title" data-i18n="外观">外观</div>
-            <!-- 跟随系统小开关：默认组与毛玻璃组各自跟随系统浅/深，不再单列「跟随系统」选项 -->
-            <label class="check" style="margin:2px 0 6px;display:flex;align-items:center;justify-content:space-between" title="开启后：默认配色按系统浅/深切亮色/暗色，毛玻璃按系统浅/深切玻璃浅/玻璃深">
-              <span data-i18n="跟随系统">跟随系统</span>
-              <input type="checkbox" id="cfg-follow-system" class="tz">
-            </label>
-            <div class="theme-picker-group cols-2" id="theme-seg">
-              <button class="theme-opt" data-theme-mode="light" title="始终使用亮色" data-i18n="亮色">亮色</button>
-              <button class="theme-opt" data-theme-mode="dark" title="始终使用暗色" data-i18n="暗色">暗色</button>
-            </div>
-            <div class="hmenu-title" style="margin-top:8px" data-i18n="预设配色">预设配色</div>
-            <div class="theme-picker-group cols-2" id="theme-preset-seg">
-              <button class="theme-opt" data-theme-mode="brutal" title="狂野派：奶油纸底 + 硬黑描边 + 硬投影（Neo-Brutalism）" data-i18n="狂野派">狂野派</button>
-              <button class="theme-opt" data-theme-mode="gruvbox" title="Gruvbox：复古暖棕（移植自 10Router）" data-i18n="复古暖棕">复古暖棕</button>
-              <button class="theme-opt" data-theme-mode="nord" title="Nord：极地冷灰蓝（移植自 10Router）" data-i18n="极地蓝">极地蓝</button>
-              <button class="theme-opt" data-theme-mode="dracula" title="Dracula：紫粉夜系（移植自 10Router）" data-i18n="紫粉夜">紫粉夜</button>
-            </div>
-            <div class="hmenu-title" style="margin-top:8px" data-i18n="毛玻璃">毛玻璃</div>
-            <div class="theme-picker-group cols-2" id="theme-glass-seg">
-              <button class="theme-opt" data-theme-mode="glass-light" title="玻璃浅：毛玻璃 + 彩色光斑（移植自 10Router）" data-i18n="玻璃浅">玻璃浅</button>
-              <button class="theme-opt" data-theme-mode="glass-dark" title="玻璃深：暗色毛玻璃 + 彩色光斑（移植自 10Router）" data-i18n="玻璃深">玻璃深</button>
-            </div>
-          </div>
           <div class="hmenu-group">
             <div class="hmenu-title" data-i18n="语言">语言</div>
             <div class="mode-seg lang-seg" id="locale-seg">
@@ -1462,6 +1437,36 @@
     <div class="hint" data-i18n="这些槽记住的是各授权窗里登录过的 Google 账号会话（Trae 国际版 / MiniMax 国际版 / Qoder / QwenWork 四线共享）：同槽再次授权 Google 免重登。注意：槽里有会话只说明「Google 登录过」，不代表对应产品授权已完成——授权结果以账号库为准。清除某个槽 = 抹掉该槽的 Google 登录态，下次授权需重新登录 Google（产品账号库不受影响）。">这些槽记住的是各授权窗里登录过的 Google 账号会话（Trae 国际版 / MiniMax 国际版 / Qoder / QwenWork 四线共享）：同槽再次授权 Google 免重登。注意：槽里有会话只说明「Google 登录过」，不代表对应产品授权已完成——授权结果以账号库为准。清除某个槽 = 抹掉该槽的 Google 登录态，下次授权需重新登录 Google（产品账号库不受影响）。</div>
     <div id="google-slots" style="margin-top:10px;display:flex;flex-direction:column;gap:8px"></div>
     <div class="modal-actions"><button class="btn" id="btn-google-close" data-close data-i18n="关闭">关闭</button></div>
+  </div>
+</div>
+
+<!-- 独立外观弹窗（对齐 10Router ThemePicker）：主题选择不再塞在聚合菜单里，
+     头部调色板按钮一键打开；跟随系统小开关 + 默认/预设配色/毛玻璃三组色板。 -->
+<div class="mask" id="m-appearance">
+  <div class="modal" style="width:460px">
+    <div class="modal-title"><span data-i18n="外观">外观</span><button class="close" data-close>✕</button></div>
+    <!-- 跟随系统小开关：默认组与毛玻璃组各自跟随系统浅/深，不再单列「跟随系统」选项 -->
+    <label class="check" style="display:flex;align-items:center;justify-content:space-between;margin:2px 0 10px" title="开启后：默认配色按系统浅/深切亮色/暗色，毛玻璃按系统浅/深切玻璃浅/玻璃深">
+      <span data-i18n="跟随系统">跟随系统</span>
+      <input type="checkbox" id="cfg-follow-system" class="tz">
+    </label>
+    <div class="theme-picker-group cols-2" id="theme-seg">
+      <button class="theme-opt" data-theme-mode="light" title="始终使用亮色" data-i18n="亮色">亮色</button>
+      <button class="theme-opt" data-theme-mode="dark" title="始终使用暗色" data-i18n="暗色">暗色</button>
+    </div>
+    <div class="hmenu-title" style="margin-top:8px" data-i18n="预设配色">预设配色</div>
+    <div class="theme-picker-group cols-2" id="theme-preset-seg">
+      <button class="theme-opt" data-theme-mode="brutal" title="狂野派：奶油纸底 + 硬黑描边 + 硬投影（Neo-Brutalism）" data-i18n="狂野派">狂野派</button>
+      <button class="theme-opt" data-theme-mode="gruvbox" title="Gruvbox：复古暖棕（移植自 10Router）" data-i18n="复古暖棕">复古暖棕</button>
+      <button class="theme-opt" data-theme-mode="nord" title="Nord：极地冷灰蓝（移植自 10Router）" data-i18n="极地蓝">极地蓝</button>
+      <button class="theme-opt" data-theme-mode="dracula" title="Dracula：紫粉夜系（移植自 10Router）" data-i18n="紫粉夜">紫粉夜</button>
+    </div>
+    <div class="hmenu-title" style="margin-top:8px" data-i18n="毛玻璃">毛玻璃</div>
+    <div class="theme-picker-group cols-2" id="theme-glass-seg">
+      <button class="theme-opt" data-theme-mode="glass-light" title="玻璃浅：毛玻璃 + 彩色光斑（移植自 10Router）" data-i18n="玻璃浅">玻璃浅</button>
+      <button class="theme-opt" data-theme-mode="glass-dark" title="玻璃深：暗色毛玻璃 + 彩色光斑（移植自 10Router）" data-i18n="玻璃深">玻璃深</button>
+    </div>
+    <div class="modal-actions"><button class="btn primary" data-close data-i18n="完成">完成</button></div>
   </div>
 </div>
 
@@ -2759,12 +2764,11 @@ function initTheme() {
     themeBtn.innerHTML = DARK_THEMES.has(cur) ? I.moon : (cur === 'brutal' || cur === 'gruvbox' || cur === 'glass-light') ? (I.palette || I.gift) : I.sun;
     themeBtn.title = T('主题：{mode}（点击切换）', { mode: themeLabel(cur) });
   }
-  // 头部按钮两态反转：暗色家族 → 亮色；亮色家族 → 暗色（当前在玻璃组则切玻璃浅/深）
+  // 头部调色板按钮：打开独立外观弹窗（对齐 10Router ThemePicker，主题选择不再塞在聚合菜单里）
   themeBtn.addEventListener('click', () => {
-    const cur = resolvedTheme();
-    const glass = cur === 'glass-light' || cur === 'glass-dark';
-    applyThemeMode(glass ? (DARK_THEMES.has(cur) ? 'glass-light' : 'glass-dark')
-      : (DARK_THEMES.has(cur) ? 'light' : 'dark'));
+    closeHmenu();
+    renderThemeMode();
+    openModal('m-appearance');
   });
   // 字典到达后需要重渲染主题按钮（标题/图标）：暴露出脚本级入口供 boot 调
   window.__syncTheme = renderThemeMode;
@@ -5749,11 +5753,6 @@ async function loadAccounts() {
   // 读不到账号时不能继续渲染成「还没有账号」——失败原因记进横幅（render 在 setLoadError 之后跑）
   catch (e) { setLoadError('accounts', e); render(); return; }
   state.accounts = data.accounts;
-  // 默认收起 ≠ 藏掉已有账号：只要账号库里有某产品线的账号，就把它从隐藏集合里放出来
-  const owned = new Set(state.accounts.map((a) => a.product || provOf(a.provider).prod).filter(Boolean));
-  let revealed = false;
-  for (const id of owned) if (state.hidden.delete(id)) revealed = true;
-  if (revealed) { saveHiddenComps(); applyComponents(); }
   if (state.cookieSites) {
     try { await loadCookieSites(true); } catch {}
   }
