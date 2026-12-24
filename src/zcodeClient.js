@@ -173,8 +173,13 @@ function netPref() {
       dailyPlanHour: Number.isFinite(j.dailyPlan?.hour) ? Math.round(j.dailyPlan.hour) : null,
       dailyPlanMinute: Number.isFinite(j.dailyPlan?.minute) ? Math.round(j.dailyPlan.minute) : null,
       dailyPlanLastDay: typeof j.dailyPlan?.lastRunDay === 'string' ? j.dailyPlan.lastRunDay : null,
+      dailyPlanWeek: Array.isArray(j.dailyPlan?.week) ? j.dailyPlan.week : null,
+      // 办公小浣熊每日定时签到（独立于 ZCode 计划；同一份 zcode-net.json，各管各的）
+      xhxPlanEnabled: j.xhxPlan?.enabled === true,
+      xhxPlanTime: typeof j.xhxPlan?.time === 'string' ? j.xhxPlan.time : null,
+      xhxPlanLastDay: typeof j.xhxPlan?.lastRunDay === 'string' ? j.xhxPlan.lastRunDay : null,
     };
-  } catch { netPrefCache = { proxyFirst: false, proxyUrl: null, autoClaim: false, autoClaimUntil: null, claimIntervalMin: null, claimWindowMin: null, dailyPlanEnabled: false, dailyPlanHour: null, dailyPlanMinute: null, dailyPlanLastDay: null }; }
+  } catch { netPrefCache = { proxyFirst: false, proxyUrl: null, autoClaim: false, autoClaimUntil: null, claimIntervalMin: null, claimWindowMin: null, dailyPlanEnabled: false, dailyPlanHour: null, dailyPlanMinute: null, dailyPlanLastDay: null, dailyPlanWeek: null, xhxPlanEnabled: false, xhxPlanTime: null, xhxPlanLastDay: null }; }
   return netPrefCache;
 }
 function writeNetPref(p) {
@@ -187,7 +192,13 @@ function writeNetPref(p) {
       enabled: p.dailyPlanEnabled === true,
       hour: p.dailyPlanHour ?? 8,
       minute: p.dailyPlanMinute ?? 0,
+      ...(Array.isArray(p.dailyPlanWeek) ? { week: p.dailyPlanWeek } : {}),
       lastRunDay: p.dailyPlanLastDay || null,
+    },
+    xhxPlan: {
+      enabled: p.xhxPlanEnabled === true,
+      time: p.xhxPlanTime || '09:00',
+      lastRunDay: p.xhxPlanLastDay || null,
     },
   }, null, 2), { mode: 0o600 });
 }
@@ -329,6 +340,37 @@ export function setDailyClaimPlan({ enabled, hour, minute, week } = {}) {
 /** 记录「业务日 <day> 已按计划跑过」（防同日重触发；重启后状态仍在文件里） */
 export function markDailyClaimRan(day) {
   writeNetPref({ ...netPref(), dailyPlanLastDay: String(day || '') });
+}
+
+// ── 办公小浣熊每日定时签到（1.9.0，用户口径）：每天 HH:MM 到点自动跑一轮小浣熊签到 ──
+// 上游每日积分签到强制阿里云滑块：到点由桌面壳隐藏窗口静默过验证（需人工时弹窗），
+// 用户挑「电脑前的时间」（早上 9 点或下班后 20 点）设一个时刻即可。计划落 zcode-net.json
+// 的 xhxPlan 段，与 ZCode 的 dailyPlan 互不影响；防重跑同 dailyPlan（lastRunDay = 本地日历日）。
+/** 小浣熊每日定时计划（enabled 默认关，time 默认 09:00） */
+export function xhxDailyPlan() {
+  const p = netPref();
+  const min = weekSlotMinutes(p.xhxPlanTime);
+  const time = min === null ? '09:00' : fmtSlot(min);
+  return { enabled: p.xhxPlanEnabled === true, time, lastRunDay: p.xhxPlanLastDay };
+}
+export function setXhxDailyPlan({ enabled, time } = {}) {
+  const cur = xhxDailyPlan();
+  let nextTime = cur.time;
+  if (time !== undefined && time !== null && time !== '') {
+    const min = weekSlotMinutes(time);
+    if (min === null) throw new Error('小浣熊定时签到的时刻格式需为 HH:MM（00:00–23:59）');
+    nextTime = fmtSlot(min);
+  }
+  writeNetPref({
+    ...netPref(),
+    xhxPlanEnabled: enabled !== undefined ? enabled === true : cur.enabled,
+    xhxPlanTime: nextTime,
+    xhxPlanLastDay: cur.lastRunDay,
+  });
+}
+/** 记录「本地日历日 <day> 已按计划跑过」（防同日重触发；重启后状态仍在文件里） */
+export function markXhxDailyRan(day) {
+  writeNetPref({ ...netPref(), xhxPlanLastDay: String(day || '') });
 }
 export function setProxyFirst(v) { writeNetPref({ ...netPref(), proxyFirst: v === true }); }
 export function setProxyUrl(u) {

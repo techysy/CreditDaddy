@@ -298,6 +298,15 @@ export async function checkinXiaohuanxiong(account, ctx = {}) {
   // 第 2 步：验证码。服务端强制 captcha_param 非空（空串/缺字段一律 100000 request_body_error，
   // 2026-12-15 真机实测）——不存在「不带验证码直接领」这条路，必须先过阿里云滑块。
   if (!captchaProvider) {
+    // 定时轮（scheduled: true，用户排好的「每日定时签到」到点触发）且当前环境没有验证码通道：
+    // 桌面版有隐藏窗口 provider，到点走静默/弹窗滑块；这里只有 NAS/CLI 的 daemon 才会走到。
+    if (ctx?.scheduled) {
+      return {
+        status: 'failed',
+        message: t('定时签到已到点，但当前环境无法完成滑块验证——请在桌面版 CreditDaddy 里开启定时签到，或到面板「立即签到」手动完成'),
+        riskBlocked: false,
+      };
+    }
     return {
       status: 'limited',
       message: t('需要人机验证，本环境无法自动通过，请在面板「立即签到」手动完成'),

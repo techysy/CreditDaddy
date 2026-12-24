@@ -895,6 +895,9 @@
             <button class="btn" id="act-invite-cfg"></button>
             <button class="btn" id="act-open" style="display:none"></button>
           </span>
+          <span id="xhx-actions" style="display:none">
+            <button class="btn" id="xhx-plan"></button>
+          </span>
           <span id="w-actions" style="display:none">
             <button class="btn" id="wt-act" title="领取临时活动（额外补偿 / 首月赠礼），用已存凭据批量领，免逐个网页点击"></button>
           </span>
@@ -1474,6 +1477,29 @@
       <div class="hint" id="zac-window-hint" style="margin-top:4px"></div>
     </div>
     <div class="hint" style="margin-top:10px" data-i18n="活动包由服务端在每日 0 点左右刷新放出，运行时段没覆盖 0 点会错过当次领取（建议时长设 0 或跨过 0 点）。需要验证码时无法自动通过，卡片上会提示手动领取。">活动包由服务端在每日 0 点左右刷新放出，运行时段没覆盖 0 点会错过当次领取（建议时长设 0 或跨过 0 点）。需要验证码时无法自动通过，卡片上会提示手动领取。</div>
+  </div>
+</div>
+
+<!-- 办公小浣熊每日定时签到（1.9.0）：到点自动过阿里云滑块并领取每日积分 -->
+<div class="mask" id="m-xhx-plan">
+  <div class="modal sm">
+    <div class="modal-title"><span data-i18n="办公小浣熊每日定时签到">办公小浣熊每日定时签到</span><button class="close" data-close>✕</button></div>
+    <div style="border:1px solid var(--border-subtle);border-radius:10px;padding:10px 12px;margin-bottom:10px">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+        <span style="font-size:12.5px;font-weight:650" data-i18n="每日定时签到">每日定时签到</span>
+        <span style="display:flex;align-items:center;gap:8px">
+          <span class="st-chip" id="xhx-plan-state"></span>
+          <input type="checkbox" id="xhx-plan-on" class="tz" title="开关即时生效：开=按下面时刻排上计划；关=取消计划">
+        </span>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;margin-top:8px">
+        <span class="dim" style="font-size:12px;flex:none" data-i18n="每天签到时刻">每天签到时刻</span>
+        <input class="input" id="xhx-plan-time" type="time" style="width:130px">
+        <button class="btn primary" id="xhx-plan-save" style="flex:none" data-i18n="保存定时">保存定时</button>
+      </div>
+      <div class="hint" style="margin-top:6px" data-i18n="开关即保存：开=按上面的时刻排上计划，关=取消计划。建议选你电脑前的时间（如早上 9 点或下班后 20 点）：到点后桌面版会弹出验证窗口，需要滑块时你随手一划即可；电脑不在时静默验证能过就自动领。">开关即保存：开=按上面的时刻排上计划，关=取消计划。建议选你电脑前的时间（如早上 9 点或下班后 20 点）：到点后桌面版会弹出验证窗口，需要滑块时你随手一划即可；电脑不在时静默验证能过就自动领。</div>
+    </div>
+    <div class="hint" data-i18n="小浣熊每日积分领取上游强制阿里云滑块，所以只在到点这一刻跑一轮，不进「全局自动签到」的定时轮；手动「立即领取」随时可用。">小浣熊每日积分领取上游强制阿里云滑块，所以只在到点这一刻跑一轮，不进「全局自动签到」的定时轮；手动「立即领取」随时可用。</div>
   </div>
 </div>
 
@@ -3292,6 +3318,15 @@ function renderProd() {
     }
   }
   $('ac-actions').style.display = prod === 'autoclaw' ? 'contents' : 'none';
+  $('xhx-actions').style.display = prod === 'xiaohuanxiong' ? 'contents' : 'none';
+  if (prod === 'xiaohuanxiong') {
+    const xdp = ((state.status && state.status.scheduler && state.status.scheduler.xiaohuanxiong) || {}).dailyPlan || state.xhxPlan || null;
+    const xOn = xdp && xdp.enabled === true;
+    $('xhx-plan').innerHTML = dot(xOn) + T('每日定时');
+    $('xhx-plan').title = xOn
+      ? T('小浣熊每日定时签到已排：每天 ') + esc(String(xdp.time || '09:00')) + T(' 自动签到一轮') + (xdp.nextRunAt ? T('（下次 ') + esc(fmtTime(xdp.nextRunAt).slice(5, 16)) + T('）') : '') + T('——点我调整')
+      : T('小浣熊每日定时签到未排——点我选一个你电脑前的时间（早上 9 点或下班后 20 点）');
+  }
   if (prod === 'autoclaw') {
     syncAcInviteCfgBtn();
     const ac = (state.status && state.status.autoclawClient) || {};
@@ -3583,9 +3618,14 @@ function renderStatus() {
       + ' <button class="btn" data-note="autoclaw" style="margin-left:6px">' + T('说明') + '</button>';
   } else if (state.view === 'xiaohuanxiong') {
     n.style.display = '';
-    n.innerHTML = T('<div class="z-row"><span class="z-label">登录凭据</span><span class="z-text">推荐「扫码登录」：微信扫码直拿 IAM token（约 30 天有效，无需客户端）；「网页版」捕获浏览器会话为备用线。每日自动签到领积分（服务端需滑块验证时提示手动领取），余额按每日/每月/奖励/加油包四桶显示。</span></div>')
+    const xhxSch = ((s.scheduler && s.scheduler.xiaohuanxiong) || {}).dailyPlan || null;
+    const xhxPlanText = xhxSch && xhxSch.enabled === true
+      ? T('每日定时签到已排：每天 ') + esc(String(xhxSch.time || '09:00')) + T(' 自动签到一轮（到点由桌面窗口过滑块；下次 ') + (xhxSch.nextRunAt ? esc(fmtTime(xhxSch.nextRunAt).slice(5, 16)) : T('待排')) + T('）')
+      : T('未排每日定时签到：点右上角「每日定时」选一个你电脑前的时间（如早上 9 点或下班后 20 点），到点自动完成滑块验证并领取。');
+    n.innerHTML = T('<div class="z-row"><span class="z-label">登录凭据</span><span class="z-text">推荐「扫码登录」：微信扫码直拿 IAM token（约 30 天有效，无需客户端）；「网页版」捕获浏览器会话为备用线。每日签到领积分（服务端强制阿里云滑块；手动领取随时可点，也可设每日定时到点自动过滑块），余额按每日/每月/奖励/加油包四桶显示。</span></div>')
       + ' <button class="btn primary" data-xhx-scan="1" style="margin-left:6px">' + T('扫码登录') + '</button>'
-      + ' <button class="btn" data-note="xiaohuanxiong" style="margin-left:6px">' + T('推荐活动') + '</button>';
+      + ' <button class="btn" data-note="xiaohuanxiong" style="margin-left:6px">' + T('推荐活动') + '</button>'
+      + '<div class="hint" style="margin-top:6px">' + xhxPlanText + '</div>';
   } else if (state.view === 'lobsterai') {
     n.style.display = '';
     n.innerHTML = T('<div class="z-row"><span class="z-label">浏览器登录</span><span class="z-text">CD 自持 LobsterAI 登录凭据（与桌面端、10Router 各登各的，互不作废），每日自动签到 +100 积分（奖励积分 30 天有效）；余额 = 免费积分 + 奖励积分。</span></div>');
@@ -3865,7 +3905,74 @@ document.addEventListener('click', async (e) => {
     openModal('m-zgw');
     return;
   }
+  // 办公小浣熊每日定时签到弹窗（1.9.0）：单个时刻 + 开关即保存
+  if (e.target.closest('#xhx-plan')) {
+    const dp = state.xhxPlan || {};
+    $('xhx-plan-on').checked = dp.enabled === true;
+    $('xhx-plan-time').value = dp.time || '09:00';
+    $('xhx-plan-time').disabled = dp.enabled !== true;
+    $('xhx-plan-save').disabled = dp.enabled !== true;
+    applyXhxPlanState(dp);
+    openModal('m-xhx-plan');
+    return;
+  }
 });
+// 小浣熊每日定时签到：状态徽章/输入框禁用态都从 daemon 返回的 dailyPlan 派生
+function applyXhxPlanState(dp) {
+  const on = dp && dp.enabled === true;
+  $('xhx-plan-on').checked = on;
+  $('xhx-plan-time').disabled = !on;
+  $('xhx-plan-save').disabled = !on;
+  const chip = $('xhx-plan-state');
+  chip.classList.toggle('on', on);
+  chip.textContent = on
+    ? (dp.nextRunAt ? T('已排 · 下次 ') + fmtTime(dp.nextRunAt).slice(5, 16) : T('已排'))
+    : T('未排');
+}
+async function putXhxPlan(payload) {
+  $('xhx-plan-on').disabled = true;
+  $('xhx-plan-save').disabled = true;
+  try {
+    const r = await api('/api/xiaohuanxiong/plan', { method: 'PUT', json: { dailyPlan: payload } });
+    state.xhxPlan = r.dailyPlan || null;
+    applyXhxPlanState(r.dailyPlan);
+    renderStatus(); render();
+    return r.dailyPlan || {};
+  } finally {
+    $('xhx-plan-on').disabled = false;
+    $('xhx-plan-save').disabled = (state.xhxPlan || {}).enabled !== true;
+  }
+}
+const xhxPlanToast = (dp) => (dp.enabled
+  ? T('小浣熊每日定时签到已保存：每天 ') + esc(String(dp.time || '09:00')) + T(' 自动签到一轮（到点才跑，需滑块时由桌面窗口完成）')
+  : T('小浣熊每日定时签到已取消'));
+$('xhx-plan-on').addEventListener('change', async () => {
+  const tRaw = String($('xhx-plan-time').value || '').trim();
+  const time = /^\d{1,2}:\d{2}$/.test(tRaw) ? tRaw : '09:00';
+  try {
+    toast(xhxPlanToast(await putXhxPlan({ enabled: $('xhx-plan-on').checked, time })), true);
+  } catch (err) {
+    toast(err.message, false);
+    applyXhxPlanState(state.xhxPlan || {});
+  }
+});
+$('xhx-plan-save').addEventListener('click', async () => {
+  const tRaw = String($('xhx-plan-time').value || '').trim();
+  if (!/^\d{1,2}:\d{2}$/.test(tRaw)) { toast(T('请先选择定时时刻（HH:MM）'), false); return; }
+  try {
+    toast(xhxPlanToast(await putXhxPlan({ enabled: true, time: tRaw })), true);
+  } catch (err) {
+    toast(err.message, false);
+    applyXhxPlanState(state.xhxPlan || {});
+  }
+});
+async function loadXhxPlan() {
+  try {
+    const d = await api('/api/xiaohuanxiong/plan');
+    state.xhxPlan = d.dailyPlan || null;
+    if (state.view === 'xiaohuanxiong') { renderStatus(); render(); }
+  } catch (e) {}
+}
 async function loadZNet() {
   try {
     const d = await api('/api/zcode/net');
@@ -8212,7 +8319,11 @@ function autoCheckinHint() {
     : (dpText
       ? T('ZCode 活动领取当前关闭，但每日定时已排：每天 ') + String(dp.hour).padStart(2, '0') + ':' + String(dp.minute).padStart(2, '0') + T(' 自动开跑一轮') + (dp.nextRunAt ? T('，下次 ') + esc(fmtTime(dp.nextRunAt).slice(5, 16)) : '') + T('（已保存即生效，无需「启用」），配置在 ZCode 页「自动领取计划」')
       : T('ZCode 活动领取默认关闭，可在 ZCode 页「自动领取计划」里开启并配置轮询周期'));
-  return T('守护进程每 ~2 小时自动扫描执行一轮全部账号（办公小浣熊除外——签到必须手动滑块）') + next + T('。各产品「业务日」刷新时点（UTC+8）：<b>Qoder 每日 10:00</b>（每台设备每日限领一个国际版账号）、<b>WorkBuddy 每日 00:00</b>，其余产品按 00:00；已领成功的账号按对应业务日记忆跳过，跨过刷新点后当天照常重试。') + esc(zcText) + T('。');
+  const xdp = ((sch && sch.xiaohuanxiong) || {}).dailyPlan;
+  const xhxText = xdp && xdp.enabled
+    ? T('小浣熊每日定时签到已排：每天 ') + esc(String(xdp.time || '09:00')) + T(' 自动签到一轮') + (xdp.nextRunAt ? T('（下次 ') + esc(fmtTime(xdp.nextRunAt).slice(5, 16)) + T('）') : '') + T('，配置在小浣熊页右上角「每日定时」')
+    : '';
+  return T('守护进程每 ~2 小时自动扫描执行一轮全部账号（办公小浣熊除外——签到必须手动滑块，可在小浣熊页右上角「每日定时」单排每天一个时刻自动过滑块）') + next + T('。各产品「业务日」刷新时点（UTC+8）：<b>Qoder 每日 10:00</b>（每台设备每日限领一个国际版账号）、<b>WorkBuddy 每日 00:00</b>，其余产品按 00:00；已领成功的账号按对应业务日记忆跳过，跨过刷新点后当天照常重试。') + esc(zcText) + (xhxText ? '。' + esc(xhxText) : '') + T('。');
 }
 
 /** 在手动排序列表里移动一个 id；列表不存在时先按当前生效顺序物化一份 */
@@ -8878,6 +8989,7 @@ function hideBootBusy() { const b = $('boot-busy'); if (!b) return; clearTimeout
     loadCookieSites().then(() => { if (state.view === 'dash') renderDash(); });
     loadSettings().then(renderCompMenu);
     loadZNet();
+    loadXhxPlan();
     loadZGateway();
     loadMGateway();
     loadTGateway();
@@ -8906,7 +9018,7 @@ function hideBootBusy() { const b = $('boot-busy'); if (!b) return; clearTimeout
     setInterval(async () => {
       if (statusBusy || document.hidden) return;
       statusBusy = true;
-      try { await loadStatus(); await loadZNet(); await loadZGateway(); await loadMGateway(); await loadTGateway(); await refreshAccountList(); if (!document.hidden) render(); }
+      try { await loadStatus(); await loadZNet(); await loadXhxPlan(); await loadZGateway(); await loadMGateway(); await loadTGateway(); await refreshAccountList(); if (!document.hidden) { render(); renderStatus(); } }
       finally { statusBusy = false; }
     }, 30000);
     });

@@ -88,10 +88,12 @@ import { exportAccounts, buildExportPayload, parseImport, TransferError } from '
 import { loadWebdavConfig, saveWebdavConfig, publicWebdavConfig, testWebdav, backupToWebdav, restoreFromWebdav, WebdavError } from './webdavBackup.js';
 import { DavError } from './webdav.js';
 import { syncAccountsTo10r } from './tenrouterAccounts.js';
-import { runCheckinTick, getSchedulerInfo, dayKey, enableZcodeAutoClaimWindow, refreshZcodeScheduler, refreshZcodeDailyPlan, pollZcodeNow, resyncAutoCheckinScheduler, zcodeDailyPlanInfo } from './checkin.js';
+import { runCheckinTick, getSchedulerInfo, dayKey, enableZcodeAutoClaimWindow, refreshZcodeScheduler, refreshZcodeDailyPlan, pollZcodeNow, resyncAutoCheckinScheduler, zcodeDailyPlanInfo, refreshXhxDailyPlan, xhxDailyPlanInfo } from './checkin.js';
 /** 每日定时计划的对外形状（GET/PUT /api/zcode/net 都回它；nextRunAt 由 checkin.js 时钟维护）。
  *  直读时钟而非 /api/status 的缓存——PUT 保存后面板要立刻看到实排的下次触发时刻。 */
 const getSchedulerDailyPlan = () => zcodeDailyPlanInfo();
+/** 办公小浣熊每日定时签到计划（GET/PUT /api/xiaohuanxiong/plan；nextRunAt 由 checkin.js 时钟维护）。 */
+const getXhxDailyPlan = () => xhxDailyPlanInfo();
 import { detectQoderApps, readQoderAppAccounts, riskIdentityAvailable, riskIdentitySource, switchTo as qoderSwitchTo, qoderRunningCached, terminateQoder } from './qoderApp.js';
 import { detectQwenworkApps, readQwenworkAppAccounts, switchTo as qwenworkSwitchTo, qwenworkRunningCached, terminateQwenwork } from './qwenworkApp.js';
 import { detectQuwork, quworkLiveAccount, quworkCurrentUid } from './quworkLocal.js';
@@ -1183,6 +1185,28 @@ async function handleApi(req, res, url) {
   // 办公小浣熊扫码登录（服务端铸码 + 微信小程序扫码 + 轮询 IAM JWT，协议同 10R #169）：
   // start 开会话 → 面板轮询 status（authorized 时守护进程就地入库+刷余额快照再置 success）→ cancel 中止。
   // 网页会话捕获保留作第二登录方式（有 raccoon_token cookie 的浏览器会话仍可捕获）。
+  // ── 办公小浣熊每日定时签到（1.9.0）：GET 读计划 / PUT 保存 {enabled, time:'HH:MM'} ──
+  // 到点由 checkin.js 的 xhxPlan 时钟跑一轮小浣熊签到（桌面壳隐藏窗口过滑块，见 xiaohuanxiongClient）。
+  if (p === '/api/xiaohuanxiong/plan' && method === 'GET') {
+    return json(res, 200, { dailyPlan: getXhxDailyPlan() });
+  }
+  if (p === '/api/xiaohuanxiong/plan' && method === 'PUT') {
+    const body = await readBody(req).catch(() => ({}));
+    try {
+      if (body?.dailyPlan !== undefined && typeof body.dailyPlan === 'object') {
+        const { setXhxDailyPlan } = await import('./zcodeClient.js');
+        setXhxDailyPlan(body.dailyPlan);
+        refreshXhxDailyPlan();
+      } else {
+        const { setXhxDailyPlan } = await import('./zcodeClient.js');
+        setXhxDailyPlan(body || {});
+        refreshXhxDailyPlan();
+      }
+    } catch (e) { return json(res, 400, { error: e.message }); }
+    const dp = getXhxDailyPlan();
+    logger.info('DAEMON', '小浣熊每日定时签到:{state} {time}', { state: dp.enabled ? '已排' : '已取消', time: dp.time });
+    return json(res, 200, { dailyPlan: dp });
+  }
   if (p === '/api/xiaohuanxiong/qr/start' && method === 'POST') {
     const { startXhxQrSession, pubQr } = await import('./xhxAuth.js');
     const s = startXhxQrSession();

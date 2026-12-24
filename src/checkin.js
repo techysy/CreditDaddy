@@ -16,6 +16,7 @@ import {
   autoClaimEnabled, autoClaimUntil, enableAutoClaimFor, setAutoClaimEnabled,
   claimIntervalMin, claimWindowMin,
   dailyClaimPlan, markDailyClaimRan, weekSlotMinutes, nextWeeklyPlanRunAt,
+  xhxDailyPlan, markXhxDailyRan,
   warmZcodeAppVersion,
 } from './zcodeClient.js';
 import { warmWorkbuddyClientPath } from './workbuddyLocal.js';
@@ -72,6 +73,9 @@ export async function getSchedulerInfo() {
       ticking: zcodeTicking,
       dailyPlan: zcodeDailyPlanInfo(),
     },
+    xiaohuanxiong: {
+      dailyPlan: xhxDailyPlanInfo(),
+    },
   };
 }
 
@@ -121,6 +125,84 @@ function clearDailyPlanTimers() {
   if (dailyPlanTimerHandle) clearTimeout(dailyPlanTimerHandle);
   dailyPlanTimerHandle = null;
   dailyPlanNextAt = null;
+}
+
+// ── 办公小浣熊每日定时签到时钟（1.9.0）──
+// 与 ZCode 的每日计划各走各的：同一份 zcode-net.json 的 xhxPlan 段；到点跑一轮「只含
+// xiaohuanxiong」的签到轮（scheduled: true，桌面壳有隐藏窗口验证码 provider 时静默/弹窗过
+// 滑块）。按本地时钟排，槽位已过（例如电脑刚开机）1h 内唤醒补跑一次，一天只触发一次。
+let xhxPlanTimerHandle = null;
+let xhxPlanNextAt = null;
+
+/** 小浣熊定时签到下一次触发时刻（展示用）：今天有槽未到点 → 今天到点；今天已过未跑 →
+ *  下一次（≤1h）唤醒补跑；今天已跑 → 明天同一时刻。enabled=false 时返回 null。 */
+export function xhxNextPlanRunAt(nowMs = Date.now()) {
+  const plan = xhxDailyPlan();
+  if (!plan.enabled) return null;
+  const slotMin = weekSlotMinutes(plan.time);
+  if (slotMin === null) return null;
+  const d = new Date(nowMs);
+  const today = localDayKey(nowMs);
+  if (plan.lastRunDay !== today) {
+    const todayTarget = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() + slotMin * 60_000;
+    return todayTarget > nowMs ? todayTarget : nowMs + 60 * 60 * 1000;
+  }
+  const tomorrow = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime();
+  return tomorrow + slotMin * 60_000;
+}
+
+export function xhxDailyPlanInfo() {
+  const plan = xhxDailyPlan();
+  return { ...plan, nextRunAt: plan.enabled ? xhxPlanNextAt : null };
+}
+
+function clearXhxPlanTimers() {
+  if (xhxPlanTimerHandle) clearTimeout(xhxPlanTimerHandle);
+  xhxPlanTimerHandle = null;
+  xhxPlanNextAt = null;
+}
+
+/** 小浣熊每日定时签到到点动作（导出供回归测试直接驱动）：本业务日未跑过 → 记账并拉起
+ *  一轮只含 xiaohuanxiong 的签到轮（scheduled: true）。 */
+export async function runXhxScheduledCheckin(nowMs = Date.now()) {
+  const p = xhxDailyPlan();
+  const today = localDayKey(nowMs);
+  const now = new Date(nowMs);
+  const slotMin = weekSlotMinutes(p.time);
+  const due = p.enabled && slotMin !== null && (now.getHours() * 60 + now.getMinutes()) >= slotMin;
+  if (!due || p.lastRunDay === today) return null;
+  markXhxDailyRan(today);
+  logger.info('XHX-PLAN', '小浣熊每日定时签到 {t} 触发——开始一轮签到（需滑块时由桌面窗口完成）', { t: p.time });
+  return runCheckinTick({ product: 'xiaohuanxiong', skipIfCheckedToday: true, includeZcode: false, scheduled: true });
+}
+
+/** 小浣熊每日定时签到时钟：enabled 才排；到点时若本业务日还没跑过 → 拉起一轮
+ *  只含 xiaohuanxiong 的签到轮并记账。1h 钳制唤醒 + due 判定兜住槽位已过的补跑。 */
+function syncXhxPlanScheduler() {
+  clearXhxPlanTimers();
+  const plan = xhxDailyPlan();
+  if (!plan.enabled) return;
+  const nextAt = xhxNextPlanRunAt();
+  if (nextAt === null) return;
+  const delay = Math.min(Math.max(nextAt - Date.now(), 1000), 60 * 60 * 1000);
+  xhxPlanNextAt = new Date(nextAt).toISOString();
+  xhxPlanTimerHandle = setTimeout(() => {
+    xhxPlanTimerHandle = null;
+    xhxPlanNextAt = null;
+    try {
+      runXhxScheduledCheckin()
+        .catch((err) => logger.warn('XHX-PLAN', '小浣熊定时签到轮失败:{err}', { err: err?.message || err }));
+    } catch (err) {
+      logger.warn('XHX-PLAN', '小浣熊定时签到触发失败:{err}', { err: err?.message || err });
+    }
+    syncXhxPlanScheduler();
+  }, delay);
+  xhxPlanTimerHandle.unref?.();
+}
+
+/** 面板 / API 改了「小浣熊每日定时签到」后重排（与 refreshZcodeDailyPlan 同款对外入口）。 */
+export function refreshXhxDailyPlan() {
+  syncXhxPlanScheduler();
 }
 
 /** 每日计划时钟：enabled 才排；到点时若本业务日还没跑过 → 拉起一轮窗口并记账。
@@ -333,9 +415,11 @@ async function runTickInner(opts) {
   // 自动轮（定时 / 引导 / CLI 全量）不碰小浣熊：上游强制每次过人机滑块，无人值守只会
   // 反复弹窗且无法完成；手动单领（onlyAccountId）与手动「领取全部」（manual）继续可用。
   const autoOnly = opts.manual !== true && !opts.onlyAccountId;
+  // scheduled:true = 用户自己排的「小浣熊每日定时签到」到点触发（checkin.js 的 xhxPlan 时钟），
+  // 它本来就是小浣熊专用的一轮，所以放行 autoOnly 的小浣熊排除。
   const accounts = allAccounts.filter(
     (a) => a.provider !== 'trae-intl'
-        && !(autoOnly && a.provider === 'xiaohuanxiong')
+        && !(autoOnly && a.provider === 'xiaohuanxiong' && !opts.scheduled)
         && (!opts.provider || a.provider === opts.provider)
         && (!opts.product || productOf(a.provider) === opts.product)
         && (!opts.onlyAccountId || a.id === opts.onlyAccountId)
@@ -373,7 +457,7 @@ async function runTickInner(opts) {
         continue;
       }
 
-      const ctx = { ...refreshContext(account, (message) => logger.info('CHECKIN', '{label}:{msg}', { label, msg: message })), traePrimaryIds: traePrimary };
+      const ctx = { ...refreshContext(account, (message) => logger.info('CHECKIN', '{label}:{msg}', { label, msg: message })), traePrimaryIds: traePrimary, ...(opts.scheduled ? { scheduled: true } : {}) };
       let outcome = await productImpl(account.provider).checkin(account, ctx);
       outcome = { accountId: account.id, account: label, provider: account.provider, ...outcome };
       if (account.provider === 'qoder' && outcome.risk) {
@@ -527,6 +611,8 @@ export async function startScheduler() {
   syncZcodeScheduler();
   // 每日定时计划时钟：enabled 时到点自动拉起一轮领取窗口（重启后从 zcode-net.json 恢复）
   syncDailyPlanScheduler();
+  // 办公小浣熊每日定时签到时钟（1.9.0）：enabled 时到点跑一轮小浣熊签到
+  syncXhxPlanScheduler();
 }
 
 /** 面板修改全局自动签到开关 / 频率后重同步（daemon PUT /api/settings 调用）。 */
@@ -542,6 +628,7 @@ export function stopScheduler() {
   nextTickAt = null;
   clearZcodeTimers();
   clearDailyPlanTimers();
+  clearXhxPlanTimers();
   stopQuotaWatch();
 }
 
