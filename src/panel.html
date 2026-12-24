@@ -978,6 +978,7 @@
           </span>
           <span id="xhx-actions" style="display:none">
             <button class="btn" id="xhx-plan"></button>
+            <button class="btn" id="xhx-act-btn" data-note="xiaohuanxiong"></button>
           </span>
           <span id="w-actions" style="display:none">
             <button class="btn" id="wt-act" title="领取临时活动（额外补偿 / 首月赠礼），用已存凭据批量领，免逐个网页点击"></button>
@@ -3418,6 +3419,8 @@ function renderProd() {
     $('xhx-plan').title = xOn
       ? T('小浣熊每日定时签到已排：每天 ') + esc(String(xdp.time || '09:00')) + T(' 自动签到一轮') + (xdp.nextRunAt ? T('（下次 ') + esc(fmtTime(xdp.nextRunAt).slice(5, 16)) + T('）') : '') + T('——点我调整')
       : T('小浣熊每日定时签到未排——点我选一个你电脑前的时间（早上 9 点或下班后 20 点）');
+    $('xhx-act-btn').textContent = T('推荐活动');
+    $('xhx-act-btn').title = T('每日积分签到、新人任务与邀请有礼（含我的邀请链接）');
   }
   if (prod === 'autoclaw') {
     syncAcInviteCfgBtn();
@@ -3709,19 +3712,16 @@ function renderStatus() {
     n.innerHTML = T('<div class="z-row"><span class="z-label">本机凭据</span><span class="z-text">由本机 AutoClaw 客户端解密导入，每日自动签到领积分；额度是积分账面。国际版与国内版按凭据自动归线。</span></div>')
       + ' <button class="btn" data-note="autoclaw" style="margin-left:6px">' + T('说明') + '</button>';
   } else if (state.view === 'xiaohuanxiong') {
-    n.style.display = '';
-    // 2026-12-24 用户反馈「这里篇幅太多了」：一条横幅只留一句话讲完凭据线，定时状态归头部「每日定时」
-    // 按钮的状态灯 + 弹窗，横幅里不再重复一行「未排每日定时签到…」。
-    n.innerHTML = T('<div class="z-row"><span class="z-label">登录凭据</span><span class="z-text">「扫码登录」微信扫码直拿 IAM token（约 30 天有效）；「网页版」捕获浏览器会话备用。每日签到领积分，需手动过滑块。</span></div>')
-      + ' <button class="btn primary" data-xhx-scan="1" style="margin-left:6px">' + T('扫码登录') + '</button>'
-      + ' <button class="btn" data-note="xiaohuanxiong" style="margin-left:6px">' + T('推荐活动') + '</button>';
+    // 2026-12-24 用户反馈「这里看着很奇怪，明明有添加账号的位置」：凭证提示条与「扫码登录」按钮
+    // 都和顶部「添加账号」重复，直接隐藏整条横幅；「推荐活动」移入顶部工具组，定时归「每日定时」按钮。
+    n.style.display = 'none';
   } else if (state.view === 'lobsterai') {
     n.style.display = '';
     n.innerHTML = T('<div class="z-row"><span class="z-label">浏览器登录</span><span class="z-text">CD 自持 LobsterAI 登录凭据（与桌面端、10Router 各登各的，互不作废），每日自动签到 +100 积分（奖励积分 30 天有效）；余额 = 免费积分 + 奖励积分。</span></div>');
   } else if (state.view === 'loomy') {
-    n.style.display = '';
-    n.innerHTML = T('<div class="z-row"><span class="z-label">本机凭据</span><span class="z-text">由本机 Loomy 客户端读取导入（兼容 2.0），约 14 天有效；每日自动/手动签到领 5,000 积分，可一键同步 10Router。</span></div>')
-      + loomyClientChip(s);
+    // 2026-12-24 用户反馈「明明有呼吸灯，还有『客户端：未运行』的文案就很奇怪」：
+    // loomyClientChip 与头部「打开客户端」按钮的呼吸灯重复，直接移除芯片（同 DuMate/AutoClaw 口径）。
+    n.style.display = 'none';
   } else if (state.view === 'dumate') {
     // 客户端安装/运行状态不再写文字——头部「打开客户端」按钮的状态灯已覆盖，信息条只留凭据线说明
     n.style.display = '';
@@ -3808,12 +3808,6 @@ function catpawClientChip(s) {
     + (canOpen ? T(' <button class="btn" id="btn-cpopen" style="margin-left:4px" title="打开本机妙手客户端">打开客户端</button>') : '');
 }
 
-// Loomy 客户端状态芯片
-function loomyClientChip(s) {
-  const c = s.loomyClient || {};
-  if (!c.installed) return T(' <span class="dim">客户端：未安装（本机导入 / 切换需要 Windows Loomy 客户端）</span>') + clientDirsEntry('loomy');
-  return T(' <span class="dim">客户端：') + (c.running ? T('运行中') : T('未运行')) + (c.signedIn ? '' : T(' · 未登录')) + '</span>';
-}
 // Qoder 设备身份组件（Linux / fnOS）
 const umidOffer = (s) => Boolean(s && s.umid && s.umid.supported && !s.umid.installed);
 let umidBusy = false;
@@ -7302,13 +7296,6 @@ document.querySelectorAll('.mask, .setpop').forEach((m) => {
 });
 // 产品说明弹窗入口：信息条是动态重渲染的，用委托监听（不在渲染时绑定，避免重复挂）
 document.addEventListener('click', (e) => {
-  // 办公小浣熊产品页信息条上的「扫码登录」直达按钮（用户反馈「没看到按钮」）：
-  // 不用先点「添加账号」再切页签，直接开扫码面板并起码。
-  const xhxScan = e.target.closest && e.target.closest('[data-xhx-scan]');
-  if (xhxScan) {
-    openAdd('xiaohuanxiong');
-    return;
-  }
   const btn = e.target.closest && e.target.closest('[data-note]');
   if (btn) {
     if (btn.dataset.note === 'autoclaw') openModal('m-ac-note');

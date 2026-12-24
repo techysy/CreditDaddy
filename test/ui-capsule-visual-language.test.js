@@ -52,9 +52,17 @@ test('每日定时状态灯：scheduler 优先 + 本地镜像，保存后即时�
   assert.match(html, /state\.status\.scheduler\.xiaohuanxiong = \{ dailyPlan: d\.dailyPlan \|\| null \};/);
 });
 
-test('小浣熊横幅精简：定时状态不再在横幅里重复一行（归头部按钮状态灯）', () => {
+test('小浣熊横幅与冗余登录入口已移除：定时/推荐活动归头部工具组', () => {
+  assert.ok(!/data-xhx-scan/.test(html), '横幅「扫码登录」直达按钮应与顶部「添加账号」合并，不得保留');
   assert.ok(!/未排每日定时签到：点右上角「每日定时」选一个你电脑前的时间/.test(html), '横幅不应再有长段定时提示');
-  assert.match(html, /「扫码登录」微信扫码直拿 IAM token（约 30 天有效）；「网页版」捕获浏览器会话备用。每日签到领积分，需手动过滑块。/);
+  assert.match(html, /id="xhx-act-btn" data-note="xiaohuanxiong"/, '「推荐活动」应移到顶部工具组');
+  assert.match(html, /state\.view === 'xiaohuanxiong'\) \{\s*\/\/[\s\S]{0,240}?n\.style\.display = 'none';/);
+});
+
+test('Loomy 状态芯片已移除：客户端状态只由头部「打开客户端」呼吸灯表达', () => {
+  assert.ok(!/function loomyClientChip/.test(html), 'loomyClientChip 函数与头部呼吸灯重复，应已删除');
+  assert.ok(!/客户端：未安装（本机导入 \/ 切换需要 Windows Loomy 客户端）/.test(html), 'Loomy 客户端状态文案应已删除');
+  assert.match(html, /state\.view === 'loomy'\) \{\s*\/\/[\s\S]{0,240}?n\.style\.display = 'none';/);
 });
 
 test('小浣熊邀请链接：推荐活动弹窗带用户提供的 refer 链接（可复制、可仅查看打开）', () => {
