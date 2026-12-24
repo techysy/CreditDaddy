@@ -1328,6 +1328,20 @@
   </div>
 </div>
 
+<!-- 首次启动组件引导（新装机只弹一次）：默认只展示常用 5 条产品线，让用户勾选自己要用的；
+     选择落 qd_hidden_components + qd_comp_onboarded，此后完全尊重手动调整。 -->
+<div class="mask" id="m-comp-onboard">
+  <div class="modal" style="width:560px">
+    <div class="modal-title"><span data-i18n="选择你要使用的产品线">选择你要使用的产品线</span></div>
+    <div class="hint" style="line-height:1.7;margin-bottom:10px" data-i18n="默认先展示最常用的几条产品线，避免首次安装时 17 个入口铺满面板。勾选你要用的，之后随时可在右上角「面板设置 → 组件与排序」里调整；添加账号时也会自动开启对应产品线。">默认先展示最常用的几条产品线，避免首次安装时 17 个入口铺满面板。勾选你要用的，之后随时可在右上角「面板设置 → 组件与排序」里调整；添加账号时也会自动开启对应产品线。</div>
+    <div class="comp-chips" id="onboard-chips" style="padding:10px;border:1px solid var(--border-subtle);border-radius:10px"></div>
+    <div class="modal-actions">
+      <button class="btn" id="onboard-reset">恢复默认</button>
+      <button class="btn primary" id="onboard-ok" data-i18n="完成">完成</button>
+    </div>
+  </div>
+</div>
+
 <!-- 10Router 设置 -->
 <div class="mask" id="m-10r">
   <div class="modal">
@@ -1729,7 +1743,7 @@ const I = {
 };
 
 const $ = (id) => document.getElementById(id);
-const state = { accounts: [], quotas: {}, status: null, busy: {}, view: 'dash', region: '', addProduct: '', logTab: 'run', logLevel: 'all', locale: 'zh-CN' };
+const state = { accounts: [], quotas: {}, status: null, busy: {}, view: 'dash', region: '', addProduct: '', logTab: 'run', logLevel: 'all', locale: 'zh-CN', newInstall: false };
 const VIEWS = ['dash', 'qoder', 'qwenwork', 'workbuddy', 'zcode', 'mirasim', 'catpaw', 'trae', 'minimax', 'loomy', 'dumate', 'quwork', 'autoclaw', 'antigravity', 'lobsterai', 'lingxi', 'xiaohuanxiong', 'free', 'tenrouter'];
 // 10Router 集成：config 来自 /api/tenrouter，quotas 来自 /api/tenrouter/quotas
 // loadError：读取 /api/tenrouter 失败时的分类原因（accessNote 结构）。**必须与「未配置」区分**：
@@ -1792,20 +1806,29 @@ const COMPONENTS = [
 // 捐赠二维码统一低饱和金黄（透明底），日夜主题通用，无需随主题切换
 function applyDonateQrTheme() { /* 统一金码：无主题切换 */ }
 const HIDDEN_COMP_KEY = 'qd_hidden_components';
-const DEFAULT_HIDDEN_COMP = ['catpaw'];   // 妙手默认收起，右上角设置里可打开
+const ONBOARD_KEY = 'qd_comp_onboarded';
+// 默认只展示用户最常用的 5 条产品线：Qoder / WorkBuddy / ZCode / AutoClaw / 办公小浣熊，
+// 其余 12 项（含妙手 / 10Router / 账号会话等）在「添加账号」或首次引导时按需开启。
+// 新装机首次启动会弹「组件引导」让用户勾选自己要用的产品；老装机有 qd_hidden_components 偏好，完全尊重不动。
+const DEFAULT_VISIBLE_COMP = ['qoder', 'workbuddy', 'zcode', 'autoclaw', 'xiaohuanxiong'];
+const DEFAULT_HIDDEN_COMP = COMPONENTS.filter((c) => !DEFAULT_VISIBLE_COMP.includes(c.id)).map((c) => c.id);
 state.hidden = (() => {
-  let list = DEFAULT_HIDDEN_COMP;
   const raw = localStorage.getItem(HIDDEN_COMP_KEY);
+  const onboarded = (() => { try { return localStorage.getItem(ONBOARD_KEY) === '1'; } catch { return false; } })();
+  // 新装机：还没有任何显隐偏好、也没走过引导 → 收紧默认展示 + 触发首次引导
+  state.newInstall = raw === null && !onboarded;
+  let list = DEFAULT_HIDDEN_COMP;
   if (raw !== null) { try { list = JSON.parse(raw) || []; } catch { list = []; } }
   // 一次性迁移：旧偏好是在「妙手默认隐藏」之前存的，补上默认值；此后完全尊重手动选择
   if (raw !== null && localStorage.getItem('qd_hidden_comp_migrated') !== '1') {
-    list = [...new Set([...list, ...DEFAULT_HIDDEN_COMP])];
+    list = [...new Set([...list, 'catpaw'])];
     try { localStorage.setItem('qd_hidden_comp_migrated', '1'); } catch {}
   }
   const set = new Set();
   for (const v of list) {
     if (COMPONENTS.some((c) => c.id === v)) set.add(v);
   }
+  // 老用户（raw 存在）可能有全显示的旧偏好：保持原样，不二次收紧
   return set;
 })();
 const compVisible = (id) => !state.hidden.has(id);
@@ -7324,6 +7347,12 @@ const LOCAL_HINT = {
 };
 function openAdd(product) {
   state.addProduct = product || '';
+  // 添加某个默认收起的产品线时自动把它显示出来，避免引导后想加号却被隐藏挡住
+  if (product && state.hidden.has(product) && COMPONENTS.some((c) => c.id === product)) {
+    state.hidden.delete(product);
+    saveHiddenComps();
+    applyComponents();
+  }
   // cookie 会话线（灵犀 / Meoo / 豆包）没有独立产品页，也没有 OAuth 设备码流程；
   // 它们只能在「账号会话」页用「网页版 / 粘贴捕获」登录。这里只引导跳转，
   // 不再打开一堆过滤后空白的页签（尤其是会回落到 Qoder 的「浏览器登录」）。
@@ -9107,6 +9136,59 @@ function hideBootBusy() { const b = $('boot-busy'); if (!b) return; clearTimeout
     if (!shown) openModal('m-free-notice');
   }, 400);
   setTimeout(() => clearInterval(timer), 30000);   // 兜底：status 一直没到就不再等
+})();
+
+// ── 新装机首次启动组件引导：新装时默认只展示 5 条常用产品线，弹一次让用户按需勾选 ──
+// 选择落 localStorage（qd_hidden_components + qd_comp_onboarded），与组件设置完全同源；
+// 老装机（已有 qd_hidden_components）不会触发，绝不改用户既有偏好。
+(function compOnboardOnce() {
+  if (!state.newInstall) return;
+  const mask = document.getElementById('m-comp-onboard');
+  if (!mask) return;
+  const chips = document.getElementById('onboard-chips');
+  const renderChips = () => {
+    if (!chips) return;
+    chips.innerHTML = state.compOrder.map((id) => {
+      const c = COMPONENTS.find((x) => x.id === id);
+      if (!c) return '';
+      const on = compVisible(id);
+      return '<span class="comp-chip' + (on ? ' on' : ' off') + '" data-onboard-comp="' + id + '"'
+        + ' style="cursor:pointer;border:1px solid ' + (on ? 'var(--accent)' : 'var(--border-subtle)') + '">'
+        + (on ? '<span class="dot on" style="margin-right:5px"></span>' : '')
+        + esc(T(c.label)) + '</span>';
+    }).join('');
+  };
+  chips?.addEventListener('click', (e) => {
+    const el = e.target.closest && e.target.closest('[data-onboard-comp]');
+    if (!el) return;
+    const id = el.dataset.onboardComp;
+    if (state.hidden.has(id)) state.hidden.delete(id); else state.hidden.add(id);
+    saveHiddenComps();
+    renderChips();
+    applyComponents();
+    renderCompMenu();
+  });
+  document.getElementById('onboard-reset')?.addEventListener('click', () => {
+    state.hidden = new Set(DEFAULT_HIDDEN_COMP);
+    saveHiddenComps();
+    renderChips();
+    applyComponents();
+    renderCompMenu();
+  });
+  document.getElementById('onboard-ok')?.addEventListener('click', () => {
+    try { localStorage.setItem(ONBOARD_KEY, '1'); } catch {}
+    state.newInstall = false;
+    mask.classList.remove('show');
+  });
+  renderChips();
+  const timer = setInterval(() => {
+    // 等免费声明先弹完（或用户本来已看过），避免两个开屏弹窗叠在一起
+    const free = document.getElementById('m-free-notice');
+    if (free && free.classList.contains('show')) return;
+    clearInterval(timer);
+    openModal('m-comp-onboard');
+  }, 400);
+  setTimeout(() => clearInterval(timer), 30000);
 })();
 </script>
 <!-- 语言切换加载态 -->

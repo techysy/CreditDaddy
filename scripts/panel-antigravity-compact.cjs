@@ -54,7 +54,7 @@ const sandbox = {
   console: { log() {}, warn() {}, error() {}, info() {}, debug() {}, table() {}, group() {} }, document,
   Date: class extends Date { constructor(...args) { super(...args); } static now() { return NOW; } },
   fetch: async () => ({ ok: false, status: 503, headers: new Map(), json: async () => ({}), text: async () => '' }),
-  localStorage: { getItem() { return null; }, setItem() {}, removeItem() {}, clear() {}, key() { return null; }, get length() { return 0; } },
+  localStorage: { getItem(k) { return ({ qd_hidden_components: '[]', qd_comp_onboarded: '1' })[k] ?? null; }, setItem() {}, removeItem() {}, clear() {}, key() { return null; }, get length() { return 0; } },
   sessionStorage: { getItem() { return null; }, setItem() {}, removeItem() {}, clear() {}, key() { return null; }, get length() { return 0; } },
   location: { href: 'http://127.0.0.1:47860/', origin: 'http://127.0.0.1:47860', protocol: 'http:', host: '127.0.0.1:47860',
     hostname: '127.0.0.1', port: '47860', search: '', pathname: '/', hash: '', reload() {}, assign() {}, replace() {} },

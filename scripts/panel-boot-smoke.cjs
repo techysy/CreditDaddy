@@ -152,7 +152,7 @@ const unhandled = [];
 const sandbox = {
   console: { log(){}, warn(){}, error(m){ errors.push(String(m)); }, info(){}, debug(){}, table(){}, group(){} },
   document, fetch: fetchMock,
-  localStorage: { _s: {}, getItem(k){ return this._s[k] ?? null; }, setItem(k, v){ this._s[k] = String(v); }, removeItem(k){ delete this._s[k]; }, clear(){ this._s = {}; }, key(){ return null; }, get length(){ return 0; } },
+  localStorage: { _s: { qd_hidden_components: '[]', qd_comp_onboarded: '1' }, getItem(k){ return this._s[k] ?? null; }, setItem(k, v){ this._s[k] = String(v); }, removeItem(k){ delete this._s[k]; }, clear(){ this._s = {}; }, key(){ return null; }, get length(){ return 0; } },
   sessionStorage: { getItem(){ return null; }, setItem(){}, removeItem(){}, clear(){}, key(){ return null; }, get length(){ return 0; } },
   location: { href: 'http://127.0.0.1:47860/', origin: 'http://127.0.0.1:47860', protocol: 'http:', host: '127.0.0.1:47860', hostname: '127.0.0.1', port: '47860', search: '', pathname: '/', hash: '', reload(){}, assign(){}, replace(){} },
   history: { back(){}, forward(){}, pushState(){}, replaceState(){}, state: null },

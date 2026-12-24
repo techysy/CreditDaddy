@@ -84,3 +84,19 @@ test('全局产品线：无状态灯已表达却仍重复出现的文字芯片�
   assert.ok(!/余额卡的「积分任务」行展示进度/.test(html), '小浣熊余额卡无「积分任务」行');
   assert.match(html, /具体进度可到官网活动页查看/);
 });
+
+test('新装机默认收紧 + 首次启动组件引导：老装机偏好完全尊重', () => {
+  const panel = fs.readFileSync(path.join(ROOT, 'src/panel.html'), 'utf8');
+  const boot = fs.readFileSync(path.join(ROOT, 'scripts/panel-boot-smoke.cjs'), 'utf8');
+  assert.match(panel, /const DEFAULT_VISIBLE_COMP = \['qoder', 'workbuddy', 'zcode', 'autoclaw', 'xiaohuanxiong'\]/);
+  assert.match(panel, /const DEFAULT_HIDDEN_COMP = COMPONENTS\.filter/);
+  assert.match(panel, /state\.newInstall = raw === null && !onboarded/);
+  assert.match(panel, /id="m-comp-onboard"/);
+  assert.match(panel, /localStorage\.setItem\(ONBOARD_KEY, '1'\)/);
+  // 添加账号时自动开启其产品线，避免引导后被隐藏挡住
+  assert.match(panel, /if \(product && state\.hidden\.has\(product\)/);
+  // 老装机迁移只补 catpaw，不二次收紧既有偏好
+  assert.match(panel, /if \(raw !== null && localStorage\.getItem\('qd_hidden_comp_migrated'\) !== '1'\)/);
+  // 面板冒烟按老装机全显口径运行
+  assert.match(boot, /qd_hidden_components: '\[\]'/);
+});
