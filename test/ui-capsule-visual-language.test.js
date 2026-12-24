@@ -144,3 +144,12 @@ test('组合菜单毛玻璃 + 主题色板分组选择器', () => {
   assert.match(panel, /class="theme-swatch"/);
   assert.match(panel, /btn\.classList\.toggle\('on', on\);/);
 });
+
+test('跟随系统改为小开关：默认组与毛玻璃组各自跟随系统浅/深', () => {
+  const panel = fs.readFileSync(path.join(ROOT, 'src/panel.html'), 'utf8');
+  assert.match(panel, /id="cfg-follow-system" class="tz"/);
+  assert.ok(!/data-theme-mode="auto"/.test(panel), '独立的「跟随系统」主题档应已移除');
+  assert.match(panel, /const FOLLOW_SYS_KEY = 'qd_follow_system'/);
+  assert.match(panel, /if \(saved === 'glass-light' \|\| saved === 'glass-dark'\) return sysDark\(\) \? 'glass-dark' : 'glass-light'/);
+  assert.match(panel, /if \(followSystemOn\(\)\) applyTheme\(effectiveTheme\(\)\)/);
+});
