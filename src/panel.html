@@ -733,7 +733,7 @@
                     <option value="480" data-i18n="每 8 小时">每 8 小时</option>
                   </select>
                 </div>
-                <div class="hint" data-i18n="作用于全部产品的定时签到轮(ZCode 活动领取在自身页签单独配置);修改立即生效,下一轮按新间隔执行。">作用于全部产品的定时签到轮(ZCode 活动领取在自身页签单独配置);修改立即生效,下一轮按新间隔执行。</div>
+                <div class="hint" data-i18n="作用于全局自动签到轮（ZCode 活动领取、小浣熊每日定时各自单独排程）；修改立即生效，下一轮按新间隔执行。">作用于全局自动签到轮（ZCode 活动领取、小浣熊每日定时各自单独排程）；修改立即生效，下一轮按新间隔执行。</div>
               </div>
               <div class="field">
                 <label data-i18n="面板访问密码">面板访问密码</label>
@@ -1448,7 +1448,7 @@
   <div class="modal" style="width:520px">
     <div class="modal-title"><span data-i18n="AutoClaw 说明">AutoClaw 说明</span><button class="close" data-close>✕</button></div>
     <div class="hint" style="line-height:1.75;display:flex;flex-direction:column;gap:10px">
-      <div><b data-i18n="本机凭据">本机凭据</b><br><span data-i18n="由本机 AutoClaw（智谱澳龙）客户端本地解密导入（safeStorage 凭据不出本机）。每日自动签到领积分；额度是积分账面（没有总量与重置周期）。国际版与国内版是两套独立账号体系，按凭据自动归线。">由本机 AutoClaw（智谱澳龙）客户端本地解密导入（safeStorage 凭据不出本机）。每日自动签到领积分；额度是积分账面（没有总量与重置周期）。国际版与国内版是两套独立账号体系，按凭据自动归线。</span></div>
+      <div><b data-i18n="本机凭据">本机凭据</b><br><span data-i18n="由本机 AutoClaw（智谱澳龙）客户端本地解密导入（safeStorage 凭据不出本机）。每日签到按全局自动签到轮领积分；额度是积分账面（没有总量与重置周期）。国际版与国内版是两套独立账号体系，按凭据自动归线。">由本机 AutoClaw（智谱澳龙）客户端本地解密导入（safeStorage 凭据不出本机）。每日签到按全局自动签到轮领积分；额度是积分账面（没有总量与重置周期）。国际版与国内版是两套独立账号体系，按凭据自动归线。</span></div>
       <div><b data-i18n="凭据刷新">凭据刷新</b><br><span data-i18n="刷新凭据是单次轮换制：CD 优先用客户端当前登录的那一对，两边都过期才代刷——代刷之后客户端下次刷新会要求重新登录。因此本线不同步 10Router（避免客户端、CD、10R 三副本互相刷废），请在 10R 侧单独登录该账号。">刷新凭据是单次轮换制：CD 优先用客户端当前登录的那一对，两边都过期才代刷——代刷之后客户端下次刷新会要求重新登录。因此本线不同步 10Router（避免客户端、CD、10R 三副本互相刷废），请在 10R 侧单独登录该账号。</span></div>
       <div><b data-i18n="换号">换号</b><br><span data-i18n="不支持从 CreditDaddy 写回客户端（只读收割）：请在 AutoClaw 客户端登录目标账号，再点「添加账号 → 本机导入」，面板会自动识别客户端当前登录的账号并打上「客户端当前」徽章。">不支持从 CreditDaddy 写回客户端（只读收割）：请在 AutoClaw 客户端登录目标账号，再点「添加账号 → 本机导入」，面板会自动识别客户端当前登录的账号并打上「客户端当前」徽章。</span></div>
     </div>
@@ -1461,8 +1461,8 @@
   <div class="modal" style="width:520px">
     <div class="modal-title"><span data-i18n="办公小浣熊推荐活动">办公小浣熊推荐活动</span><button class="close" data-close>✕</button></div>
     <div class="hint" style="line-height:1.75;display:flex;flex-direction:column;gap:10px">
-      <div><b data-i18n="每日积分签到">每日积分签到</b><br><span data-i18n="每日积分每天 00:00 发放（默认当日 24:00 清零，当天登录后有效期延长至 7 天），CD 每日自动领取；服务端要求滑块验证时会提示在面板手动完成。">每日积分每天 00:00 发放（默认当日 24:00 清零，当天登录后有效期延长至 7 天），CD 每日自动领取；服务端要求滑块验证时会提示在面板手动完成。</span></div>
-      <div><b data-i18n="新人任务">新人任务</b><br><span data-i18n="注册礼包 / 桌面端登录 / 移动端登录三项新人任务完成后由服务端自动发放积分，余额卡的「积分任务」行展示进度。">注册礼包 / 桌面端登录 / 移动端登录三项新人任务完成后由服务端自动发放积分，余额卡的「积分任务」行展示进度。</span></div>
+      <div><b data-i18n="每日积分签到">每日积分签到</b><br><span data-i18n="每日积分每天 00:00 发放（默认当日 24:00 清零，当天登录后有效期延长至 7 天）。设好「每日定时」后 CD 会在到点自动领取；需要滑块时弹出验证窗，随手一划即可。">每日积分每天 00:00 发放（默认当日 24:00 清零，当天登录后有效期延长至 7 天）。设好「每日定时」后 CD 会在到点自动领取；需要滑块时弹出验证窗，随手一划即可。</span></div>
+      <div><b data-i18n="新人任务">新人任务</b><br><span data-i18n="注册礼包 / 桌面端登录 / 移动端登录三项新人任务完成后由服务端自动发放积分，具体进度可到官网活动页查看。">注册礼包 / 桌面端登录 / 移动端登录三项新人任务完成后由服务端自动发放积分，具体进度可到官网活动页查看。</span></div>
       <div><b data-i18n="邀请有礼">邀请有礼</b><br><span data-i18n="拉新每人可得积分奖励（有名额上限），邀请链接见余额卡备注。活动细则以官方活动页为准。">拉新每人可得积分奖励（有名额上限），邀请链接见余额卡备注。活动细则以官方活动页为准。</span></div>
       <!-- 小浣熊邀请链接（2026-12-24 用户提供）：默认复制，另可在内置浏览窗仅查看 -->
       <div style="display:flex;align-items:center;gap:8px;border:1px solid var(--border-subtle);border-radius:10px;padding:8px 10px">
@@ -3233,11 +3233,11 @@ const EMPTY_TIP = {
   quwork: '还没有 QuWork 账号。<br>点「添加账号 → 本机导入」读取本机 QuWork 客户端（人人租 QurWork）当前登录的账号（本地只读 %APPDATA%\\qurwork-desktop\\qurwork-desktop.sqlite，凭据不出本机）。每日自动签到领积分，可查看/填写邀请码（订单号/积分兑换码/邀请码均可兑换），并可一键同步给 10Router 网关。',
   meoo: '还没有 Meoo 账号。<br>到「账号会话」页点 Meoo 行的「网页版」登录 meoo.com（阿里云账号手机号 + 短信）后自动捕获，每日首登积分自动领取。',
   qwenwork: '还没有 QwenWork 账号。<br>点「添加账号 → 浏览器登录」走官方设备码授权（与 Qoder 同款流程，无需客户端）；或点「本机导入」读取本机 QwenWork 客户端已登录的账号（本地解密 auth-v2.dat，凭据不出本机）。登录即带快照，多账号可一键切换进客户端。',
-  lingxi: '还没有 WPS 灵犀账号。<br>到「账号会话」页点灵犀行的「网页版」登录 lingxi.kdocs.cn（WPS 账号），或用「粘贴捕获」导入浏览器会话。CD 每日自动签到（+100 灵点，七天一轮第七天 200）并同步余额到 10Router。',
+  lingxi: '还没有 WPS 灵犀账号。<br>到「账号会话」页点灵犀行的「网页版」登录 lingxi.kdocs.cn（WPS 账号），或用「粘贴捕获」导入浏览器会话。灵犀每日签到按全局自动签到轮执行（+100 灵点，七天一轮第七天 200）。',
   autoclaw: '还没有 AutoClaw 账号。<br>点「添加账号 → 本机导入」可读取本机 AutoClaw（智谱澳龙）客户端当前登录的账号（本地解密 %APPDATA%\\autoclaw\\auth.json，凭据不出本机）。国际版与国内版是两套独立账号体系，导入时按凭据自动归线；每日自动签到领积分，额度按积分账面显示。',
   antigravity: '还没有 Antigravity（反重力）账号。<br>点「添加账号 → 浏览器登录 → Antigravity」走 Google 官方授权，浏览器里登录你要查看的号；凭据只存在 CreditDaddy 本机，不同步给 10Router，也不用于任何登录测试。额度按模型族的 5 小时 / 每周窗口百分比展示。',
   lobsterai: '还没有 LobsterAI 账号。<br>点「添加账号 → 浏览器登录」在有道龙虾门户登录（手机号 / 网易邮箱 / 微信）。CD 不在你电脑上时，登录后浏览器会跳到打不开的 127.0.0.1 页面——把地址栏里完整地址粘回授权框即可。CD 自持登录凭据（约 30 天，自动续期），每日自动签到 +100 积分，可查看邀请码与邀请进度。',
-  xiaohuanxiong: '还没有办公小浣熊账号。<br>点「添加账号 → 扫码登录」用微信扫码（推荐，服务端铸码直拿 IAM token）；或「网页版」在内置窗口登录 office.xiaohuanxiong.com 捕获网页会话。每日自动签到领积分，余额按每日/每月/奖励/加油包四桶显示。',
+  xiaohuanxiong: '还没有办公小浣熊账号。<br>点「添加账号 → 扫码登录」用微信扫码直拿 IAM token（约 30 天有效）；「网页版」捕获浏览器会话备用。每日签到需过阿里云滑块，可在小浣熊页设「每日定时」到点自动过滑块；余额按每日/每月/奖励/加油包四桶显示。',
 };
 
 function renderProd() {
@@ -3735,14 +3735,12 @@ function renderStatus() {
   } else if (state.view === 'catpaw') {
     n.style.display = '';
     n.innerHTML = T('妙手（美团 CatPaw）按套餐发放 Credits（体验版 / 专业版…），没有每日签到。凭据由妙手客户端登录管理：读取额度用本机解密出的登录 token 直连桌面网关，token 失效时到妙手客户端重新登录后再「本机导入」即可。')
-      + T('多账号切换：写入本机凭据后重启妙手客户端即生效（切换会自动保存当前登录，不丢号）。')
-      + catpawClientChip(s);
+      + T('多账号切换：写入本机凭据后重启妙手客户端即生效（切换会自动保存当前登录，不丢号）。');
   } else if (state.view === 'mirasim') {
     n.style.display = '';
     n.innerHTML = T('mirasim（原生 AI 编程开发环境）现行额度口径：额度来源分「本机账号 / 个人额度 / 空间额度」三种——个人额度按笔有效期（每笔到账起 6 个月内有效，加赠券多得的从开始使用起 30 天），先用最早到期的那笔；空间额度由空间所有者按成员分配。Token 约 1 小时过期，读取额度时会自动用 refreshToken 静默续期并同步回客户端，无需手动处理。')
       + T('各智能体单独设定的额度来源读自本机 mirasim 客户端的记录（~/.mirasim/collab/person-agent-routes.json），账号卡片里会列出「单独设了额度来源」的那些；「本机账号」的数量与用量只在 mirasim 客户端界面里，没有对外查询接口，CreditDaddy 读不到，因此这里只统计个人额度与空间额度。')
-      + T('切换账号需要至少两个已导入的账号（当前登录 + 目标账号）：先在「添加账号 → 本机导入」把各账号分别导入，切换时当前登录会自动保存、目标账号写入客户端，桌面版切完自动重启 mirasim。')
-      + mirasimClientChip(s);
+      + T('切换账号需要至少两个已导入的账号（当前登录 + 目标账号）：先在「添加账号 → 本机导入」把各账号分别导入，切换时当前登录会自动保存、目标账号写入客户端，桌面版切完自动重启 mirasim。');
   } else if (state.view === 'zcode') {
     n.style.display = '';
     const ac = state.zAutoClaim === true;
@@ -3787,25 +3785,6 @@ function renderStatus() {
   } else {
     n.style.display = 'none';
   }
-}
-
-// mirasim 客户端状态芯片 + 「打开客户端」按钮
-function mirasimClientChip(s) {
-  const c = s.mirasimClient || {};
-  if (!c.installed) return T(' <span class="dim">客户端：未安装</span>') + clientDirsEntry('mirasim');
-  const canOpen = window.creditdaddy && typeof window.creditdaddy.openMirasimClient === 'function';
-  return T(' <span class="dim">客户端：') + (c.running ? T('运行中') : T('未运行')) + '</span>'
-    + (canOpen ? T(' <button class="btn" id="btn-miraopen" style="margin-left:4px" title="打开本机 Mirasim 客户端">打开客户端</button>') : '');
-}
-
-
-// 妙手客户端状态芯片 + 「打开客户端」按钮
-function catpawClientChip(s) {
-  const c = s.catpawClient || {};
-  if (!c.installed) return T(' <span class="dim">客户端：未安装（本机导入 / 切换需要 Windows 妙手客户端）</span>') + clientDirsEntry('catpaw');
-  const canOpen = window.creditdaddy && typeof window.creditdaddy.openCatpawClient === 'function';
-  return T(' <span class="dim">客户端：') + (c.running ? T('运行中') : T('未运行')) + (c.signedIn ? '' : T(' · 未登录')) + '</span>'
-    + (canOpen ? T(' <button class="btn" id="btn-cpopen" style="margin-left:4px" title="打开本机妙手客户端">打开客户端</button>') : '');
 }
 
 // Qoder 设备身份组件（Linux / fnOS）
@@ -3860,22 +3839,6 @@ document.addEventListener('click', async (e) => {
       const r = await window.creditdaddy.openZcodeClient();
       if (r && r.ok) toast(T('已启动 ZCode 客户端'));
       else toast((r && r.error) || T('无法打开 ZCode 客户端'), false);
-    } catch (err) { toast(String(err && err.message || err), false); }
-    return;
-  }
-  if (e.target.closest('#btn-miraopen')) {
-    try {
-      const r = await window.creditdaddy.openMirasimClient();
-      if (r && r.ok) toast(T('已启动 Mirasim 客户端'));
-      else toast((r && r.error) || T('无法打开 Mirasim 客户端'), false);
-    } catch (err) { toast(String(err && err.message || err), false); }
-    return;
-  }
-  if (e.target.closest('#btn-cpopen')) {
-    try {
-      const r = await window.creditdaddy.openCatpawClient();
-      if (r && r.ok) toast(T('已启动妙手客户端'));
-      else toast((r && r.error) || T('无法打开妙手客户端'), false);
     } catch (err) { toast(String(err && err.message || err), false); }
     return;
   }

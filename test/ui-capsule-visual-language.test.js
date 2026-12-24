@@ -71,3 +71,16 @@ test('小浣熊邀请链接：推荐活动弹窗带用户提供的 refer 链接�
   assert.match(html, /xhx-invite-open/);
   assert.match(html, /openInvitePage\(XHX_INVITE_URL\)/);
 });
+
+test('全局产品线：无状态灯已表达却仍重复出现的文字芯片，也无过期自动签到描述', () => {
+  // mirasim / catpaw / loomy 三处客户端状态芯片与头部「打开客户端」呼吸灯重复，全部移除（同 DuMate/AutoClaw 口径）
+  assert.ok(!/function (mirasimClientChip|catpawClientChip|loomyClientChip)/.test(html), '客户端状态文字芯片应已全部移除');
+  assert.ok(!/T\('[^']*客户端：未安装|T\('[^']*客户端：未运行|T\(' · 未登录'\)/.test(html), '不应再渲染与呼吸灯重复的客户端状态文字');
+  // 全局自动签到与产品专属排程的口径必须准确
+  assert.match(html, /作用于全局自动签到轮（ZCode 活动领取、小浣熊每日定时各自单独排程）/);
+  assert.match(html, /灵犀每日签到按全局自动签到轮执行/);
+  assert.match(html, /每日签到按全局自动签到轮领积分/);
+  // 小浣熊推荐活动不再声称「余额卡积分任务行」（余额卡只有四桶，无该行）
+  assert.ok(!/余额卡的「积分任务」行展示进度/.test(html), '小浣熊余额卡无「积分任务」行');
+  assert.match(html, /具体进度可到官网活动页查看/);
+});
