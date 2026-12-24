@@ -18,8 +18,8 @@
     --shadow: 0 10px 40px rgba(0, 0, 0, .12); --toast-shadow: 0 6px 24px rgb(0 0 0 / 14%);
     --mask: rgba(0, 0, 0, .4);
     /* 胶囊视觉语言（iOS 27 悬浮胶囊，对齐 10Router 74136dcb5）：面板/卡片/药丸三档圆角 +
-       柔和浮起投影 + 独立画布底布。经典风格由 html.capsule-off 在文末整组覆盖回旧值
-       （用户可在右上角菜单「外观」分区一键回退，见 applyCapsuleMode）。 */
+       柔和浮起投影 + 独立画布底布。这就是面板默认且唯一的风格（12-24 用户拍板：去掉回退开关，
+       新风格即标准，不再提供经典风格切换）。 */
     --radius-panel: 22px; --radius-card: 16px; --radius-pill: 10px;
     --radius-nav: 999px; --radius-btn: 999px;
     --shadow-card: 0 1px 2px rgba(15,23,42,.04), 0 8px 24px -12px rgba(15,23,42,.16);
@@ -627,7 +627,7 @@
   /* ============================================================
      胶囊视觉语言（iOS 27 悬浮胶囊，对齐 10Router 74136dcb5）
      画布底布 + 悬浮圆角面板 + 白卡浮起 + 药丸按钮/导航。全部是静态渐变与
-     阴影，没有动画与滤镜；经典风格（html.capsule-off）在文末整组还原旧值。
+     阴影，没有动画与滤镜。这是面板默认且唯一的风格（12-24 用户拍板去掉回退开关）。
      ============================================================ */
   body {
     background-color: var(--color-canvas);
@@ -643,7 +643,6 @@
   }
   /* 狂野派自带硬边纸感，不叠晕染 */
   html[data-theme="brutal"] body { background-image: none; }
-  html.capsule-off body { background-image: none; background-color: var(--bg); }
 
   /* 面板：悬浮大圆角 + 浮起投影 */
   .panel {
@@ -688,29 +687,6 @@
   html[data-theme="brutal"] .prodcard:hover { transform: translate(-1px, -1px); box-shadow: var(--shadow-float); }
   html[data-theme="brutal"] .btn, html[data-theme="brutal"] .icon-btn { border-radius: 8px; }
   html[data-theme="brutal"] .nav button { border-radius: 8px; }
-
-  /* ============================================================
-     经典风格回退（html.capsule-off）：整套变量还原成改造前的取值，
-     整个面板立刻回到旧样——只改根元素 class，不重渲染任何组件。
-     ============================================================ */
-  html.capsule-off {
-    --radius-panel: 18px; --radius-card: 12px; --radius-pill: 9px;
-    --radius-nav: 10px; --radius-btn: 8px;
-    --shadow-card: 0 1px 2px rgba(0,0,0,.03);
-    --shadow-float: var(--shadow);
-    --color-canvas: var(--bg);
-  }
-  html.capsule-off .panel { border-radius: 18px; box-shadow: 0 1px 2px rgba(0,0,0,.03); }
-  html.capsule-off .card { border-radius: 12px; box-shadow: none; }
-  html.capsule-off .tr-card, html.capsule-off .prodcard { border-radius: 14px; box-shadow: none; }
-  html.capsule-off .prodcard:hover { transform: none; box-shadow: 0 2px 10px rgba(0,0,0,.05); }
-  html.capsule-off .kpi { border-radius: 14px; box-shadow: none; }
-  html.capsule-off .pcard { border-radius: 14px; box-shadow: none; }
-  html.capsule-off .modal { border-radius: 14px; box-shadow: var(--shadow); }
-  html.capsule-off .btn { border-radius: 8px; padding: 6px 8px; }
-  html.capsule-off .icon-btn { border-radius: 8px; width: 28px; height: 28px; }
-  html.capsule-off .nav button { border-radius: 10px; }
-  html.capsule-off .nav button.active { background: var(--active); box-shadow: none; }
 </style>
 </head>
 <body>
@@ -866,12 +842,6 @@
               <button class="seg-btn" data-theme-mode="dark" title="始终使用暗色" data-i18n="暗色">暗色</button>
               <button class="seg-btn" data-theme-mode="brutal" title="狂野派：奶油纸底 + 硬黑描边 + 硬投影（Neo-Brutalism）" data-i18n="狂野派">狂野派</button>
             </div>
-            <!-- 胶囊视觉开关（iOS 27 悬浮胶囊，对齐 10Router）：默认开；关掉即回到经典紧凑风格。
-                 纯显示偏好，存 localStorage（每浏览器），不落服务端设置。 -->
-            <label class="check" style="margin-top:6px" title="胶囊风格：悬浮大圆角面板 + 浮起白卡 + 药丸导航；关掉回到经典紧凑风格">
-              <input type="checkbox" id="cfg-capsule-ui" checked>
-              <span data-i18n="悬浮胶囊风格（iOS 27）">悬浮胶囊风格（iOS 27）</span>
-            </label>
           </div>
           <div class="hmenu-group">
             <div class="hmenu-title" data-i18n="语言">语言</div>
@@ -2584,28 +2554,6 @@ function initTheme() {
     const btn = e.target.closest('[data-locale]');
     if (btn && btn.dataset.locale !== state.locale) setLocale(btn.dataset.locale);
   });
-
-  // 胶囊视觉开关（iOS 27 悬浮胶囊，对齐 10Router 74136dcb5）：默认开；关掉 = html.capsule-off，
-  // 整套圆角/投影/画布变量在 CSS 里还原成旧值，只动根元素 class、不重渲染组件。
-  // 存储同 10R：localStorage（每浏览器显示偏好），不落服务端设置。
-  const CAPSULE_UI_KEY = 'qd_capsule_ui';
-  function capsuleOn() {
-    try { return localStorage.getItem(CAPSULE_UI_KEY) !== '0'; } catch (e) { return true; }
-  }
-  function applyCapsuleUi(on) {
-    document.documentElement.classList.toggle('capsule-off', !on);
-    const el = $('cfg-capsule-ui');
-    if (el) el.checked = on;
-  }
-  window.initCapsuleUi = function () {
-    applyCapsuleUi(capsuleOn());
-    const el = $('cfg-capsule-ui');
-    if (el) el.addEventListener('change', () => {
-      const on = el.checked === true;
-      try { localStorage.setItem(CAPSULE_UI_KEY, on ? '1' : '0'); } catch (e) {}
-      applyCapsuleUi(on);
-    });
-  };
 
   // 建议反馈：直达 GitHub issue 模板选择页（🐞 Bug 反馈 / ✨ 功能建议 / 🔒 安全问题，
   // 表单已含版本 / 安装渠道 / 平台字段，与 10Router 仓库同一套结构）
@@ -9129,7 +9077,6 @@ window.addEventListener('storage', (e) => {
 
 // ── 启动：先直接请求（本机模式无需密钥）；只有服务端返回 401 时才询问密钥 ──
 initTheme();
-initCapsuleUi();
 $('xhx-invite-copy')?.addEventListener('click', async () => {
   try { await navigator.clipboard.writeText(XHX_INVITE_URL); toast(T('邀请链接已复制'), true); }
   catch (e) { toast(T('复制失败：') + e.message, false); }

@@ -4,7 +4,8 @@
  * 这里用源码断言钉住容易被后续编辑悄悄改回去的部分：
  *   - 三档圆角 / 浮起投影 / 画布 tokens 在场（亮、暗、狂野派生都有覆盖）；
  *   - body 画布晕染 + 狂野派不叠晕染；
- *   - 回退开关 html.capsule-off 整组还原旧值 + localStorage 偏好 + 菜单开关；
+ *   - 胶囊是默认且唯一的风格：回退开关（html.capsule-off / cfg-capsule-ui / initCapsuleUi）
+ *     已按 12-24 用户拍板移除，反向钉住不得复活；
  *   - 头部「每日定时」状态灯双源（scheduler 优先 + 本地镜像），保存后即时翻灯不等 30s 轮询。
  */
 import { test } from 'node:test';
@@ -29,19 +30,17 @@ test('胶囊 tokens：三档圆角 + 浮起投影 + 独立画布（亮/暗/狂�
   assert.match(brutalBlock, /--radius-panel:\s*8px/);
 });
 
-test('画布晕染：body 叠淡品牌色，狂野派/经典回退都不叠', () => {
+test('画布晕染：body 叠淡品牌色，狂野派不叠晕染', () => {
   assert.match(html, /html\[data-theme="brutal"\] body \{ background-image: none; \}/);
-  assert.match(html, /html\.capsule-off body \{ background-image: none; background-color: var\(--bg\); \}/);
 });
 
-test('经典回退：html.capsule-off 整组还原旧值，只动根元素 class', () => {
-  assert.match(html, /html\.capsule-off \{/);
-  assert.match(html, /html\.capsule-off \.panel \{ border-radius: 18px;/);
-  assert.match(html, /html\.capsule-off \.btn \{ border-radius: 8px; padding: 6px 8px; \}/);
-  // 偏好存 localStorage、与 10R 同口径（每浏览器显示偏好，不落服务端设置）
-  assert.match(html, /localStorage\.setItem\(CAPSULE_UI_KEY, on \? '1' : '0'\)/);
-  assert.match(html, /id="cfg-capsule-ui"/);
-  assert.match(html, /initCapsuleUi\(\);/);
+test('胶囊是唯一默认风格：回退开关已按用户拍板移除，不得复活', () => {
+  assert.ok(!/html\.capsule-off/.test(html), 'html.capsule-off 回退样式应已删除');
+  assert.ok(!/cfg-capsule-ui/.test(html), '外观菜单里的胶囊开关应已删除');
+  assert.ok(!/initCapsuleUi|CAPSULE_UI_KEY|qd_capsule_ui/.test(html), '胶囊开关 JS 与 localStorage 键应已删除');
+  // 新风格 tokens 仍在场（去掉开关不等于去掉风格）
+  assert.match(html, /--radius-panel:\s*22px/);
+  assert.match(html, /\.nav button \{ border-radius: var\(--radius-nav\); \}/);
 });
 
 test('每日定时状态灯：scheduler 优先 + 本地镜像，保存后即时翻灯不等 30s 轮询', () => {
