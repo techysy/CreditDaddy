@@ -8,7 +8,7 @@
  *   mirasim   ~/.mirasim/insights/usage-YYYY-MM.ndjson（跳过经 10Router 中转的调用）
  *   mimo      ~/.local/share/mimocode/mimocode.db 的 message（assistant 轮次）
  *   qwenwork  千问办公双线各一份逐轮账本 ~/.qwenwork{,cn}/.harness/flash-cli/qwenwork/qwenwork.db
- *             的 session（会话级累计，与 opencode 同构，故同吃 SETTLE_MS 结算窗）
+ *             的 message（assistant 轮次，与 mimo 同构，故同吃 SETTLE_MS 结算窗）
  *   autoclaw  AutoClaw 2.x 本机用量日志 %APPDATA%/AutoClaw-official/logs/model-token-usage.log
  *   catpaw    妙手云端用量（catx 网关 /v1/usage/token/daily，按天 token 总量；
  *             无输入/输出拆分，整包记 prompt_tokens；当天桶隔天再入账）
@@ -17,7 +17,7 @@
  * 10Router 按行内容签名去重——签名 = (时间戳, provider, model, connectionId, apiKeyHash,
  * 输入 token, 输出 token)，行内容一模一样才会被认作重复；行内容还在变（会话进行中、
  * 按天聚合桶增长）就会被当成新行。所以客户端要保证发出去的行已经定型：
- *   - 可能回填/累计的来源（opencode 会话、mimo 消息）在结算窗 SETTLE_MS 内暂不发送；
+ *   - 可能回填/累计的来源（opencode 会话、mimo / qwenwork 消息）在结算窗 SETTLE_MS 内暂不发送；
  *   - 妙手按天桶只发差量，桶增长不再整包重发；
  *   - 时间戳缺失的行直接跳过，绝不用 Date.now() 兜底（每次同步都会变成“新行”）。
  *
@@ -82,7 +82,7 @@ export function sourcePaths(home = os.homedir(), env = process.env, platform = p
     routerDb.push(path.join(home, '.9router', 'db', 'data.sqlite'));
   }
   const exist = (list) => list.filter((p) => { try { return fs.statSync(p).isFile(); } catch { return false; } });
-  // 千问办公双线各一份逐轮账本（flash-cli 引擎的 qwenwork.db，表 session 会话级累计）：
+  // 千问办公双线各一份逐轮账本（flash-cli 引擎的 qwenwork.db，表 message 的 assistant 轮次）：
   // 国内版 ~/.qwenworkcn、国际版 ~/.qwenwork，目录名就是双线归属的唯一依据（见 qwenworkLine）。
   // QWENWORK_DB 可显式指向另一个库（同 TENROUTER_DB 口径）
   const qwenwork = [];
@@ -176,40 +176,43 @@ export function convertOpencodeSession(s) {
 }
 
 /**
- * 千问办公账本行（qwenwork.db 的 session，flash-cli 引擎会话级累计）→ 导入行。
- * 表形状与 opencode 的 session 逐列同构，行结构照同一口径：model 是 JSON 串（取 id / providerID），
+ * 千问办公逐轮调用行（qwenwork.db 的 message，role=assistant）→ 导入行。
+ * 与 mimo 的 message 同构：一条 assistant 消息 = 一次模型调用，tokens 在 data.tokens
+ * （input/output/reasoning/cache.read/cache.write），model/provider 在 data.modelID/providerID。
+ * 实测每会话各轮 token 加总与 session 汇总表逐位相等，故逐轮行不会改变总量，只把粒度
+ * 从「会话级累计」细化到「逐次调用」，并让失败调用（data.error）如实记 error。
  * cost 有源值就照记（国际版按量计费，实测 qwen3.8-flash 0.00688707；国内版多为 0）。
+ * @param {{id?:string, session_id?:string, time_created?:number}} row message 表平面列
+ * @param {object} d message.data 解析后的 JSON
  * @param {'intl'|'cn'} line 双线归属：'intl' = ~/.qwenwork（QwenWork 国际版）、'cn' = ~/.qwenworkcn（国内版）
  */
-export function convertQwenworkSession(s, line = 'intl') {
-  const ms = Number(s.time_created);
-  if (!Number.isFinite(ms) || ms <= 0) return null;   // 缺时间戳不能用 Date.now() 兜底：每次同步都是一条“新行”
-  let modelId = 'unknown', providerID = 'qwenwork';
-  if (s.model) {
-    try {
-      const m = typeof s.model === 'string' ? JSON.parse(s.model) : s.model;
-      modelId = m.id || 'unknown';
-      providerID = m.providerID || 'qwenwork';
-    } catch { modelId = String(s.model); }
-  }
-  const tokens = { prompt_tokens: s.tokens_input || 0, completion_tokens: s.tokens_output || 0 };
-  if (s.tokens_cache_read) tokens.cache_read_input_tokens = s.tokens_cache_read;
+export function convertQwenworkMessage(row, d, line = 'intl') {
+  const t = d.tokens || {};
+  const tokens = {
+    prompt_tokens: t.input || 0,
+    completion_tokens: t.output || 0,
+    ...(t.reasoning ? { reasoning_tokens: t.reasoning } : {}),
+    ...(t.cache?.read ? { cache_read_input_tokens: t.cache.read } : {}),
+    ...(t.cache?.write ? { cache_creation_input_tokens: t.cache.write } : {}),
+  };
+  // 时间戳取本轮完成时刻；缺完成时间退回创建时刻，再缺则不发（绝不用 Date.now() 兜底）
+  const ms = Number(d.time?.completed || d.time?.created || row.time_created);
+  if (!Number.isFinite(ms) || ms <= 0) return null;
   // provider 前缀带双线归属（与 CD 的 provider id qwenwork / qwenwork-cn 同口径）：
   // 两条线的模型池会重叠（实测都有 minimax-m3.1-flash），不带前缀在 10Router 里就分不开是谁家的量
   const prefix = line === 'cn' ? 'qwenwork-cn-' : 'qwenwork-';
   return {
     timestamp: new Date(ms).toISOString(),
-    provider: prefix + providerID,
-    model: modelId,
+    provider: prefix + (d.providerID || 'qwenwork'),
+    model: d.modelID || 'unknown',
     connectionId: null, apiKey: null,
     endpoint: 'qwenwork://' + (line === 'cn' ? 'cn' : 'intl'),
-    cost: s.cost || 0,
-    status: 'ok',
+    cost: d.cost || 0,
+    status: d.error ? 'error' : 'ok',
     tokens,
     meta: {
-      source: 'qwenwork', qwenworkSessionId: s.id || null, qwenworkLine: line,
-      title: s.title || null, agent: s.agent || null,
-      reasoning_tokens: s.tokens_reasoning || 0, cache_write_tokens: s.tokens_cache_write || 0,
+      source: 'qwenwork', qwenworkMessageId: row.id || null, qwenworkSessionId: row.session_id || null,
+      qwenworkLine: line, agent: d.agent || null, mode: d.mode || null, variant: d.variant || null,
     },
   };
 }
@@ -506,9 +509,6 @@ function collectOpencode(files, now = Date.now()) {
   return { entries: out, notes: (active ? [`暂不同步 ${active} 个进行中的会话（1 小时内仍有更新，结束后再同步，避免同一会话记两行）`] : []).concat(skippedNoTs ? [`跳过 ${skippedNoTs} 行缺时间戳的会话`] : []) };
 }
 
-/** 千问办公账本要读的列（表形状与 opencode 的 session 同构；按库实际列取交集，字段漂移不至于整源报错） */
-const QWENWORK_COLS = ['id', 'title', 'model', 'agent', 'cost', 'tokens_input', 'tokens_output', 'tokens_reasoning', 'tokens_cache_read', 'tokens_cache_write', 'time_created', 'time_updated'];
-
 /**
  * 账本路径属于哪条线：按目录段精确匹配——'.qwenwork' 是 '.qwenworkcn' 的前缀，
  * 用 startsWith / includes(整串) 会把国际版目录误判进国内版（同 qwenworkApp.js 的注册表归属坑）。
@@ -521,15 +521,16 @@ export function qwenworkLineOfPath(p) {
 }
 
 /**
- * 千问办公双线账本（qwenwork.db 的 session，会话级累计）：与 OpenCode 同款风险——
- * 会话还在继续时 token 会变 → 行签名变 → 10Router 去重拦不住，同一会话记两行。
- * 故同样吃 SETTLE_MS 结算窗，1 小时内仍有更新的会话先不发，等它停下来。
- * 已知继承口径（同 opencode，非本次新引入）：行时间戳取 time_created，跨结算窗定型的
- * 迟到行靠 selectSince 的 2 天重叠窗兜回——单个会话连续开满 2 天以上才可能掉出水位窗。
+ * 千问办公双线账本（qwenwork.db 的 message，assistant 轮次）：与 MiMo 同款风险——
+ * 消息落库后 token / 完成时间还可能回填，行内容一变签名就变，10Router 去重拦不住，
+ * 同一轮调用会被记两行。故同样吃 SETTLE_MS 结算窗：没有 time.completed 或刚完成的先不发。
+ * 行时间戳取本轮完成时刻（time.completed），跨结算窗定型的迟到行靠 selectSince 的
+ * 2 天重叠窗兜回。0-token 的轮次（如余额不足 402 直接失败）没有可记的量，跳过。
  */
 function collectQwenwork(files, now = Date.now()) {
   const out = [];
-  let active = 0, skippedNoTs = 0, unreadable = 0;
+  const seen = new Set();
+  let unsettled = 0, skippedNoTs = 0, unreadable = 0;
   for (const f of files) {
     const line = qwenworkLineOfPath(f);
     // 库被占用/不是合法 SQLite（正在切换账号、写坏、云盘占位文件）：只跳过这一份并提示，
@@ -538,15 +539,27 @@ function collectQwenwork(files, now = Date.now()) {
       withSnapshot(f, (db) => {
         let cols;
         try {
-          cols = new Set(db.prepare('PRAGMA table_info(session)').all().map((c) => c.name));
+          cols = new Set(db.prepare('PRAGMA table_info(message)').all().map((c) => c.name));
         } catch { cols = new Set(); }
-        // 没有 session 表或缺时间/token 列：这库不是预期形状（客户端换版了？），整库跳过并提示，
+        // 没有 message 表或缺 id/data 列：这库不是预期形状（客户端换版了？），整库跳过并提示，
         // 不做静默为空——空来源看起来像没出问题，只会让人干等（zcode 死表同款教训）
-        if (!cols.has('time_created') || !cols.has('time_updated') || !cols.has('tokens_input')) { unreadable++; return; }
-        const want = QWENWORK_COLS.filter((c) => cols.has(c));
-        for (const r of db.prepare(`SELECT ${want.join(', ')} FROM session ORDER BY time_created ASC`).all()) {
-          if (!Number.isFinite(r.time_updated) || now - r.time_updated < SETTLE_MS) { active++; continue; }
-          const e = convertQwenworkSession(r, line);
+        if (!cols.has('id') || !cols.has('data')) { unreadable++; return; }
+        const want = ['id', 'session_id', 'time_created', 'data'].filter((c) => cols.has(c));
+        for (const r of db.prepare(`SELECT ${want.join(', ')} FROM message ORDER BY time_created ASC`).all()) {
+          let d;
+          try { d = JSON.parse(r.data); } catch { continue; }
+          if (d.role !== 'assistant') continue;
+          if (r.id) { if (seen.has(r.id)) continue; seen.add(r.id); }
+          const t = d.tokens || {};
+          if (!((t.input || 0) + (t.output || 0) + (t.reasoning || 0) + (t.cache?.read || 0) + (t.cache?.write || 0))) continue;
+          // 消息落库后 token / 完成时间还可能回填：没有 time.completed 或刚完成的先不同步，等它定型
+          const doneMs = Number(d.time?.completed);
+          if (!Number.isFinite(doneMs) || doneMs <= 0 || now - doneMs < SETTLE_MS) {
+            const anyMs = Number(d.time?.created || r.time_created);
+            if (Number.isFinite(anyMs) && anyMs > 0) unsettled++; else skippedNoTs++;
+            continue;
+          }
+          const e = convertQwenworkMessage(r, d, line);
           if (!e) { skippedNoTs++; continue; }
           out.push(e);
         }
@@ -555,9 +568,9 @@ function collectQwenwork(files, now = Date.now()) {
   }
   return {
     entries: out,
-    notes: (unreadable ? [`跳过 ${unreadable} 个千问办公账本（读不了，或没有 session 表 / 字段不符——客户端版本可能变了）`] : [])
-      .concat(active ? [`暂不同步 ${active} 个进行中的会话（1 小时内仍有更新，结束后再同步，避免同一会话记两行）`] : [])
-      .concat(skippedNoTs ? [`跳过 ${skippedNoTs} 行缺时间戳的会话`] : []),
+    notes: (unreadable ? [`跳过 ${unreadable} 个千问办公账本（读不了，或没有 message 表 / 字段不符——客户端版本可能变了）`] : [])
+      .concat(unsettled ? [`暂不同步 ${unsettled} 行未定型的调用（1 小时内完成或完成时间缺失，结束后再同步，避免同一调用记两行）`] : [])
+      .concat(skippedNoTs ? [`跳过 ${skippedNoTs} 行缺时间戳的调用`] : []),
   };
 }
 

@@ -279,9 +279,10 @@ const sha = (p) => crypto.createHash('sha256').update(fs.readFileSync(p)).digest
   !us.SOURCES.includes('croli') ? ok('croli 已从 SOURCES 摘除') : bad('SOURCES 仍含 croli');
   us.qwenworkLineOfPath('/u/.qwenworkcn/.harness/flash-cli/qwenwork/qwenwork.db') === 'cn' ? ok('归属：.qwenworkcn → cn') : bad('.qwenworkcn 归属判错');
   us.qwenworkLineOfPath('/u/.qwenwork/.harness/flash-cli/qwenwork/qwenwork.db') === 'intl' ? ok('归属：.qwenwork → intl（前缀不误判）') : bad('前缀坑复发');
-  const rowCn = us.convertQwenworkSession({ id: 's1', time_created: Date.now(), tokens_input: 10, tokens_output: 5, cost: 0.00688707, model: JSON.stringify({ id: 'minimax-m3.1-flash', providerID: 'openai-compatible' }) }, 'cn');
+  const rowCn = us.convertQwenworkMessage({ id: 'm1', session_id: 's1', time_created: Date.now() }, { role: 'assistant', modelID: 'minimax-m3.1-flash', providerID: 'openai-compatible', cost: 0.00688707, tokens: { input: 10, output: 5 }, time: { completed: Date.now() } }, 'cn');
   rowCn && /^qwenwork-cn-/.test(rowCn.provider) ? ok('cn 行带双线前缀 provider=' + rowCn.provider) : bad('cn 前缀缺失: ' + JSON.stringify(rowCn).slice(0, 140));
   rowCn && rowCn.cost === 0.00688707 ? ok('cost 照记源值不归零') : bad('cost 被归零: ' + (rowCn && rowCn.cost));
+  rowCn && rowCn.meta.qwenworkMessageId === 'm1' ? ok('逐轮行带 messageId（粒度=逐次调用）') : bad('逐轮行缺 messageId: ' + JSON.stringify(rowCn && rowCn.meta).slice(0, 140));
   const ta = await imp(path.join(INSIDE, 'src', 'tenrouterAccounts.js'));
   ta.mapProviderId('croli') === null ? ok('croli 同步映射已摘除') : bad('croli 映射仍在职: ' + ta.mapProviderId('croli'));
   ['qwenwork', 'qwenwork-cn', 'autoclaw', 'autoclaw-cn', 'quwork', 'dumate', 'loomy', 'lingxi'].forEach((p) => {

@@ -896,49 +896,58 @@ test('buildConnPayload：Trae 账号携带登录注册的设备指纹（10R 签�
 
 // ── 千问办公双线账本（qwenwork） ──
 
-test('千问办公来源：convertQwenworkSession 行定型（双线前缀、cost 照记源值、model JSON 解析）', () => {
-  // 样本取自用户本机真实行的形状（测试只用内联数据，绝不读真实库）
-  const e = us.convertQwenworkSession({
-    id: 'ses_dfbe0e284ffeGFKHh8sSQUCxSP', title: '会话 A', agent: 'qwenwork',
-    model: '{"id":"flash","providerID":"openai-compatible","variant":"low"}', cost: 0,
-    tokens_input: 11175, tokens_output: 208, tokens_reasoning: 114, tokens_cache_read: 76800, tokens_cache_write: 0,
-    time_created: 1795365477755, time_updated: 1795365507693,
-  }, 'intl');
+test('千问办公来源：convertQwenworkMessage 逐轮行定型（双线前缀、cost 照记源值、完成时刻、error 状态）', () => {
+  // 样本取自用户本机真实 assistant 消息的形状（测试只用内联数据，绝不读真实库）
+  const row = { id: 'msg_2041f238300163L0Mk3GDv3d9O', session_id: 'ses_dfbe0e284ffeGFKHh8sSQUCxSP', time_created: 1795365477755 };
+  const d = {
+    role: 'assistant', agent: 'qwenwork', mode: 'qwenwork', variant: 'low',
+    modelID: 'flash', providerID: 'openai-compatible', cost: 0,
+    tokens: { input: 10353, output: 49, reasoning: 114, cache: { read: 76800, write: 0 } },
+    time: { created: 1795365477755, completed: 1795365507693 },
+  };
+  const e = us.convertQwenworkMessage(row, d, 'intl');
   assert.equal(e.provider, 'qwenwork-openai-compatible', '国际版前缀 qwenwork-');
   assert.equal(e.model, 'flash');
   assert.equal(e.endpoint, 'qwenwork://intl');
-  assert.equal(e.timestamp, new Date(1795365477755).toISOString(), '时间戳取 time_created（会话级累计）');
+  assert.equal(e.timestamp, new Date(1795365507693).toISOString(), '时间戳取本轮完成时刻 time.completed（逐次调用）');
   assert.equal(e.cost, 0);
-  assert.deepEqual(e.tokens, { prompt_tokens: 11175, completion_tokens: 208, cache_read_input_tokens: 76800 });
+  assert.equal(e.status, 'ok');
+  assert.deepEqual(e.tokens, { prompt_tokens: 10353, completion_tokens: 49, reasoning_tokens: 114, cache_read_input_tokens: 76800 });
   assert.equal(e.meta.source, 'qwenwork');
   assert.equal(e.meta.qwenworkLine, 'intl');
+  assert.equal(e.meta.qwenworkMessageId, 'msg_2041f238300163L0Mk3GDv3d9O');
   assert.equal(e.meta.qwenworkSessionId, 'ses_dfbe0e284ffeGFKHh8sSQUCxSP');
-  assert.equal(e.meta.reasoning_tokens, 114);
-  assert.equal(e.meta.cache_write_tokens, 0);
+  assert.equal(e.meta.variant, 'low');
 
   // 国内版同一模型也必须分开记（两条线的模型池重叠，不带归属就分不开是谁家的量）
-  const cn = us.convertQwenworkSession({
-    id: 'ses_de4660824ffe5vUH5I22J1JaQF', model: '{"id":"minimax-m3.1-flash","providerID":"anthropic","variant":"none"}',
-    tokens_input: 37166, tokens_output: 194, tokens_cache_read: 3840,
-    time_created: 1795759405019, time_updated: 1795759409404,
-  }, 'cn');
+  const cn = us.convertQwenworkMessage(
+    { id: 'msg_cn', session_id: 'ses_de4660824ffe5vUH5I22J1JaQF', time_created: 1795759405019 },
+    { role: 'assistant', modelID: 'minimax-m3.1-flash', providerID: 'anthropic', tokens: { input: 37166, output: 194, cache: { read: 3840 } }, time: { completed: 1795759409404 } },
+    'cn');
   assert.equal(cn.provider, 'qwenwork-cn-anthropic');
   assert.equal(cn.endpoint, 'qwenwork://cn');
   assert.equal(cn.meta.qwenworkLine, 'cn');
 
-  // cost 与 opencode 不同：国际版按量计费有源值，必须照记不归零
-  const paid = us.convertQwenworkSession({
-    id: 'ses_dff1ab5ebffe5EcW7NKPZPcZAd', model: '{"id":"qwen3.8-flash","providerID":"alibaba","variant":"low"}', cost: 0.00688707,
-    tokens_input: 79773, tokens_output: 620, time_created: 1795311356436, time_updated: 1795315012526,
-  }, 'intl');
+  // cost 与 opencode 不同：国际版按量计费有源值，必须照记不归零（落在具体那一轮上）
+  const paid = us.convertQwenworkMessage(
+    { id: 'msg_paid', session_id: 'ses_dff1ab5ebffe5EcW7NKPZPcZAd', time_created: 1795311356436 },
+    { role: 'assistant', modelID: 'qwen3.8-flash', providerID: 'alibaba', cost: 0.00688707, tokens: { input: 40302, output: 511 }, time: { completed: 1795315012524 } },
+    'intl');
   assert.equal(paid.cost, 0.00688707);
 
+  // 失败调用（如余额不足 402）如实记 error，不再一律 ok
+  const failed = us.convertQwenworkMessage(
+    { id: 'msg_err', session_id: 's', time_created: 1796715620414 },
+    { role: 'assistant', modelID: 'minimax-m4', providerID: 'anthropic', tokens: { input: 1, output: 1 }, time: { completed: 1796715646707 }, error: { name: 'APIError', data: { statusCode: 402 } } },
+    'intl');
+  assert.equal(failed.status, 'error');
+
   // 缺时间戳不能用 Date.now() 兜底（每次同步都会变成新行）
-  assert.equal(us.convertQwenworkSession({ id: 's', tokens_input: 1, tokens_output: 1 }), null);
-  // model 不是 JSON / 缺 providerID 时退回品牌默认，不能整行丢
-  const weird = us.convertQwenworkSession({ id: 's2', model: 'plain-text-model', tokens_input: 1, tokens_output: 1, time_created: 1795311356436 }, 'intl');
+  assert.equal(us.convertQwenworkMessage({ id: 'm' }, { role: 'assistant', tokens: { input: 1, output: 1 } }), null);
+  // 缺 providerID 时退回品牌默认，不能整行丢；缺 modelID 记 unknown
+  const weird = us.convertQwenworkMessage({ id: 'm2', time_created: 1795311356436 }, { role: 'assistant', tokens: { input: 1, output: 1 }, time: { completed: 1795311356436 } }, 'intl');
   assert.equal(weird.provider, 'qwenwork-qwenwork');
-  assert.equal(weird.model, 'plain-text-model');
+  assert.equal(weird.model, 'unknown');
 });
 
 test('千问办公双线归属：按目录段精确匹配（.qwenwork 是 .qwenworkcn 的前缀，不能靠前缀判）', () => {
@@ -974,7 +983,7 @@ test('千问办公来源：双线目录都能发现、QWENWORK_DB 显式覆盖�
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('千问办公来源：1 小时内仍在更新的会话暂不同步；坏库只跳这一份并提示（需要 node:sqlite）', { skip: !hasSqlite && 'node:sqlite 不可用（Node < 22.5）' }, async () => {
+test('千问办公来源：逐轮 assistant 消息入账，未定型/0-token/缺时间戳跳过；坏库只跳这一份（需要 node:sqlite）', { skip: !hasSqlite && 'node:sqlite 不可用（Node < 22.5）' }, async () => {
   const { DatabaseSync } = await import('node:sqlite');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qww-test-'));
   try {
@@ -987,27 +996,35 @@ test('千问办公来源：1 小时内仍在更新的会话暂不同步；坏库
       db.close();
       return p;
     };
-    const sess = (db) => {
-      db.exec('CREATE TABLE session (id TEXT, title TEXT, model TEXT, agent TEXT, cost REAL, tokens_input INTEGER, tokens_output INTEGER, tokens_reasoning INTEGER, tokens_cache_read INTEGER, tokens_cache_write INTEGER, time_created INTEGER, time_updated INTEGER)');
-      return db.prepare('INSERT INTO session VALUES (?,?,?,?,?,?,?,?,?,?,?,?)');
+    const msgTable = (db) => {
+      db.exec('CREATE TABLE message (id TEXT, session_id TEXT, time_created INTEGER, time_updated INTEGER, data TEXT)');
+      return db.prepare('INSERT INTO message VALUES (?,?,?,?,?)');
     };
+    // 一条 assistant 消息 = 一次调用；user 消息不入账
+    const asst = (id, sess, time, tokens = { input: 10, output: 5 }, extra = {}) =>
+      [id, sess, time.created, time.completed || time.created, JSON.stringify({ role: 'assistant', providerID: 'openai-compatible', modelID: 'flash', agent: 'qwenwork', tokens, time, ...extra })];
     const intlDb = mkDb(path.join('.qwenwork', '.harness', 'flash-cli', 'qwenwork', 'qwenwork.db'), (db) => {
-      const ins = sess(db);
-      ins.run('s-intl-done', '已结束', '{"id":"flash","providerID":"openai-compatible"}', 'qwenwork', 0.01, 10, 5, 0, 0, 0, now - 5 * 3600e3, now - 3 * 3600e3);
-      ins.run('s-intl-live', '进行中', '{"id":"flash","providerID":"openai-compatible"}', 'qwenwork', 0, 99, 9, 0, 0, 0, now - 2 * 3600e3, now - 60e3);
+      const ins = msgTable(db);
+      ins.run(...asst('m-intl-done', 's-intl', { created: now - 4 * 3600e3, completed: now - 3 * 3600e3 }));
+      ins.run(...asst('m-intl-fresh', 's-intl', { created: now - 20 * 60e3, completed: now - 10 * 60e3 }));   // 刚完成：token 还可能回填
+      ins.run(...asst('m-intl-nodone', 's-intl', { created: now - 3 * 3600e3 }));                              // 完成时间缺失：可能还在写
+      ins.run(...asst('m-intl-zero', 's-intl', { created: now - 4 * 3600e3, completed: now - 3 * 3600e3 }, { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } }, { error: { name: 'APIError' } }));   // 0-token 失败轮：没有可记的量
+      ins.run('m-intl-user', 's-intl', now - 4 * 3600e3, now - 4 * 3600e3, JSON.stringify({ role: 'user', tokens: { input: 99, output: 99 } }));   // user 轮不入账
     });
     const cnDb = mkDb(path.join('.qwenworkcn', '.harness', 'flash-cli', 'qwenwork', 'qwenwork.db'), (db) => {
-      sess(db).run('s-cn-done', '国内版', '{"id":"minimax-m3.1-flash","providerID":"anthropic"}', 'qwenwork', 0, 100, 20, 0, 0, 0, now - 4 * 3600e3, now - 2 * 3600e3);
+      const ins = msgTable(db);
+      ins.run(...asst('m-cn-done', 's-cn', { created: now - 4 * 3600e3, completed: now - 2 * 3600e3 }, { input: 100, output: 20 }, { providerID: 'anthropic', modelID: 'minimax-m3.1-flash' }));
     });
     const r = await us.collectSource('qwenwork', { paths: { qwenwork: [intlDb, cnDb] } });
-    assert.deepEqual(r.entries.map((e) => e.meta.qwenworkSessionId).sort(), ['s-cn-done', 's-intl-done']);
+    assert.deepEqual(r.entries.map((e) => e.meta.qwenworkMessageId).sort(), ['m-cn-done', 'm-intl-done']);
     assert.equal(r.files, 2);
-    assert.equal(r.entries.find((e) => e.meta.qwenworkSessionId === 's-cn-done').meta.qwenworkLine, 'cn', '双线归属按目录段落到每行');
-    assert.equal(r.entries.find((e) => e.meta.qwenworkSessionId === 's-intl-done').meta.qwenworkLine, 'intl');
-    assert.equal(r.entries.find((e) => e.meta.qwenworkSessionId === 's-cn-done').provider, 'qwenwork-cn-anthropic');
-    assert.match(r.notes.join(' '), /暂不同步 1 个进行中的会话/, '进行中的会话先不发（同会话两行是 10R 去重拦不住的）');
+    assert.equal(r.entries.find((e) => e.meta.qwenworkMessageId === 'm-cn-done').meta.qwenworkLine, 'cn', '双线归属按目录段落到每行');
+    assert.equal(r.entries.find((e) => e.meta.qwenworkMessageId === 'm-intl-done').meta.qwenworkLine, 'intl');
+    assert.equal(r.entries.find((e) => e.meta.qwenworkMessageId === 'm-cn-done').provider, 'qwenwork-cn-anthropic');
+    assert.equal(r.entries.find((e) => e.meta.qwenworkMessageId === 'm-intl-done').timestamp, new Date(now - 3 * 3600e3).toISOString(), '时间戳取本轮完成时刻');
+    assert.match(r.notes.join(' '), /暂不同步 2 行未定型的调用/, '刚完成/缺完成时间的轮次先不发（同一调用两行是 10R 去重拦不住的）');
 
-    // 没有 session 表的库（客户端换版/不是预期形状）：只跳这一份并明说，不整源报错、不静默为空
+    // 没有 message 表的库（客户端换版/不是预期形状）：只跳这一份并明说，不整源报错、不静默为空
     const bogus = mkDb('bogus.db', (db) => db.exec('CREATE TABLE unrelated (x INTEGER)'));
     const r2 = await us.collectSource('qwenwork', { paths: { qwenwork: [intlDb, bogus] } });
     assert.equal(r2.entries.length, 1, '坏库不影响另一份照常出账');
@@ -1018,6 +1035,36 @@ test('千问办公来源：1 小时内仍在更新的会话暂不同步；坏库
     const r3 = await us.collectSource('qwenwork', { paths: { qwenwork: [junk] } });
     assert.equal(r3.entries.length, 0);
     assert.match(r3.notes.join(' '), /跳过 1 个千问办公账本/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('千问办公来源：逐轮 token 加总与会话汇总表逐位相等（粒度细化不改总量）', { skip: !hasSqlite && 'node:sqlite 不可用（Node < 22.5）' }, async () => {
+  const { DatabaseSync } = await import('node:sqlite');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qww-reconcile-'));
+  try {
+    const now = Date.now();
+    const p = path.join(dir, '.qwenwork', '.harness', 'flash-cli', 'qwenwork', 'qwenwork.db');
+    fs.mkdirSync(path.dirname(p), { recursive: true });
+    const db = new DatabaseSync(p);
+    db.exec('CREATE TABLE message (id TEXT, session_id TEXT, time_created INTEGER, time_updated INTEGER, data TEXT)');
+    db.exec('CREATE TABLE session (id TEXT, tokens_input INTEGER, tokens_output INTEGER, tokens_reasoning INTEGER, tokens_cache_read INTEGER, tokens_cache_write INTEGER)');
+    const ins = db.prepare('INSERT INTO message VALUES (?,?,?,?,?)');
+    // 一个会话两轮调用，token 各不同；session 汇总表 = 两轮之和
+    const turns = [
+      { input: 100, output: 10, reasoning: 1, cache: { read: 50, write: 0 } },
+      { input: 200, output: 20, reasoning: 2, cache: { read: 60, write: 5 } },
+    ];
+    turns.forEach((tk, i) => ins.run('m' + i, 's1', now - (5 - i) * 3600e3, now - (4 - i) * 3600e3,
+      JSON.stringify({ role: 'assistant', providerID: 'openai-compatible', modelID: 'flash', tokens: tk, time: { created: now - (5 - i) * 3600e3, completed: now - (4 - i) * 3600e3 } })));
+    db.prepare('INSERT INTO session VALUES (?,?,?,?,?,?)').run('s1', 300, 30, 3, 110, 5);
+    db.close();
+    const r = await us.collectSource('qwenwork', { paths: { qwenwork: [p] } });
+    assert.equal(r.entries.length, 2, '两轮调用各一行（不是会话级一行）');
+    const sum = r.entries.reduce((a, e) => ({
+      i: a.i + e.tokens.prompt_tokens, o: a.o + e.tokens.completion_tokens,
+      r: a.r + (e.tokens.reasoning_tokens || 0), cr: a.cr + (e.tokens.cache_read_input_tokens || 0), cw: a.cw + (e.tokens.cache_creation_input_tokens || 0),
+    }), { i: 0, o: 0, r: 0, cr: 0, cw: 0 });
+    assert.deepEqual(sum, { i: 300, o: 30, r: 3, cr: 110, cw: 5 }, '逐轮加总 = 会话汇总表（总量不变，只细化粒度）');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
