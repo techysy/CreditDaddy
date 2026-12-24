@@ -5,6 +5,8 @@
 ---
 
 ## [Unreleased]
+
+## [1.8.9] (2026-12-24)
 - **QwenWork 사용량 동기화를 호출 단위 granularity로 세분화**: 기존 `qwenwork` 소스는 `qwenwork.db`의 `session` 집계 테이블을 읽어 세션당 1행(세션급 누적)만 기록했으므로 10Router의 "요청 수"는 사실상 세션 수였고 실패 호출도 일률적으로 ok로 기록되었습니다. 이제 같은 DB의 `message` 테이블에서 assistant 턴을 읽습니다(MiMo와 동구조): assistant 메시지 1건 = 모델 호출 1회, 타임스탬프는 해당 턴의 완료 시각 `time.completed`, `data.error`는 정직하게 error로 기록, 0토큰 실패 턴(잔액 부족 402 등)은 건너뜁니다. 막 완료됐거나 완료 시각이 없는 턴은 기존대로 1시간 확정 창에서 기다립니다. 실제 기기 양쪽 라인 원장에서 검증: 각 세션의 턴별 토큰 합계가 `session` 집계 행과 자리 단위로 일치 — 총량은 불변, granularity만 세션에서 호출로 세분화(본기 12행 → 45행). 양쪽 라인 귀속(디렉터리 세그먼트 정확 일치)·provider 접두사·cost 원값 그대로 기록 규칙은 불변; `meta`는 `qwenworkMessageId` + `qwenworkSessionId` + `variant`를 담도록 변경. 10Router 범용 가져오기 API는 무수정. 턴별 대조 및 미확정 건너뛰기 회귀 테스트 추가, 직렬 전체 871/871.
 - **「Feishu 커뮤니티」 메뉴 아이콘을 Feishu 선형 SVG로 교체**: 오른쪽 상단 메뉴의 「Feishu 커뮤니티」 항목은 이전에 Lucide 종이비행기 아이콘(`I.send`)을 사용했으나, 10Router 사이드바에 맞춰 자체 제작한 Feishu 선형 SVG 아이콘(`I.feishu`, IconPark Apache 2.0 `new-lark` 기반 순수 외곽선, `currentColor` 추종)으로 변경했습니다. 링크와 문구는 그대로입니다.
 - **DuMate 출석에 버전 헤더와 사전 조회 추가, 패널에 출석 버튼과 배지 보완(1.8.9-test.8)**: 업스트림 `loginBonus`는 `dumate-version`, `X-Dumate-Client-Type` 헤더와 `{ riskContext: {} }`를 요구하며 하나라도 빠지면 410105를 반환합니다. CD의 기존 요청은 이를 보내지 않아 매번 실패했습니다. 기본 버전을 `1.0.104`로 두고로컬 `dumate-install.json`의 설치 버전과 더 큰 값을 선택(구버전 클라이언트가 다시 410105에 걸리지 않도록)해 두 헤더와 `riskContext`를 전송합니다. 수령 전에는 읽기 전용 `GET loginBonusInfo`로 `hasIssued=true`이면 「오늘 출석 완료」를 즉시 반환해 레이트 리밋·버전 검증에 걸리는 POST를 반복하지 않습니다. 또한 `src/panel.html`의 `CHECKIN_PRODUCTS`에 `dumate`가 빠져 계정 카드 「지금 받기」, 제품 페이지 「오늘 받음」 집계와 「모두 받기」, 대시보드 「오늘 받음」 KPI가 전혀 렌더링되지 않았습니다. 이를 보완했습니다. 회귀 케이스로 `CHECKIN_PRODUCTS`에 `dumate`가 포함되고 사전 조회가 완료를 보고하면 POST를 보내지 않음을 고정합니다.
