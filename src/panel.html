@@ -63,6 +63,74 @@
     --shadow-card: 4px 4px 0 0 #14131a; --shadow-float: 5px 5px 0 0 #14131a;
     --color-canvas: #fff6e5;
   }
+  /* ── 移植自 10Router 的五套主题（Gruvbox / Nord / Dracula / 玻璃浅 / 玻璃深）──
+     每套只覆盖 CD 的语义变量（--bg/--surface/--text/--border/--accent/--ok/--warn/--err/
+     --shadow-card/--shadow-float/--color-canvas），与 1.9.0 悬浮胶囊三档圆角、加深深浅投影
+     完全兼容；不需要 10R 的 Tailwind 类名与图表色（CD 面板不用）。 */
+  html[data-theme="gruvbox"] {
+    color-scheme: dark;
+    --bg: #282828; --surface: #32302f; --surface-2: #3c3836; --tertiary: #504945; --hover: rgba(235,219,178,.07); --active: rgba(235,219,178,.12);
+    --border-subtle: #3c3836; --border: #504945; --border-strong: #665c54;
+    --text: #ebdbb2; --text-2: #a89984; --text-3: #928374;
+    --btn-bg: #fe8019; --btn-fg: #1d2021;
+    --accent-rgb: 254, 128, 25; --accent: #fe8019;
+    --ok: #b8bb26; --warn: #fabd2f; --err: #fb4934; --err-soft: rgba(251,73,52,.16); --warn-soft: rgba(250,189,47,.15);
+    --shadow: 0 10px 40px rgba(0,0,0,.45); --toast-shadow: 0 6px 24px rgba(0,0,0,.5); --mask: rgba(0,0,0,.6);
+    --shadow-card: 0 2px 4px rgba(0,0,0,.32), 0 12px 28px -10px rgba(0,0,0,.5);
+    --shadow-float: 0 4px 12px rgba(0,0,0,.36), 0 22px 48px -14px rgba(0,0,0,.62);
+    --color-canvas: #1e1e1e;
+  }
+  html[data-theme="nord"] {
+    color-scheme: dark;
+    --bg: #2e3440; --surface: #3b4252; --surface-2: #434c5e; --tertiary: #4c566a; --hover: rgba(236,239,244,.07); --active: rgba(236,239,244,.12);
+    --border-subtle: #434c5e; --border: #4c566a; --border-strong: #616e88;
+    --text: #eceff4; --text-2: #d8dee9; --text-3: #9aa5b6;
+    --btn-bg: #88c0d0; --btn-fg: #2e3440;
+    --accent-rgb: 136, 192, 208; --accent: #88c0d0;
+    --ok: #a3be8c; --warn: #ebcb8b; --err: #bf616a; --err-soft: rgba(191,97,106,.16); --warn-soft: rgba(235,203,139,.15);
+    --shadow: 0 10px 40px rgba(0,0,0,.42); --toast-shadow: 0 6px 24px rgba(0,0,0,.48); --mask: rgba(0,0,0,.58);
+    --shadow-card: 0 2px 4px rgba(0,0,0,.28), 0 12px 28px -10px rgba(0,0,0,.46);
+    --shadow-float: 0 4px 12px rgba(0,0,0,.32), 0 22px 48px -14px rgba(0,0,0,.58);
+    --color-canvas: #262c36;
+  }
+  html[data-theme="dracula"] {
+    color-scheme: dark;
+    --bg: #282a36; --surface: #343746; --surface-2: #3d4059; --tertiary: #44475a; --hover: rgba(248,248,242,.07); --active: rgba(248,248,242,.12);
+    --border-subtle: #3d4059; --border: #44475a; --border-strong: #6272a4;
+    --text: #f8f8f2; --text-2: #d6d8e0; --text-3: #9aa0b3;
+    --btn-bg: #bd93f9; --btn-fg: #282a36;
+    --accent-rgb: 189, 147, 249; --accent: #bd93f9;
+    --ok: #50fa7b; --warn: #f1fa8c; --err: #ff5555; --err-soft: rgba(255,85,85,.16); --warn-soft: rgba(241,250,140,.14);
+    --shadow: 0 10px 40px rgba(0,0,0,.48); --toast-shadow: 0 6px 24px rgba(0,0,0,.54); --mask: rgba(0,0,0,.6);
+    --shadow-card: 0 2px 4px rgba(0,0,0,.34), 0 12px 28px -10px rgba(0,0,0,.52);
+    --shadow-float: 0 4px 12px rgba(0,0,0,.38), 0 22px 48px -14px rgba(0,0,0,.64);
+    --color-canvas: #1f2029;
+  }
+  /* 毛玻璃：半透明面板 + 背景彩色光斑，保留胶囊圆角与投影；backdrop-filter 让卡片真正「透」 */
+  html[data-theme="glass-light"] {
+    color-scheme: light;
+    --bg: rgba(238,242,248,.55); --surface: rgba(255,255,255,.46); --surface-2: rgba(255,255,255,.36); --tertiary: rgba(255,255,255,.28);
+    --hover: rgba(255,255,255,.55); --active: rgba(255,255,255,.7);
+    --border-subtle: rgba(255,255,255,.55); --border: rgba(255,255,255,.7); --border-strong: rgba(60,60,67,.22);
+    --text: #1c1c1e; --text-2: rgba(60,60,67,.75); --text-3: rgba(60,60,67,.52);
+    --btn-bg: #1f1f1f; --btn-fg: #ffffff;
+    --accent-rgb: 34, 197, 94; --accent: #22c55e;
+    --ok: #16a34a; --warn: #d97706; --err: #dc2626;
+    --shadow: 0 10px 40px rgba(60,50,45,.16); --toast-shadow: 0 6px 24px rgba(60,50,45,.2); --mask: rgba(20,24,34,.35);
+    --color-canvas: transparent;
+  }
+  html[data-theme="glass-dark"] {
+    color-scheme: dark;
+    --bg: rgba(20,24,34,.6); --surface: rgba(30,32,40,.52); --surface-2: rgba(38,41,52,.44); --tertiary: rgba(48,52,66,.36);
+    --hover: rgba(255,255,255,.1); --active: rgba(255,255,255,.16);
+    --border-subtle: rgba(255,255,255,.1); --border: rgba(255,255,255,.18); --border-strong: rgba(255,255,255,.3);
+    --text: #f2f2f7; --text-2: rgba(235,235,245,.76); --text-3: rgba(235,235,245,.52);
+    --btn-bg: rgba(255,255,255,.92); --btn-fg: #141822;
+    --accent-rgb: 127, 119, 221; --accent: #7f77dd;
+    --ok: #2ee59d; --warn: #ffb03a; --err: #ff6b6b; --err-soft: rgba(255,107,107,.14); --warn-soft: rgba(255,176,58,.14);
+    --shadow: 0 10px 40px rgba(0,0,0,.55); --toast-shadow: 0 6px 24px rgba(0,0,0,.6); --mask: rgba(0,0,0,.55);
+    --color-canvas: transparent;
+  }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
     font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
@@ -113,6 +181,9 @@
      类名必须是 mode-seg：.seg 已被额度水位条的分段占用（见下方 .bar 段），同名会互相覆盖。 */
   .mode-seg { display: flex; width: 100%; gap: 3px; margin: 2px 0 4px; padding: 3px; border-radius: 9px; background: var(--tertiary); box-sizing: border-box; }
   .mode-seg .seg-btn { flex: 1 1 0; min-width: 0; padding: 6px 2px; font-size: 11.5px; }
+  /* 九档主题分两行铺满菜单，避免单行过窄折行 */
+  .theme-seg-wrap { flex-wrap: wrap; }
+  .theme-seg-wrap .seg-btn { flex: 1 1 30%; }
   /* 语言五档：等宽铺满弹窗宽度，避免中/英/日/韩标签长短不一导致右侧留白 */
   .lang-seg { display: flex; width: 100%; }
   .lang-seg .seg-btn { flex: 1 1 0; padding: 6px 0; }
@@ -120,7 +191,9 @@
   .seg-btn svg { width: 12px; height: 12px; flex-shrink: 0; display: block; }
   .seg-btn:hover { color: var(--text); }
   .seg-btn.on { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
-  html[data-theme="dark"] .seg-btn.on, html[data-theme="brutal"] .seg-btn.on { background: var(--active); box-shadow: none; }
+  html[data-theme="dark"] .seg-btn.on, html[data-theme="brutal"] .seg-btn.on,
+  html[data-theme="gruvbox"] .seg-btn.on, html[data-theme="nord"] .seg-btn.on, html[data-theme="dracula"] .seg-btn.on,
+  html[data-theme="glass-dark"] .seg-btn.on { background: var(--active); box-shadow: none; }
   /* 狂野派：头图图标按钮、分段、主卡片与主按钮全面贴纸化——surface 实底 + 硬黑描边 + 硬投影（Neo-Brutalism） */
   html[data-theme="brutal"] .icon-btn { background: var(--surface); border-color: var(--border); box-shadow: 2px 2px 0 0 #14131a; }
   html[data-theme="brutal"] .icon-btn:hover { transform: translate(-1px, -1px); box-shadow: 3px 3px 0 0 #14131a; }
@@ -642,8 +715,37 @@
       radial-gradient(1100px 620px at 8% -6%, rgba(255, 196, 0, .10), transparent 62%),
       radial-gradient(900px 560px at 96% 4%, rgba(96, 130, 210, .12), transparent 58%);
   }
-  /* 狂野派自带硬边纸感，不叠晕染 */
-  html[data-theme="brutal"] body { background-image: none; }
+  /* 狂野派自带硬边纸感；暗色三主题与毛玻璃各有自己的底，不叠默认暖色晕染 */
+  html[data-theme="brutal"] body,
+  html[data-theme="gruvbox"] body,
+  html[data-theme="nord"] body,
+  html[data-theme="dracula"] body { background-image: none; }
+  html[data-theme="glass-light"], html[data-theme="glass-dark"] { background-color: #eef2f8; }
+  html[data-theme="glass-dark"] { background-color: #141822; }
+  html[data-theme="glass-light"] body {
+    background-color: transparent;
+    background-image:
+      radial-gradient(circle at 18% 20%, rgba(255,192,172,.42) 0%, transparent 46%),
+      radial-gradient(circle at 82% 15%, rgba(172,202,246,.40) 0%, transparent 48%),
+      radial-gradient(circle at 62% 85%, rgba(184,232,206,.36) 0%, transparent 48%);
+  }
+  html[data-theme="glass-dark"] body {
+    background-color: transparent;
+    background-image:
+      radial-gradient(circle at 20% 22%, rgba(132,78,138,.50) 0%, transparent 48%),
+      radial-gradient(circle at 80% 14%, rgba(48,95,155,.52) 0%, transparent 50%),
+      radial-gradient(circle at 60% 88%, rgba(38,108,82,.46) 0%, transparent 48%);
+  }
+  /* 毛玻璃的磨砂层：仅玻璃主题启用 backdrop-filter，其余主题零开销 */
+  html[data-theme="glass-light"] .panel, html[data-theme="glass-dark"] .panel,
+  html[data-theme="glass-light"] .card, html[data-theme="glass-dark"] .card,
+  html[data-theme="glass-light"] .prodcard, html[data-theme="glass-dark"] .prodcard,
+  html[data-theme="glass-light"] .kpi, html[data-theme="glass-dark"] .kpi,
+  html[data-theme="glass-light"] .pcard, html[data-theme="glass-dark"] .pcard,
+  html[data-theme="glass-light"] .modal, html[data-theme="glass-dark"] .modal,
+  html[data-theme="glass-light"] .nav, html[data-theme="glass-dark"] .nav {
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  }
 
   /* 面板：悬浮大圆角 + 浮起投影 */
   .panel {
@@ -837,11 +939,16 @@
         <div class="hmenu-pop" id="hmenu-pop">
           <div class="hmenu-group">
             <div class="hmenu-title" data-i18n="外观">外观</div>
-            <div class="mode-seg" id="theme-seg">
+            <div class="mode-seg theme-seg-wrap" id="theme-seg">
               <button class="seg-btn" data-theme-mode="auto" title="跟随系统亮色 / 暗色设置" data-i18n="跟随系统">跟随系统</button>
               <button class="seg-btn" data-theme-mode="light" title="始终使用亮色" data-i18n="亮色">亮色</button>
               <button class="seg-btn" data-theme-mode="dark" title="始终使用暗色" data-i18n="暗色">暗色</button>
               <button class="seg-btn" data-theme-mode="brutal" title="狂野派：奶油纸底 + 硬黑描边 + 硬投影（Neo-Brutalism）" data-i18n="狂野派">狂野派</button>
+              <button class="seg-btn" data-theme-mode="gruvbox" title="Gruvbox：复古暖棕（移植自 10Router）" data-i18n="复古暖棕">复古暖棕</button>
+              <button class="seg-btn" data-theme-mode="nord" title="Nord：极地冷灰蓝（移植自 10Router）" data-i18n="极地蓝">极地蓝</button>
+              <button class="seg-btn" data-theme-mode="dracula" title="Dracula：紫粉夜系（移植自 10Router）" data-i18n="紫粉夜">紫粉夜</button>
+              <button class="seg-btn" data-theme-mode="glass-light" title="玻璃浅：毛玻璃 + 彩色光斑（移植自 10Router）" data-i18n="玻璃浅">玻璃浅</button>
+              <button class="seg-btn" data-theme-mode="glass-dark" title="玻璃深：暗色毛玻璃 + 彩色光斑（移植自 10Router）" data-i18n="玻璃深">玻璃深</button>
             </div>
           </div>
           <div class="hmenu-group">
@@ -2445,7 +2552,8 @@ function applyTheme(t) {
   try {
     let meta = document.querySelector('meta[name="theme-color"]');
     if (!meta) { meta = document.createElement('meta'); meta.name = 'theme-color'; document.head.appendChild(meta); }
-    meta.content = t === 'dark' ? '#0a0a0c' : t === 'brutal' ? '#fff6e5' : '#f5f6f8';
+    meta.content = ({ dark: '#0a0a0c', brutal: '#fff6e5', gruvbox: '#282828', nord: '#2e3440',
+      dracula: '#282a36', 'glass-light': '#eef2f8', 'glass-dark': '#141822' })[t] || '#ece9e3';
   } catch {}
   if (typeof applyDonateQrTheme === 'function') { try { applyDonateQrTheme(t); } catch {} }
 }
@@ -2453,7 +2561,7 @@ function initTheme() {
   let t = null;
   try { t = localStorage.getItem('qd_theme'); } catch (e) {}
   const mq = window.matchMedia ? matchMedia('(prefers-color-scheme: dark)') : null;
-  if (!t || (t !== 'light' && t !== 'dark' && t !== 'brutal')) t = mq && mq.matches ? 'dark' : 'light';
+  if (!t || t === 'auto' || !['light','dark','brutal','gruvbox','nord','dracula','glass-light','glass-dark'].includes(t)) t = mq && mq.matches ? 'dark' : 'light';
   applyTheme(t);
   // 自动跟随系统：用户没手动切过（localStorage 无值）时，系统换深色/浅色实时响应，
   // 不用刷新页面；手动切过（含狂野派）则尊重用户选择，不再跟系统跑。
@@ -2510,14 +2618,21 @@ function initTheme() {
   // 「跟随系统」= 清掉手动选择，matchMedia 实时跟跑；手动选过则固定不再跟系统
   // （与 initTheme 里 onSysTheme 判定同一存储键 qd_theme）。菜单保持展开，连点可连续比较观感。
   // 「狂野派」（brutal / Neo-Brutalism）为亮色家族的第三皮肤，不与系统暗色联动。
+  // 九档主题（前四档 CD 原有，后五档移植自 10Router：Gruvbox / Nord / Dracula / 玻璃浅 / 玻璃深）
   const THEME_MODES = [
     ['auto', T('跟随系统'), I.monitor],
     ['light', T('亮色'), I.sun],
     ['dark', T('暗色'), I.moon],
     ['brutal', T('狂野派'), I.palette || I.gift],
+    ['gruvbox', T('复古暖棕'), I.palette || I.gift],
+    ['nord', T('极地蓝'), I.moon],
+    ['dracula', T('紫粉夜'), I.moon],
+    ['glass-light', T('玻璃浅'), I.sun],
+    ['glass-dark', T('玻璃深'), I.moon],
   ];
+  const THEME_MODE_IDS = new Set(THEME_MODES.map((m) => m[0]));
   function currentThemeMode() {
-    try { const t = localStorage.getItem('qd_theme'); return t === 'light' || t === 'dark' || t === 'brutal' ? t : 'auto'; } catch (e) { return 'auto'; }
+    try { const t = localStorage.getItem('qd_theme'); return THEME_MODE_IDS.has(t) ? t : 'auto'; } catch (e) { return 'auto'; }
   }
   function applyThemeMode(mode) {
     try {
@@ -2552,20 +2667,24 @@ function initTheme() {
   // 「跟随系统」不进循环——跟随系统与系统主题一致时，点那一档观感=没反应（用户反馈）；
   // 需要跟随系统走菜单里的分段控件。
   const themeBtn = $('btn-theme');
+  const DARK_THEMES = new Set(['dark', 'gruvbox', 'nord', 'dracula', 'glass-dark']);
   function resolvedTheme() {
     const t = document.documentElement.dataset.theme;
-    return t === 'dark' ? 'dark' : t === 'brutal' ? 'brutal' : 'light';
+    return THEME_MODE_IDS.has(t) ? t : 'light';
   }
-
+  function themeLabel(t) {
+    const def = THEME_MODES.find((m) => m[0] === t);
+    return T(def ? def[1] : '亮色');
+  }
   function renderThemeButton() {
     if (!themeBtn) return;
     const cur = resolvedTheme();
-    themeBtn.innerHTML = cur === 'dark' ? I.moon : cur === 'brutal' ? (I.palette || I.gift) : I.sun;
-    themeBtn.title = T('主题：{mode}（点击切换）', { mode: T(cur === 'dark' ? '暗色' : cur === 'brutal' ? '狂野派' : '亮色') });
+    themeBtn.innerHTML = DARK_THEMES.has(cur) ? I.moon : (cur === 'brutal' || cur === 'gruvbox' || cur === 'glass-light') ? (I.palette || I.gift) : I.sun;
+    themeBtn.title = T('主题：{mode}（点击切换）', { mode: themeLabel(cur) });
   }
+  // 头部按钮两态反转：暗色家族 → 亮色；亮色家族 → 暗色（其余主题走外观菜单九档选择）
   themeBtn.addEventListener('click', () => {
-    const cur = resolvedTheme();
-    applyThemeMode(cur === 'dark' ? 'light' : cur === 'brutal' ? 'light' : 'dark');
+    applyThemeMode(DARK_THEMES.has(resolvedTheme()) ? 'light' : 'dark');
   });
   // 字典到达后需要重渲染主题按钮（标题/图标）：暴露出脚本级入口供 boot 调
   window.__syncTheme = renderThemeMode;

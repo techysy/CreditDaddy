@@ -31,7 +31,7 @@ test('胶囊 tokens：三档圆角 + 浮起投影 + 独立画布（亮/暗/狂�
 });
 
 test('画布晕染：body 叠淡品牌色，狂野派不叠晕染', () => {
-  assert.match(html, /html\[data-theme="brutal"\] body \{ background-image: none; \}/);
+  assert.match(html, /html\[data-theme="brutal"\] body,\s*html\[data-theme="gruvbox"\] body,/);
 });
 
 test('胶囊是唯一默认风格：回退开关已按用户拍板移除，不得复活', () => {
@@ -110,4 +110,15 @@ test('按需安装不误报 + 默认主题阴影加深', () => {
   assert.match(html, /--shadow-card:\s*0 2px 4px rgba\(15,23,42,\.08\), 0 12px 28px -10px rgba\(15,23,42,\.24\)/);
   assert.match(html, /--color-canvas:\s*#ece9e3/);
   assert.match(html, /\.panel \{[\s\S]{0,160}box-shadow: var\(--shadow-float\);/);
+});
+
+test('移植 10Router 五套主题：九档外观菜单、胶囊兼容、玻璃磨砂层', () => {
+  for (const name of ['gruvbox', 'nord', 'dracula', 'glass-light', 'glass-dark']) {
+    assert.match(html, new RegExp(`html\\[data-theme="${name}"\\] \\{`), '缺主题 CSS: ' + name);
+    assert.match(html, new RegExp(`data-theme-mode="${name}"`), '缺主题按钮: ' + name);
+  }
+  assert.match(html, /--shadow-card: 0 2px 4px rgba\(15,23,42,\.08\)/, '默认主题阴影加深不应被主题移植覆盖');
+  assert.match(html, /backdrop-filter: blur\(10px\)/, '玻璃主题需磨砂层');
+  assert.match(html, /const THEME_MODE_IDS = new Set\(THEME_MODES\.map/);
+  assert.match(html, /const DARK_THEMES = new Set\(\['dark', 'gruvbox', 'nord', 'dracula', 'glass-dark'\]\)/);
 });

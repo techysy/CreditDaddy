@@ -3117,5 +3117,15 @@
   "默认先展示最常用的几条产品线，避免首次安装时 17 个入口铺满面板。勾选你要用的，之后随时可在右上角「面板设置 → 组件与排序」里调整；添加账号时也会自动开启对应产品线。": "We show a few popular product lines by default so a fresh install is not crowded with 17 entries. Pick the ones you use; you can change this anytime in \"Panel settings → Components & ordering\", and adding an account automatically shows its product line.",
   "恢复默认": "Reset to defaults",
   "完成": "Done",
-  "未检测到该版本客户端": "That edition of the client is not installed on this machine"
+  "未检测到该版本客户端": "That edition of the client is not installed on this machine",
+  "复古暖棕": "Gruvbox",
+  "极地蓝": "Nord",
+  "紫粉夜": "Dracula",
+  "玻璃浅": "Glass light",
+  "玻璃深": "Glass dark",
+  "Gruvbox：复古暖棕（移植自 10Router）": "Gruvbox: retro warm brown (ported from 10Router)",
+  "Nord：极地冷灰蓝（移植自 10Router）": "Nord: polar cool slate blue (ported from 10Router)",
+  "Dracula：紫粉夜系（移植自 10Router）": "Dracula: purple-pink night (ported from 10Router)",
+  "玻璃浅：毛玻璃 + 彩色光斑（移植自 10Router）": "Glass light: frosted glass + colorful light blobs (ported from 10Router)",
+  "玻璃深：暗色毛玻璃 + 彩色光斑（移植自 10Router）": "Glass dark: dark frosted glass + colorful light blobs (ported from 10Router)"
 }
