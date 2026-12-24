@@ -165,6 +165,38 @@
   .setpop.show { display: block; }
   .setpop .modal { width: 100%; max-height: calc(100vh - 120px); border: 1px solid var(--border-subtle); padding: 16px 18px; }
   .hmenu-pop { position: absolute; right: 0; top: calc(100% + 10px); z-index: 60; width: 320px; background: var(--surface); border: 1px solid var(--border-subtle); border-radius: 14px; padding: 7px; box-shadow: var(--shadow); display: none; }
+  /* 组合菜单毛玻璃（12-24 用户反馈实底盖住页面不好看）：轻量磨砂透出背景，
+     暗色主题抬高不透明度保证可读性；狂野派保持实色纸感。 */
+  :root { --menu-bg: rgba(255,255,255,.72); --menu-blur: blur(16px) saturate(1.4); }
+  html[data-theme="dark"] { --menu-bg: rgba(22,22,26,.82); }
+  html[data-theme="gruvbox"] { --menu-bg: rgba(50,48,47,.86); }
+  html[data-theme="nord"] { --menu-bg: rgba(59,66,82,.86); }
+  html[data-theme="dracula"] { --menu-bg: rgba(52,55,70,.86); }
+  html[data-theme="glass-dark"] { --menu-bg: rgba(30,32,40,.66); }
+  html[data-theme="brutal"] { --menu-bg: var(--surface); }
+  .hmenu-pop, .setpop .modal {
+    background: var(--menu-bg);
+    backdrop-filter: var(--menu-blur); -webkit-backdrop-filter: var(--menu-blur);
+    border-radius: 18px; box-shadow: var(--shadow-float);
+  }
+  .hmenu-pop { width: 356px; max-height: calc(100vh - 90px); overflow-y: auto; }
+  /* 主题选择：分组清晰 + 配色样张 + 选中描边高亮 */
+  .theme-picker-group { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; margin-top: 3px; }
+  .theme-picker-group.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .theme-opt {
+    display: flex; align-items: center; gap: 6px; padding: 6px 7px; border: 1px solid var(--border-subtle);
+    border-radius: 10px; background: var(--surface-2); color: var(--text-2); font-size: 11.5px; font-weight: 600;
+    cursor: pointer; text-align: left; min-width: 0; transition: border-color .15s, box-shadow .15s, background .15s;
+  }
+  .theme-opt:hover { border-color: var(--border-strong); color: var(--text); }
+  .theme-opt.on { border-color: var(--accent); color: var(--text); background: var(--active); box-shadow: 0 0 0 2px rgba(var(--accent-rgb), .22); }
+  .theme-opt .theme-swatch {
+    flex: none; width: 22px; height: 22px; border-radius: 7px; border: 1px solid rgba(0,0,0,.14);
+    display: inline-flex; overflow: hidden; background: linear-gradient(135deg, var(--sw-bg) 0 58%, var(--sw-accent) 58% 100%);
+    box-shadow: inset 0 0 0 2px var(--sw-surface);
+  }
+  .theme-opt .theme-check { margin-left: auto; font-size: 11px; color: var(--accent); font-weight: 800; }
+  .theme-opt .theme-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .hmenu-pop.show { display: block; }
   /* 分区：块级流，不用 flex —— 否则分段控件会被当成 flex 子项压扁（曾出现与下一分区重叠） */
   .hmenu-group { padding: 3px 0; }
@@ -528,7 +560,8 @@
   .notice.info { background: var(--tertiary); color: var(--text-2); }
 
   /* 顶部标签页 */
-  .nav { display: flex; align-items: center; gap: 4px; padding: 4px; margin-bottom: 14px; background: var(--surface); border: 1px solid var(--border-subtle); border-radius: 12px; width: fit-content; max-width: 100%; overflow-x: auto; }
+  /* 胶囊两排网格：默认 8 个组件 + 「仪表盘」= 9 格，4 列 × 2 排 + 仪表盘跨行；新装机不再横向铺满 */
+  .nav { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 4px; margin-bottom: 14px; background: var(--surface); border: 1px solid var(--border-subtle); border-radius: 12px; width: fit-content; max-width: 100%; }
   .nav button { display: inline-flex; align-items: center; gap: 6px; border: none; background: transparent; color: var(--text-2); font-size: 13px; font-weight: 600; padding: 5px 8px; border-radius: 9px; cursor: pointer; white-space: nowrap; transition: background .15s, color .15s, transform .1s; flex-shrink: 0; }
   .nav button[data-view="dash"] { padding: 6px 14px; gap: 7px; }
   .nav button:hover { color: var(--text); background: var(--hover); }
@@ -939,16 +972,22 @@
         <div class="hmenu-pop" id="hmenu-pop">
           <div class="hmenu-group">
             <div class="hmenu-title" data-i18n="外观">外观</div>
-            <div class="mode-seg theme-seg-wrap" id="theme-seg">
-              <button class="seg-btn" data-theme-mode="auto" title="跟随系统亮色 / 暗色设置" data-i18n="跟随系统">跟随系统</button>
-              <button class="seg-btn" data-theme-mode="light" title="始终使用亮色" data-i18n="亮色">亮色</button>
-              <button class="seg-btn" data-theme-mode="dark" title="始终使用暗色" data-i18n="暗色">暗色</button>
-              <button class="seg-btn" data-theme-mode="brutal" title="狂野派：奶油纸底 + 硬黑描边 + 硬投影（Neo-Brutalism）" data-i18n="狂野派">狂野派</button>
-              <button class="seg-btn" data-theme-mode="gruvbox" title="Gruvbox：复古暖棕（移植自 10Router）" data-i18n="复古暖棕">复古暖棕</button>
-              <button class="seg-btn" data-theme-mode="nord" title="Nord：极地冷灰蓝（移植自 10Router）" data-i18n="极地蓝">极地蓝</button>
-              <button class="seg-btn" data-theme-mode="dracula" title="Dracula：紫粉夜系（移植自 10Router）" data-i18n="紫粉夜">紫粉夜</button>
-              <button class="seg-btn" data-theme-mode="glass-light" title="玻璃浅：毛玻璃 + 彩色光斑（移植自 10Router）" data-i18n="玻璃浅">玻璃浅</button>
-              <button class="seg-btn" data-theme-mode="glass-dark" title="玻璃深：暗色毛玻璃 + 彩色光斑（移植自 10Router）" data-i18n="玻璃深">玻璃深</button>
+            <div class="theme-picker-group" id="theme-seg">
+              <button class="theme-opt" data-theme-mode="auto" title="跟随系统亮色 / 暗色设置" data-i18n="跟随系统">跟随系统</button>
+              <button class="theme-opt" data-theme-mode="light" title="始终使用亮色" data-i18n="亮色">亮色</button>
+              <button class="theme-opt" data-theme-mode="dark" title="始终使用暗色" data-i18n="暗色">暗色</button>
+            </div>
+            <div class="hmenu-title" style="margin-top:8px" data-i18n="预设配色">预设配色</div>
+            <div class="theme-picker-group cols-2" id="theme-preset-seg">
+              <button class="theme-opt" data-theme-mode="brutal" title="狂野派：奶油纸底 + 硬黑描边 + 硬投影（Neo-Brutalism）" data-i18n="狂野派">狂野派</button>
+              <button class="theme-opt" data-theme-mode="gruvbox" title="Gruvbox：复古暖棕（移植自 10Router）" data-i18n="复古暖棕">复古暖棕</button>
+              <button class="theme-opt" data-theme-mode="nord" title="Nord：极地冷灰蓝（移植自 10Router）" data-i18n="极地蓝">极地蓝</button>
+              <button class="theme-opt" data-theme-mode="dracula" title="Dracula：紫粉夜系（移植自 10Router）" data-i18n="紫粉夜">紫粉夜</button>
+            </div>
+            <div class="hmenu-title" style="margin-top:8px" data-i18n="毛玻璃">毛玻璃</div>
+            <div class="theme-picker-group cols-2" id="theme-glass-seg">
+              <button class="theme-opt" data-theme-mode="glass-light" title="玻璃浅：毛玻璃 + 彩色光斑（移植自 10Router）" data-i18n="玻璃浅">玻璃浅</button>
+              <button class="theme-opt" data-theme-mode="glass-dark" title="玻璃深：暗色毛玻璃 + 彩色光斑（移植自 10Router）" data-i18n="玻璃深">玻璃深</button>
             </div>
           </div>
           <div class="hmenu-group">
@@ -1915,10 +1954,11 @@ const COMPONENTS = [
 function applyDonateQrTheme() { /* 统一金码：无主题切换 */ }
 const HIDDEN_COMP_KEY = 'qd_hidden_components';
 const ONBOARD_KEY = 'qd_comp_onboarded';
-// 默认只展示用户最常用的 5 条产品线：Qoder / WorkBuddy / ZCode / AutoClaw / 办公小浣熊，
-// 其余 12 项（含妙手 / 10Router / 账号会话等）在「添加账号」或首次引导时按需开启。
-// 新装机首次启动会弹「组件引导」让用户勾选自己要用的产品；老装机有 qd_hidden_components 偏好，完全尊重不动。
-const DEFAULT_VISIBLE_COMP = ['qoder', 'workbuddy', 'zcode', 'autoclaw', 'xiaohuanxiong'];
+// 默认只展示「已知还支持签到」的 8 个组件（12-24 用户拍板，正好两排）：
+// WorkBuddy / MiniMax / Loomy / DuMate / LobsterAI / AutoClaw / 网页会话 / 10Router。
+// 其余产品线（Qoder / ZCode / mirasim / 妙手 / Trae / QuWork / Antigravity / 办公小浣熊等）
+// 默认收起，在「添加账号」或首次引导时按需开启；老装机有 qd_hidden_components 偏好，完全尊重不动。
+const DEFAULT_VISIBLE_COMP = ['workbuddy', 'minimax', 'loomy', 'dumate', 'lobsterai', 'autoclaw', 'free', 'tenrouter'];
 const DEFAULT_HIDDEN_COMP = COMPONENTS.filter((c) => !DEFAULT_VISIBLE_COMP.includes(c.id)).map((c) => c.id);
 state.hidden = (() => {
   const raw = localStorage.getItem(HIDDEN_COMP_KEY);
@@ -2645,21 +2685,34 @@ function initTheme() {
   }
   // 分段控件：注入图标 + 绑定一次点击；renderThemeMode 只切换 .on，不重建节点（保住焦点）
   // 与菜单项一样，点击不收起菜单——切主题本来就该能连着试。
+  // 每项主题按钮的配色缩略样张（bg / surface / accent），一眼看出长什么样
+  const THEME_SWATCH = {
+    auto: ['#f2f0ec', '#ffffff', '#22c55e'], light: ['#ece9e3', '#ffffff', '#22c55e'], dark: ['#0e0e11', '#131316', '#7f77dd'],
+    brutal: ['#fff6e5', '#fffdf7', '#e8541c'], gruvbox: ['#1e1e1e', '#32302f', '#fe8019'],
+    nord: ['#262c36', '#3b4252', '#88c0d0'], dracula: ['#1f2029', '#343746', '#bd93f9'],
+    'glass-light': ['#eef2f8', 'rgba(255,255,255,.6)', '#f2a58c'], 'glass-dark': ['#141822', 'rgba(30,32,40,.7)', '#7f77dd'],
+  };
   function renderThemeMode() {
-    const seg = $('theme-seg');
-    if (seg) {
-      const cur = currentThemeMode();
+    const cur = currentThemeMode();
+    for (const id of ['theme-seg', 'theme-preset-seg', 'theme-glass-seg']) {
+      const seg = $(id);
+      if (!seg) continue;
       for (const btn of seg.querySelectorAll('[data-theme-mode]')) {
         const mode = btn.dataset.themeMode;
         if (!btn.dataset.ready) {
-          const def = THEME_MODES.find((m) => m[0] === mode);
-          btn.innerHTML = (def ? def[2] : '') + btn.textContent.trim();
+          const sw = THEME_SWATCH[mode] || THEME_SWATCH.light;
+          const label = btn.textContent.trim();
+          btn.innerHTML = '<span class="theme-swatch" style="--sw-bg:' + sw[0] + ';--sw-surface:' + sw[1] + ';--sw-accent:' + sw[2] + '"></span>'
+            + '<span class="theme-name">' + esc(label) + '</span><span class="theme-check">✓</span>';
           btn.dataset.ready = '1';
         }
-        btn.classList.toggle('on', mode === cur);
+        const on = mode === cur;
+        btn.classList.toggle('on', on);
+        const chk = btn.querySelector('.theme-check');
+        if (chk) chk.style.visibility = on ? 'visible' : 'hidden';
       }
     }
-    renderThemeButton();   // 所有改主题的通路（头部按钮 / 菜单分段 / 系统主题变化兜底）统一同步图标
+    renderThemeButton();   // 所有改主题的通路统一同步图标
   }
   // 头部独立主题按钮：在「解析后的主题」间一键循环（每次点击必有视觉反馈）。
   // 路径：dark ↔ light 一键反转；狂野派是独立皮肤——从 brutal 点击回到 light，
@@ -2689,10 +2742,12 @@ function initTheme() {
   // 字典到达后需要重渲染主题按钮（标题/图标）：暴露出脚本级入口供 boot 调
   window.__syncTheme = renderThemeMode;
   renderThemeMode();
-  $('theme-seg').addEventListener('click', (e) => {
-    const btn = e.target.closest('[data-theme-mode]');
-    if (btn) applyThemeMode(btn.dataset.themeMode);
-  });
+  for (const id of ['theme-seg', 'theme-preset-seg', 'theme-glass-seg']) {
+    $(id)?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-theme-mode]');
+      if (btn) applyThemeMode(btn.dataset.themeMode);
+    });
+  }
   renderLocale();
   $('locale-seg').addEventListener('click', (e) => {
     const btn = e.target.closest('[data-locale]');
@@ -5667,6 +5722,11 @@ async function loadAccounts() {
   // 读不到账号时不能继续渲染成「还没有账号」——失败原因记进横幅（render 在 setLoadError 之后跑）
   catch (e) { setLoadError('accounts', e); render(); return; }
   state.accounts = data.accounts;
+  // 默认收起 ≠ 藏掉已有账号：只要账号库里有某产品线的账号，就把它从隐藏集合里放出来
+  const owned = new Set(state.accounts.map((a) => a.product || provOf(a.provider).prod).filter(Boolean));
+  let revealed = false;
+  for (const id of owned) if (state.hidden.delete(id)) revealed = true;
+  if (revealed) { saveHiddenComps(); applyComponents(); }
   if (state.cookieSites) {
     try { await loadCookieSites(true); } catch {}
   }

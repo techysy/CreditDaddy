@@ -88,7 +88,7 @@ test('全局产品线：无状态灯已表达却仍重复出现的文字芯片�
 test('新装机默认收紧 + 首次启动组件引导：老装机偏好完全尊重', () => {
   const panel = fs.readFileSync(path.join(ROOT, 'src/panel.html'), 'utf8');
   const boot = fs.readFileSync(path.join(ROOT, 'scripts/panel-boot-smoke.cjs'), 'utf8');
-  assert.match(panel, /const DEFAULT_VISIBLE_COMP = \['qoder', 'workbuddy', 'zcode', 'autoclaw', 'xiaohuanxiong'\]/);
+  assert.match(panel, /const DEFAULT_VISIBLE_COMP = \['workbuddy', 'minimax', 'loomy', 'dumate', 'lobsterai', 'autoclaw', 'free', 'tenrouter'\]/);
   assert.match(panel, /const DEFAULT_HIDDEN_COMP = COMPONENTS\.filter/);
   assert.match(panel, /state\.newInstall = raw === null && !onboarded/);
   assert.match(panel, /id="m-comp-onboard"/);
@@ -121,4 +121,26 @@ test('移植 10Router 五套主题：九档外观菜单、胶囊兼容、玻璃�
   assert.match(html, /backdrop-filter: blur\(10px\)/, '玻璃主题需磨砂层');
   assert.match(html, /const THEME_MODE_IDS = new Set\(THEME_MODES\.map/);
   assert.match(html, /const DARK_THEMES = new Set\(\['dark', 'gruvbox', 'nord', 'dracula', 'glass-dark'\]\)/);
+});
+
+test('默认 8 组件为已知支持签到线，且已有账号产品线绝不藏掉', () => {
+  const panel = fs.readFileSync(path.join(ROOT, 'src/panel.html'), 'utf8');
+  assert.match(panel, /const DEFAULT_VISIBLE_COMP = \['workbuddy', 'minimax', 'loomy', 'dumate', 'lobsterai', 'autoclaw', 'free', 'tenrouter'\]/);
+  assert.match(panel, /\.nav \{ display: flex; flex-wrap: wrap;/);
+  assert.match(panel, /默认收起 ≠ 藏掉已有账号/);
+  assert.match(panel, /for \(const id of owned\) if \(state\.hidden\.delete\(id\)\) revealed = true;/);
+});
+
+test('组合菜单毛玻璃 + 主题色板分组选择器', () => {
+  const panel = fs.readFileSync(path.join(ROOT, 'src/panel.html'), 'utf8');
+  assert.match(panel, /--menu-bg: rgba\(255,255,255,\.72\); --menu-blur: blur\(16px\) saturate\(1\.4\)/);
+  assert.match(panel, /html\[data-theme="dark"\] \{ --menu-bg: rgba\(22,22,26,\.82\); \}/, '暗色主题菜单需不透明度兜底');
+  assert.match(panel, /\.hmenu-pop, \.setpop \.modal \{[\s\S]{0,240}backdrop-filter: var\(--menu-blur\)/);
+  assert.match(panel, /id="theme-preset-seg"/);
+  assert.match(panel, /id="theme-glass-seg"/);
+  assert.match(panel, /data-i18n="预设配色"/);
+  assert.match(panel, /data-i18n="毛玻璃"/);
+  assert.match(panel, /const THEME_SWATCH = \{/);
+  assert.match(panel, /class="theme-swatch"/);
+  assert.match(panel, /btn\.classList\.toggle\('on', on\);/);
 });

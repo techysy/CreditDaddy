@@ -3127,5 +3127,7 @@
   "Nord：极地冷灰蓝（移植自 10Router）": "Nord: polar cool slate blue (ported from 10Router)",
   "Dracula：紫粉夜系（移植自 10Router）": "Dracula: purple-pink night (ported from 10Router)",
   "玻璃浅：毛玻璃 + 彩色光斑（移植自 10Router）": "Glass light: frosted glass + colorful light blobs (ported from 10Router)",
-  "玻璃深：暗色毛玻璃 + 彩色光斑（移植自 10Router）": "Glass dark: dark frosted glass + colorful light blobs (ported from 10Router)"
+  "玻璃深：暗色毛玻璃 + 彩色光斑（移植自 10Router）": "Glass dark: dark frosted glass + colorful light blobs (ported from 10Router)",
+  "预设配色": "Presets",
+  "毛玻璃": "Frosted glass"
 }
