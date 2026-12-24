@@ -267,12 +267,12 @@ test('buildXhxQuotaPayload：authInvalid → message 状态卡，不回退旧快
   assert.equal(snap.quotas.Balance.total, 3000);
 });
 
-test('面板挂点：CHECKIN_PRODUCTS / todayByProduct 日界键 / 扫码登录直达按钮齐全', async () => {
+test('面板挂点：CHECKIN_PRODUCTS / todayByProduct 日界键 / 顶部添加账号入口齐全', async () => {
   // 用户实测「没看到按钮」：产品页既没有「立即领取」，也没有显式扫码登录入口。
   // 三处必须同源，缺一处按钮/徽章就长不出来：
   //   ① panel.html 的 CHECKIN_PRODUCTS —— 决定账号卡「立即领取」、头部「今日已领」与「领取全部」
   //   ② daemon 的 todayByProduct —— 决定徽章日界（缺键回退 Qoder 的 10 点界，0–10 点翻不成「今日已领」）
-  //   ③ panel.html 的 data-xhx-scan 按钮 —— 产品页信息条上的「扫码登录」直达入口
+  //   ③ 顶部「添加账号」按钮（12-24 用户拍板：信息条里的「扫码登录」直达按钮与它重复，已移除）
   const fs = await import('node:fs');
   const path = await import('node:path');
   const { fileURLToPath } = await import('node:url');
@@ -289,8 +289,9 @@ test('面板挂点：CHECKIN_PRODUCTS / todayByProduct 日界键 / 扫码登录�
   const keys = new Set([...block[1].matchAll(/^\s*([a-z]+):\s*dayKey\(/gm)].map((x) => x[1]));
   assert.ok(keys.has('xiaohuanxiong'), 'todayByProduct 缺 xiaohuanxiong 键——面板回退 Qoder 的 10 点日界，0–10 点徽章翻不成「今日已领」');
 
-  assert.ok(/data-xhx-scan="1"/.test(panel), '产品页信息条缺「扫码登录」直达按钮（data-xhx-scan）');
-  assert.ok(/openAdd\('xiaohuanxiong'\)/.test(panel), '扫码登录按钮未接 openAdd(\'xiaohuanxiong\')');
+  assert.ok(/id="btn-add"/.test(panel), '顶部「添加账号」按钮缺失（扫码登录入口统一走它）');
+  assert.ok(/id="xhx-act-btn" data-note="xiaohuanxiong"/.test(panel), '小浣熊「推荐活动」工具按钮缺失');
+  assert.ok(!/data-xhx-scan="1"/.test(panel), '信息条扫码登录直达按钮已按用户拍板移除，不应复活');
 });
 
 // ── 图标挂点：官方客户端图标三处逐字节一致（导航内联 / PROD_ICONS / prodIcons.json）──
