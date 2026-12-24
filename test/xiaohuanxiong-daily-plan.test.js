@@ -42,6 +42,7 @@ function installProvider(withProvider = true) {
 
 test.beforeEach(async () => {
   await saveAccounts([{ id: 'xhx-1', provider: 'xiaohuanxiong', name: '小浣熊', token: JWT }]);
+  await saveState({});   // 清掉上一条用例的当日已领记忆
   // 关掉全局自动签到（避免测试里其它定时逻辑干扰；定时轮是显式调 runCheckinTick 测的）
   await saveSettings({ autoCheckin: false });
   installProvider(true);
@@ -133,6 +134,23 @@ test('到点动作：已过时刻未跑 → 触发一次并记账；同日再调
   assert.equal(await runXhxScheduledCheckin(due), null, '关闭后不应触发');
   zc.setXhxDailyPlan({ enabled: false, time: '09:00' });
   zc.markXhxDailyRan('');
+});
+
+test('本日已领后，点「立即领取」/「领取全部」不重复打上游 prepare/弹滑块', async () => {
+  // 先领一次，state.json 记下当日已领
+  const r1 = await runCheckinTick({ onlyAccountId: 'xhx-1', skipIfCheckedToday: false });
+  assert.equal(r1.results[0].status, 'checked-in');
+  const callsAfterFirst = calls.length;
+  assert.ok(callsAfterFirst > 0);
+  // 再点单领 / 手动领取全部：本地业务日记忆直接短路，零上游请求
+  for (const opts of [{ onlyAccountId: 'xhx-1', skipIfCheckedToday: false }, { manual: true, skipIfCheckedToday: false }]) {
+    calls = [];
+    const r = await runCheckinTick(opts);
+    assert.equal(r.results.length, 1);
+    assert.equal(r.results[0].status, 'already', '本日已领应直接返回 already');
+    assert.equal(r.results[0].memoized, true);
+    assert.equal(calls.length, 0, '不应再打 prepare/claim，也不弹滑块');
+  }
 });
 
 test('daemon /api/xiaohuanxiong/plan：GET 读 / PUT 存并回 dailyPlan', async () => {

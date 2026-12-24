@@ -452,7 +452,11 @@ async function runTickInner(opts) {
     try {
       // LobsterAI 不按当天已签跳过：开屏登录礼（one_time_credit_reward）可能当天才挂出，
       // 跳过整个入口就永远探不到；每日签到自身有 claimedToday 门控，不会重复领取。
-      if (opts.skipIfCheckedToday && memo[account.id] === todayFor && account.provider !== 'lobsterai') {
+      // 小浣熊（2026-12-24 用户反馈「本日已领，点签到还是重复去签到」）：手动单领/领取全部
+      // 都会跳过 state.json 的已签判断，上游 prepare 返回 1000007 才算 already；这里补一层
+      // 本地业务日记忆——同一天已领直接返回「今日已领」，不再打 prepare/弹滑块。
+      if (memo[account.id] === todayFor && account.provider !== 'lobsterai'
+          && (opts.skipIfCheckedToday || opts.manual === true || opts.onlyAccountId || account.provider === 'xiaohuanxiong')) {
         results.push({ accountId: account.id, account: label, provider: account.provider, status: 'already', memoized: true });
         continue;
       }

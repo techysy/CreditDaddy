@@ -12,7 +12,7 @@ import path from 'node:path';
 process.env.CREDITDADDY_HOME = await fs.mkdtemp(path.join(os.tmpdir(), 'xhx-manual-test-'));
 
 const { runCheckinTick } = await import('../src/checkin.js');
-const { saveAccounts } = await import('../src/store.js');
+const { saveAccounts, saveState } = await import('../src/store.js');
 const xhx = await import('../src/xiaohuanxiongClient.js');
 
 const JWT = 'hdr.payload.sig';
@@ -33,6 +33,7 @@ function installProvider() {
 
 test.beforeEach(async () => {
   await saveAccounts([{ id: 'xhx-1', provider: 'xiaohuanxiong', name: '小浣熊', token: JWT }]);
+  await saveState({});   // 清掉上一条用例的当日已领记忆
   installProvider();
 });
 test.after(() => { xhx.setXhxCaptchaProvider(null); });

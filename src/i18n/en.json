@@ -3129,5 +3129,10 @@
   "小浣熊每日定时签到已取消": "Xiaohuanxiong daily scheduled check-in cancelled",
   "请先选择定时时刻（HH:MM）": "Please pick the schedule time first (HH:MM)",
   "，配置在小浣熊页右上角「每日定时」": ", configured via \"Daily schedule\" at the top right of the Xiaohuanxiong page",
-  "守护进程每 ~2 小时自动扫描执行一轮全部账号（办公小浣熊除外——签到必须手动滑块，可在小浣熊页右上角「每日定时」单排每天一个时刻自动过滑块）": "The daemon scans and runs all accounts about every 2 hours (Office Raccoon is excluded — its check-in requires a manual slider; you can schedule a daily time to pass the slider automatically via \"Daily schedule\" at the top right of the Xiaohuanxiong page)"
+  "守护进程每 ~2 小时自动扫描执行一轮全部账号（办公小浣熊除外——签到必须手动滑块，可在小浣熊页右上角「每日定时」单排每天一个时刻自动过滑块）": "The daemon scans and runs all accounts about every 2 hours (Office Raccoon is excluded — its check-in requires a manual slider; you can schedule a daily time to pass the slider automatically via \"Daily schedule\" at the top right of the Xiaohuanxiong page)",
+  "悬浮胶囊风格（iOS 27）": "Floating capsule style (iOS 27)",
+  "胶囊风格：悬浮大圆角面板 + 浮起白卡 + 药丸导航；关掉回到经典紧凑风格": "Capsule style: floating large-radius panels + lifted white cards + pill navigation; turn off to return to the classic compact look",
+  "<div class=\"z-row\"><span class=\"z-label\">登录凭据</span><span class=\"z-text\">「扫码登录」微信扫码直拿 IAM token（约 30 天有效）；「网页版」捕获浏览器会话备用。每日签到领积分，需手动过滑块。</span></div>": "<div class=\"z-row\"><span class=\"z-label\">Credentials</span><span class=\"z-text\">\"QR login\": scan with WeChat to get an IAM token directly (valid ~30 days); \"Web session\" captures a browser session as a fallback. Daily check-in grants points; a manual slider is required.</span></div>",
+  "我的邀请链接": "My invite link",
+  "复制失败：": "Copy failed: "
 }

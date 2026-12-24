@@ -17,6 +17,14 @@
     --ok: #16a34a; --warn: #d97706; --err: #dc2626; --err-soft: rgba(239, 68, 68, .1); --warn-soft: rgba(245, 158, 11, .12);
     --shadow: 0 10px 40px rgba(0, 0, 0, .12); --toast-shadow: 0 6px 24px rgb(0 0 0 / 14%);
     --mask: rgba(0, 0, 0, .4);
+    /* 胶囊视觉语言（iOS 27 悬浮胶囊，对齐 10Router 74136dcb5）：面板/卡片/药丸三档圆角 +
+       柔和浮起投影 + 独立画布底布。经典风格由 html.capsule-off 在文末整组覆盖回旧值
+       （用户可在右上角菜单「外观」分区一键回退，见 applyCapsuleMode）。 */
+    --radius-panel: 22px; --radius-card: 16px; --radius-pill: 10px;
+    --radius-nav: 999px; --radius-btn: 999px;
+    --shadow-card: 0 1px 2px rgba(15,23,42,.04), 0 8px 24px -12px rgba(15,23,42,.16);
+    --shadow-float: 0 2px 6px rgba(60,50,45,.06), 0 18px 40px -16px rgba(60,50,45,.24);
+    --color-canvas: #f2f0ec;
   }
   html[data-theme="dark"] {
     color-scheme: dark;
@@ -28,6 +36,10 @@
     --ok: #2ee59d; --warn: #ffb03a; --err: #ff6b6b; --err-soft: rgba(255,107,107,.12); --warn-soft: rgba(255,176,58,.12);
     --shadow: 0 10px 40px rgba(0,0,0,.5); --toast-shadow: 0 6px 24px rgb(0 0 0 / 45%);
     --mask: rgba(0, 0, 0, .55);
+    /* 暗色：卡片靠「亮起来」浮起，画布比卡片底更暗 */
+    --shadow-card: 0 1px 2px rgba(0,0,0,.4), 0 10px 28px -14px rgba(0,0,0,.7);
+    --shadow-float: 0 2px 8px rgba(0,0,0,.45), 0 22px 48px -18px rgba(0,0,0,.75);
+    --color-canvas: #0e0e11;
   }
   /* 狂野派（Neo-Brutalism，对齐 10Router 同名主题的设计语言）：
      奶油纸底 + 硬黑描边 + 零模糊硬投影。经验迁移（10R 九轮跟进修复踩过的坑）：
@@ -44,6 +56,11 @@
     --ok: #0fae7a; --warn: #d98200; --err: #e5484d; --err-soft: rgba(229,72,77,.16); --warn-soft: rgba(217,130,0,.16);
     --shadow: 4px 4px 0 0 #14131a; --toast-shadow: 4px 4px 0 0 #14131a;
     --mask: rgba(20, 19, 26, .5);
+    /* 狂野派里胶囊退回「贴纸」：小圆角硬边 + 零模糊硬投影 */
+    --radius-panel: 8px; --radius-card: 8px; --radius-pill: 6px;
+    --radius-nav: 8px; --radius-btn: 8px;
+    --shadow-card: 4px 4px 0 0 #14131a; --shadow-float: 5px 5px 0 0 #14131a;
+    --color-canvas: #fff6e5;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
@@ -606,6 +623,94 @@
   #toast.err { border-color: var(--err); color: var(--err); }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
   @media (max-width: 560px) { .list { grid-template-columns: 1fr; } .wrap { padding: 12px; } }
+
+  /* ============================================================
+     胶囊视觉语言（iOS 27 悬浮胶囊，对齐 10Router 74136dcb5）
+     画布底布 + 悬浮圆角面板 + 白卡浮起 + 药丸按钮/导航。全部是静态渐变与
+     阴影，没有动画与滤镜；经典风格（html.capsule-off）在文末整组还原旧值。
+     ============================================================ */
+  body {
+    background-color: var(--color-canvas);
+    background-image:
+      radial-gradient(1100px 620px at 8% -6%, rgba(255, 196, 0, .10), transparent 62%),
+      radial-gradient(900px 560px at 96% 4%, rgba(120, 150, 220, .09), transparent 58%);
+    background-attachment: fixed;
+  }
+  html[data-theme="dark"] body {
+    background-image:
+      radial-gradient(1100px 620px at 8% -6%, rgba(255, 196, 0, .10), transparent 62%),
+      radial-gradient(900px 560px at 96% 4%, rgba(96, 130, 210, .12), transparent 58%);
+  }
+  /* 狂野派自带硬边纸感，不叠晕染 */
+  html[data-theme="brutal"] body { background-image: none; }
+  html.capsule-off body { background-image: none; background-color: var(--bg); }
+
+  /* 面板：悬浮大圆角 + 浮起投影 */
+  .panel {
+    border-radius: var(--radius-panel);
+    border: 1px solid var(--border-subtle);
+    box-shadow: var(--shadow-card);
+  }
+  /* 卡片：比面板小一档的圆角 + 浮起投影（白卡浮在画布上） */
+  .card, .tr-card, .prodcard, .kpi, .pcard {
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-card);
+  }
+  .prodcard:hover { border-color: var(--border-strong); box-shadow: var(--shadow-float); transform: translateY(-1px); }
+  .card:hover { background: var(--surface); border-color: var(--border-strong); }
+  .ag-list .card { border-radius: var(--radius-card); }
+  .kpi { border-radius: var(--radius-card); }
+  .pcard { border-radius: var(--radius-card); }
+  /* 弹窗：胶囊圆角 + 浮起投影 */
+  .modal { border-radius: var(--radius-panel); box-shadow: var(--shadow-float); }
+  /* 药丸按钮与圆形图标按钮 */
+  .btn { border-radius: var(--radius-btn); padding: 6px 12px; }
+  .icon-btn { border-radius: 50%; width: 30px; height: 30px; }
+  .icon-btn.mini { border-radius: 50%; }
+  /* 导航标签：药丸形，选中态浮起 */
+  .nav { border-radius: var(--radius-pill); box-shadow: var(--shadow-card); }
+  .nav button { border-radius: var(--radius-nav); }
+  .nav button.active { background: var(--surface); box-shadow: var(--shadow-card); }
+  html[data-theme="dark"] .nav { box-shadow: var(--shadow-card); }
+  html[data-theme="dark"] .nav button.active { background: var(--active); box-shadow: none; }
+  /* 分段控件 / 标签：胶囊 */
+  .seg-ctl, .tabs, .mode-seg, .log-filter { border-radius: var(--radius-pill); }
+  .seg-ctl button, .tab, .log-filter button { border-radius: var(--radius-pill); }
+  /* 徽章/状态点保持全圆 */
+  .badge, .pill, .chip, .sched-chip, .st-chip { border-radius: 999px; }
+  /* 狂野派：硬边贴纸，不浮起 */
+  html[data-theme="brutal"] .panel,
+  html[data-theme="brutal"] .card,
+  html[data-theme="brutal"] .pcard,
+  html[data-theme="brutal"] .prodcard,
+  html[data-theme="brutal"] .tr-card,
+  html[data-theme="brutal"] .kpi { box-shadow: var(--shadow-card); border-radius: var(--radius-card); }
+  html[data-theme="brutal"] .prodcard:hover { transform: translate(-1px, -1px); box-shadow: var(--shadow-float); }
+  html[data-theme="brutal"] .btn, html[data-theme="brutal"] .icon-btn { border-radius: 8px; }
+  html[data-theme="brutal"] .nav button { border-radius: 8px; }
+
+  /* ============================================================
+     经典风格回退（html.capsule-off）：整套变量还原成改造前的取值，
+     整个面板立刻回到旧样——只改根元素 class，不重渲染任何组件。
+     ============================================================ */
+  html.capsule-off {
+    --radius-panel: 18px; --radius-card: 12px; --radius-pill: 9px;
+    --radius-nav: 10px; --radius-btn: 8px;
+    --shadow-card: 0 1px 2px rgba(0,0,0,.03);
+    --shadow-float: var(--shadow);
+    --color-canvas: var(--bg);
+  }
+  html.capsule-off .panel { border-radius: 18px; box-shadow: 0 1px 2px rgba(0,0,0,.03); }
+  html.capsule-off .card { border-radius: 12px; box-shadow: none; }
+  html.capsule-off .tr-card, html.capsule-off .prodcard { border-radius: 14px; box-shadow: none; }
+  html.capsule-off .prodcard:hover { transform: none; box-shadow: 0 2px 10px rgba(0,0,0,.05); }
+  html.capsule-off .kpi { border-radius: 14px; box-shadow: none; }
+  html.capsule-off .pcard { border-radius: 14px; box-shadow: none; }
+  html.capsule-off .modal { border-radius: 14px; box-shadow: var(--shadow); }
+  html.capsule-off .btn { border-radius: 8px; padding: 6px 8px; }
+  html.capsule-off .icon-btn { border-radius: 8px; width: 28px; height: 28px; }
+  html.capsule-off .nav button { border-radius: 10px; }
+  html.capsule-off .nav button.active { background: var(--active); box-shadow: none; }
 </style>
 </head>
 <body>
@@ -761,6 +866,12 @@
               <button class="seg-btn" data-theme-mode="dark" title="始终使用暗色" data-i18n="暗色">暗色</button>
               <button class="seg-btn" data-theme-mode="brutal" title="狂野派：奶油纸底 + 硬黑描边 + 硬投影（Neo-Brutalism）" data-i18n="狂野派">狂野派</button>
             </div>
+            <!-- 胶囊视觉开关（iOS 27 悬浮胶囊，对齐 10Router）：默认开；关掉即回到经典紧凑风格。
+                 纯显示偏好，存 localStorage（每浏览器），不落服务端设置。 -->
+            <label class="check" style="margin-top:6px" title="胶囊风格：悬浮大圆角面板 + 浮起白卡 + 药丸导航；关掉回到经典紧凑风格">
+              <input type="checkbox" id="cfg-capsule-ui" checked>
+              <span data-i18n="悬浮胶囊风格（iOS 27）">悬浮胶囊风格（iOS 27）</span>
+            </label>
           </div>
           <div class="hmenu-group">
             <div class="hmenu-title" data-i18n="语言">语言</div>
@@ -1382,6 +1493,13 @@
       <div><b data-i18n="每日积分签到">每日积分签到</b><br><span data-i18n="每日积分每天 00:00 发放（默认当日 24:00 清零，当天登录后有效期延长至 7 天），CD 每日自动领取；服务端要求滑块验证时会提示在面板手动完成。">每日积分每天 00:00 发放（默认当日 24:00 清零，当天登录后有效期延长至 7 天），CD 每日自动领取；服务端要求滑块验证时会提示在面板手动完成。</span></div>
       <div><b data-i18n="新人任务">新人任务</b><br><span data-i18n="注册礼包 / 桌面端登录 / 移动端登录三项新人任务完成后由服务端自动发放积分，余额卡的「积分任务」行展示进度。">注册礼包 / 桌面端登录 / 移动端登录三项新人任务完成后由服务端自动发放积分，余额卡的「积分任务」行展示进度。</span></div>
       <div><b data-i18n="邀请有礼">邀请有礼</b><br><span data-i18n="拉新每人可得积分奖励（有名额上限），邀请链接见余额卡备注。活动细则以官方活动页为准。">拉新每人可得积分奖励（有名额上限），邀请链接见余额卡备注。活动细则以官方活动页为准。</span></div>
+      <!-- 小浣熊邀请链接（2026-12-24 用户提供）：默认复制，另可在内置浏览窗仅查看 -->
+      <div style="display:flex;align-items:center;gap:8px;border:1px solid var(--border-subtle);border-radius:10px;padding:8px 10px">
+        <span style="flex:0 0 auto;font-size:12px;color:var(--text-2)" data-i18n="我的邀请链接">我的邀请链接</span>
+        <span style="flex:1;min-width:0;font-size:11px;color:var(--text-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap" id="xhx-invite-url">https://xiaohuanxiong.com/events/refer?code=e91c1334d7574d83bef9227110158ebb</span>
+        <button class="btn" style="padding:4px 10px;font-size:12px" id="xhx-invite-copy" data-i18n="复制邀请链接">复制邀请链接</button>
+        <button class="btn" style="padding:4px 10px;font-size:12px" id="xhx-invite-open" data-i18n="打开活动页">打开活动页</button>
+      </div>
     </div>
     <div class="modal-actions"><button class="btn primary" data-close data-i18n="我知道了">我知道了</button></div>
   </div>
@@ -2467,6 +2585,28 @@ function initTheme() {
     if (btn && btn.dataset.locale !== state.locale) setLocale(btn.dataset.locale);
   });
 
+  // 胶囊视觉开关（iOS 27 悬浮胶囊，对齐 10Router 74136dcb5）：默认开；关掉 = html.capsule-off，
+  // 整套圆角/投影/画布变量在 CSS 里还原成旧值，只动根元素 class、不重渲染组件。
+  // 存储同 10R：localStorage（每浏览器显示偏好），不落服务端设置。
+  const CAPSULE_UI_KEY = 'qd_capsule_ui';
+  function capsuleOn() {
+    try { return localStorage.getItem(CAPSULE_UI_KEY) !== '0'; } catch (e) { return true; }
+  }
+  function applyCapsuleUi(on) {
+    document.documentElement.classList.toggle('capsule-off', !on);
+    const el = $('cfg-capsule-ui');
+    if (el) el.checked = on;
+  }
+  window.initCapsuleUi = function () {
+    applyCapsuleUi(capsuleOn());
+    const el = $('cfg-capsule-ui');
+    if (el) el.addEventListener('change', () => {
+      const on = el.checked === true;
+      try { localStorage.setItem(CAPSULE_UI_KEY, on ? '1' : '0'); } catch (e) {}
+      applyCapsuleUi(on);
+    });
+  };
+
   // 建议反馈：直达 GitHub issue 模板选择页（🐞 Bug 反馈 / ✨ 功能建议 / 🔒 安全问题，
   // 表单已含版本 / 安装渠道 / 平台字段，与 10Router 仓库同一套结构）
   $('feedback-btn').onclick = () => {
@@ -3320,7 +3460,11 @@ function renderProd() {
   $('ac-actions').style.display = prod === 'autoclaw' ? 'contents' : 'none';
   $('xhx-actions').style.display = prod === 'xiaohuanxiong' ? 'contents' : 'none';
   if (prod === 'xiaohuanxiong') {
-    const xdp = ((state.status && state.status.scheduler && state.status.scheduler.xiaohuanxiong) || {}).dailyPlan || state.xhxPlan || null;
+    // 状态灯双源（2026-12-24 用户反馈「每日定时状态灯慢半拍」）：scheduler 里由时钟实排的 nextRunAt 优先；
+    // 刚在弹窗里保存、时钟还没重排时 state.xhxPlan 已是新值——两处任一 enabled 即亮灯，不等 30s 轮询。
+    const xSchDp = ((state.status && state.status.scheduler && state.status.scheduler.xiaohuanxiong) || {}).dailyPlan || null;
+    const xLocDp = state.xhxPlan || null;
+    const xdp = xSchDp && xSchDp.enabled === true ? xSchDp : (xLocDp && xLocDp.enabled === true ? xLocDp : (xSchDp || xLocDp || null));
     const xOn = xdp && xdp.enabled === true;
     $('xhx-plan').innerHTML = dot(xOn) + T('每日定时');
     $('xhx-plan').title = xOn
@@ -3618,14 +3762,11 @@ function renderStatus() {
       + ' <button class="btn" data-note="autoclaw" style="margin-left:6px">' + T('说明') + '</button>';
   } else if (state.view === 'xiaohuanxiong') {
     n.style.display = '';
-    const xhxSch = ((s.scheduler && s.scheduler.xiaohuanxiong) || {}).dailyPlan || null;
-    const xhxPlanText = xhxSch && xhxSch.enabled === true
-      ? T('每日定时签到已排：每天 ') + esc(String(xhxSch.time || '09:00')) + T(' 自动签到一轮（到点由桌面窗口过滑块；下次 ') + (xhxSch.nextRunAt ? esc(fmtTime(xhxSch.nextRunAt).slice(5, 16)) : T('待排')) + T('）')
-      : T('未排每日定时签到：点右上角「每日定时」选一个你电脑前的时间（如早上 9 点或下班后 20 点），到点自动完成滑块验证并领取。');
-    n.innerHTML = T('<div class="z-row"><span class="z-label">登录凭据</span><span class="z-text">推荐「扫码登录」：微信扫码直拿 IAM token（约 30 天有效，无需客户端）；「网页版」捕获浏览器会话为备用线。每日签到领积分（服务端强制阿里云滑块；手动领取随时可点，也可设每日定时到点自动过滑块），余额按每日/每月/奖励/加油包四桶显示。</span></div>')
+    // 2026-12-24 用户反馈「这里篇幅太多了」：一条横幅只留一句话讲完凭据线，定时状态归头部「每日定时」
+    // 按钮的状态灯 + 弹窗，横幅里不再重复一行「未排每日定时签到…」。
+    n.innerHTML = T('<div class="z-row"><span class="z-label">登录凭据</span><span class="z-text">「扫码登录」微信扫码直拿 IAM token（约 30 天有效）；「网页版」捕获浏览器会话备用。每日签到领积分，需手动过滑块。</span></div>')
       + ' <button class="btn primary" data-xhx-scan="1" style="margin-left:6px">' + T('扫码登录') + '</button>'
-      + ' <button class="btn" data-note="xiaohuanxiong" style="margin-left:6px">' + T('推荐活动') + '</button>'
-      + '<div class="hint" style="margin-top:6px">' + xhxPlanText + '</div>';
+      + ' <button class="btn" data-note="xiaohuanxiong" style="margin-left:6px">' + T('推荐活动') + '</button>';
   } else if (state.view === 'lobsterai') {
     n.style.display = '';
     n.innerHTML = T('<div class="z-row"><span class="z-label">浏览器登录</span><span class="z-text">CD 自持 LobsterAI 登录凭据（与桌面端、10Router 各登各的，互不作废），每日自动签到 +100 积分（奖励积分 30 天有效）；余额 = 免费积分 + 奖励积分。</span></div>');
@@ -3935,6 +4076,12 @@ async function putXhxPlan(payload) {
   try {
     const r = await api('/api/xiaohuanxiong/plan', { method: 'PUT', json: { dailyPlan: payload } });
     state.xhxPlan = r.dailyPlan || null;
+    // 同步更新 state.status.scheduler.xiaohuanxiong.dailyPlan（renderStatus 优先读它）——
+    // 否则保存后头部状态灯要等下一轮 /api/status（30s）才翻，用户反馈「慢半拍」。
+    if (state.status) {
+      state.status.scheduler = state.status.scheduler || {};
+      state.status.scheduler.xiaohuanxiong = { dailyPlan: r.dailyPlan || null };
+    }
     applyXhxPlanState(r.dailyPlan);
     renderStatus(); render();
     return r.dailyPlan || {};
@@ -3970,6 +4117,11 @@ async function loadXhxPlan() {
   try {
     const d = await api('/api/xiaohuanxiong/plan');
     state.xhxPlan = d.dailyPlan || null;
+    // 同步进 scheduler 镜像，保证轮询与保存后的状态灯同源（见 putXhxPlan 注释）
+    if (state.status) {
+      state.status.scheduler = state.status.scheduler || {};
+      state.status.scheduler.xiaohuanxiong = { dailyPlan: d.dailyPlan || null };
+    }
     if (state.view === 'xiaohuanxiong') { renderStatus(); render(); }
   } catch (e) {}
 }
@@ -5669,6 +5821,8 @@ const LOBSTERAI_INVITE_POOL = ['tjFw3Y', 'k9lGBg'];
 const LOOMY_INVITE_PAGE = 'https://loomy.xunfei.cn/download';
 const DUMATE_INVITE_PAGE = 'https://www.dumate.cn/?track=yqyl';
 const QUWORK_INVITE_PAGE = 'https://www.quwork.cn/';
+// 2026-12-24 用户提供的办公小浣熊邀请链接（推荐活动弹窗里复制/打开）
+const XHX_INVITE_URL = 'https://xiaohuanxiong.com/events/refer?code=e91c1334d7574d83bef9227110158ebb';
 async function loomyInvite(id) {
   const a = state.accounts.find((x) => x.id === id);
   if (!a) return;
@@ -7211,6 +7365,7 @@ document.addEventListener('click', (e) => {
   if (btn) {
     if (btn.dataset.note === 'autoclaw') openModal('m-ac-note');
     else if (btn.dataset.note === 'xiaohuanxiong') {
+      $('xhx-invite-url').textContent = XHX_INVITE_URL;
       openModal('m-xhx-act');
     }
     return;
@@ -8974,6 +9129,12 @@ window.addEventListener('storage', (e) => {
 
 // ── 启动：先直接请求（本机模式无需密钥）；只有服务端返回 401 时才询问密钥 ──
 initTheme();
+initCapsuleUi();
+$('xhx-invite-copy')?.addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText(XHX_INVITE_URL); toast(T('邀请链接已复制'), true); }
+  catch (e) { toast(T('复制失败：') + e.message, false); }
+});
+$('xhx-invite-open')?.addEventListener('click', () => openInvitePage(XHX_INVITE_URL));
 renderAnnouncementsBadge();
 applyView();
 function hideBootBusy() { const b = $('boot-busy'); if (!b) return; clearTimeout(hideBootBusy._t); b.classList.add('fade'); setTimeout(() => b.remove(), 300); }
