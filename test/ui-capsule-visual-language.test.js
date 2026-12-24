@@ -23,7 +23,7 @@ test('胶囊 tokens：三档圆角 + 浮起投影 + 独立画布（亮/暗/狂�
   assert.match(html, /--radius-pill:\s*10px/);
   assert.match(html, /--shadow-card:/);
   assert.match(html, /--shadow-float:/);
-  assert.match(html, /--color-canvas:\s*#f2f0ec/);
+  assert.match(html, /--color-canvas:\s*#ece9e3/);
   const darkBlock = html.slice(html.indexOf('html[data-theme="dark"] {'), html.indexOf('html[data-theme="dark"] {') + 1400);
   const brutalBlock = html.slice(html.indexOf('html[data-theme="brutal"] {'), html.indexOf('html[data-theme="brutal"] {') + 1600);
   assert.match(darkBlock, /--color-canvas:\s*#0e0e11/);
@@ -99,4 +99,15 @@ test('新装机默认收紧 + 首次启动组件引导：老装机偏好完全�
   assert.match(panel, /if \(raw !== null && localStorage\.getItem\('qd_hidden_comp_migrated'\) !== '1'\)/);
   // 面板冒烟按老装机全显口径运行
   assert.match(boot, /qd_hidden_components: '\[\]'/);
+});
+
+test('按需安装不误报 + 默认主题阴影加深', () => {
+  const main = fs.readFileSync(path.join(ROOT, 'desktop/main.js'), 'utf8');
+  assert.match(html, /没装另一版是「用户按需安装」，不是错误/);
+  assert.match(html, /未检测到该版本客户端/);
+  assert.ok(!/Tt\('未找到 QwenWork 国际版客户端'\)|Tt\('未找到 Qoder 国际版客户端'\)|Tt\('未找到 Trae 国际版客户端'\)/.test(main), '「未找到 XX 国际版客户端」误报应已移除');
+  // 默认主题阴影加深：卡片/面板浮起层次清楚
+  assert.match(html, /--shadow-card:\s*0 2px 4px rgba\(15,23,42,\.08\), 0 12px 28px -10px rgba\(15,23,42,\.24\)/);
+  assert.match(html, /--color-canvas:\s*#ece9e3/);
+  assert.match(html, /\.panel \{[\s\S]{0,160}box-shadow: var\(--shadow-float\);/);
 });

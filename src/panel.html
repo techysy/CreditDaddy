@@ -22,9 +22,10 @@
        新风格即标准，不再提供经典风格切换）。 */
     --radius-panel: 22px; --radius-card: 16px; --radius-pill: 10px;
     --radius-nav: 999px; --radius-btn: 999px;
-    --shadow-card: 0 1px 2px rgba(15,23,42,.04), 0 8px 24px -12px rgba(15,23,42,.16);
-    --shadow-float: 0 2px 6px rgba(60,50,45,.06), 0 18px 40px -16px rgba(60,50,45,.24);
-    --color-canvas: #f2f0ec;
+    /* 12-24 用户反馈默认主题产品页阴影不明显：加深卡片/面板浮起投影，并微降画布明度拉开层次 */
+    --shadow-card: 0 2px 4px rgba(15,23,42,.08), 0 12px 28px -10px rgba(15,23,42,.24);
+    --shadow-float: 0 4px 12px rgba(60,50,45,.12), 0 22px 48px -14px rgba(60,50,45,.34);
+    --color-canvas: #ece9e3;
   }
   html[data-theme="dark"] {
     color-scheme: dark;
@@ -648,7 +649,7 @@
   .panel {
     border-radius: var(--radius-panel);
     border: 1px solid var(--border-subtle);
-    box-shadow: var(--shadow-card);
+    box-shadow: var(--shadow-float);
   }
   /* 卡片：比面板小一档的圆角 + 浮起投影（白卡浮在画布上） */
   .card, .tr-card, .prodcard, .kpi, .pcard {
@@ -6859,6 +6860,8 @@ async function openProdClientChoose(prod) {
   const statusKey = prod === 'trae' ? 'traeClient' : prod === 'qwenwork' ? 'qwenworkClient' : 'qoderClient';
   const c = (state.status && state.status[statusKey]) || {};
   if (!c.installed) { toast(T('未检测到本机客户端'), false); return; }
+  // 只装了国内版/国际版其中一条线时，直接打开已装的那一版；
+  // 没装另一版是「用户按需安装」，不是错误，绝不弹「未找到 XX 国际版客户端」这类误报。
   let variant;
   if (c.cnInstalled && c.intlInstalled) {
     const pick = await uiConfirm(
@@ -6878,6 +6881,8 @@ async function openProdClientChoose(prod) {
     const okMsg = prod === 'trae' ? T('已启动 Trae 客户端') : prod === 'qwenwork' ? T('已启动 QwenWork 客户端') : T('已启动 Qoder 客户端');
     const errMsg = prod === 'trae' ? T('无法打开 Trae 客户端') : prod === 'qwenwork' ? T('无法打开 QwenWork 客户端') : T('无法打开 Qoder 客户端');
     if (r && r.ok) toast(okMsg);
+    // 桌面壳找不到指定版本的 exe（用户按需只装了另一版）：中性提示，不报「未安装/未找到」故障
+    else if (r && r.error && /未找到|未安装|not found/i.test(r.error)) toast(T('未检测到该版本客户端'), false);
     else toast((r && r.error) || errMsg, false);
   } catch (err) { toast(String(err && err.message || err), false); }
 }

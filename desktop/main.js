@@ -2174,7 +2174,7 @@ function registerAuthWindowIpc() {
           if (!err) return { ok: true };
         }
       }
-      return { ok: false, error: variant === 'cn' ? Tt('未找到 Trae 国内版客户端') : variant === 'intl' ? Tt('未找到 Trae 国际版客户端') : Tt('未找到 Trae 客户端可执行文件') };
+      return { ok: false, error: Tt('未检测到该版本客户端') };
     } catch (err) { return { ok: false, error: String((err && err.message) || err) }; }
   });
   // Qoder 页切换后「打开客户端」：切号会先关掉运行中的 Qoder，写完登录再拉起来，
@@ -2201,7 +2201,7 @@ function registerAuthWindowIpc() {
           return { ok: false, error: err };
         }
       }
-      return { ok: false, error: provider === 'qoder-cn' ? Tt('未找到 Qoder 国内版客户端') : Tt('未找到 Qoder 国际版客户端') };
+      return { ok: false, error: Tt('未检测到该版本客户端') };
     } catch (err) { return { ok: false, error: String((err && err.message) || err) }; }
   });
   // 千问办公页切换后「打开客户端」：真实 exe 在 <install>\<版本>\ 子目录下（Qoder 的
@@ -2248,7 +2248,7 @@ function registerAuthWindowIpc() {
           return { ok: false, error: err };
         }
       }
-      return { ok: false, error: provider === 'qwenwork' ? Tt('未找到 QwenWork 国际版客户端') : Tt('未找到 QwenWork 国内版客户端') };
+      return { ok: false, error: Tt('未检测到该版本客户端') };
     } catch (err) { return { ok: false, error: String((err && err.message) || err) }; }
   });
   // MiniMax Code 页「打开客户端」

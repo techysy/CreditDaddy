@@ -1738,15 +1738,8 @@
   "未找到 Loomy 客户端可执行文件": "Loomy client executable not found",
   "未找到 MiniMax Code 客户端可执行文件": "MiniMax Code client executable not found",
   "未找到 Mirasim 客户端可执行文件": "Mirasim client executable not found",
-  "未找到 Qoder 国内版客户端": "Qoder CN client not found",
-  "未找到 Qoder 国际版客户端": "Qoder International client not found",
   "未找到 Qoder 客户端可执行文件": "Qoder client executable not found",
   "未找到 QuWork 客户端可执行文件": "QuWork client executable not found",
-  "未找到 QwenWork 国内版客户端": "QwenWork (China) client not found",
-  "未找到 QwenWork 国际版客户端": "QwenWork (International) client not found",
-  "未找到 Trae 国内版客户端": "Trae CN client not found",
-  "未找到 Trae 国际版客户端": "Trae International client not found",
-  "未找到 Trae 客户端可执行文件": "Trae client executable not found",
   "未找到 WorkBuddy 客户端可执行文件": "WorkBuddy client executable not found",
   "未找到妙手客户端可执行文件": "CatPaw client executable not found",
   "未找到豆包桌面版（请先安装）": "Doubao desktop not found (please install it first)",
@@ -3123,5 +3116,6 @@
   "选择你要使用的产品线": "Choose the product lines you use",
   "默认先展示最常用的几条产品线，避免首次安装时 17 个入口铺满面板。勾选你要用的，之后随时可在右上角「面板设置 → 组件与排序」里调整；添加账号时也会自动开启对应产品线。": "We show a few popular product lines by default so a fresh install is not crowded with 17 entries. Pick the ones you use; you can change this anytime in \"Panel settings → Components & ordering\", and adding an account automatically shows its product line.",
   "恢复默认": "Reset to defaults",
-  "完成": "Done"
+  "完成": "Done",
+  "未检测到该版本客户端": "That edition of the client is not installed on this machine"
 }
