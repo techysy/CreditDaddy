@@ -7,7 +7,7 @@
     "link": "可选，显示「了解更多」按钮",
     "note": "id 唯一且不变更（未读红点与已读标记依赖它）；本文件推送到 main 即生效，无需发版；条数纪律：公告只放「持续生效/仍需用户行动」的内容，功能发布类随版本进更新日志，不留长挂；展示门禁：弹窗只渲染最新 10 条（MAX_DISPLAY_ITEMS=10，超出自动收起），正文一两句话讲完，细节走链接或更新日志"
   },
-  "updatedAt": "2026-12-18",
+  "updatedAt": "2026-12-24",
   "items": [
     {
       "id": "2026-11-25-free-opensource-official",
@@ -75,6 +75,16 @@
       "body": "1.8.8 正式发布：新增办公小浣熊产品线（微信扫码登录、每日积分签到，需手动完成滑块）、MiniMax / ZCode / Trae 三条本地网关补 GET /v1/models、修复主窗口关闭时崩溃到托盘、CodeBuddy IDE 支持 Linux 凭据切换。完整细节见更新日志。",
       "titleEn": "1.8.8 released: Office Raccoon support, gateway model lists, close-crash fix",
       "bodyEn": "Version 1.8.8 is out: the new Office Raccoon product line (WeChat QR login, daily points check-in with a manual slider), GET /v1/models on the MiniMax / ZCode / Trae local gateways, a fix for the crash when closing the main window, and CodeBuddy IDE credential switching on Linux. Full details in the changelog.",
+      "link": "https://github.com/techysy/CreditDaddy/blob/main/CHANGELOG.md"
+    },
+    {
+      "id": "2026-12-24-version-189-released",
+      "date": "2026-12-24",
+      "level": "info",
+      "title": "1.8.9 已发布：WorkBuddy 5.13 迁移适配、AutoClaw 签到修复、千问办公用量逐次调用",
+      "body": "1.8.9 正式发布：WorkBuddy 适配 5.13.0+ 凭据目录迁移与多版本启动器，国际版隔离双写并恢复签到；AutoClaw 签到切到新版接口、不再误报失败；DuMate 签到补齐版本头并在面板补上签到按钮与徽章；千问办公用量同步细化到逐次调用；没有签到动作的产品线补后台探活；新增 Docker 容器镜像。完整细节见更新日志。",
+      "titleEn": "1.8.9 released: WorkBuddy 5.13 migration, AutoClaw check-in fixes, QwenWork per-call usage",
+      "bodyEn": "Version 1.8.9 is out: WorkBuddy now handles the 5.13.0+ credential directory migration and multi-version launchers, with isolated international-edition writes and check-in restored; AutoClaw check-in moves to the new API and no longer reports false failures; DuMate check-in gains the required version headers plus the panel check-in button and badge; QwenWork usage sync is refined to per-call granularity; quota-only product lines get background probes; and a Docker container image is added. Full details in the changelog.",
       "link": "https://github.com/techysy/CreditDaddy/blob/main/CHANGELOG.md"
     }
   ]
