@@ -179,24 +179,277 @@
     backdrop-filter: var(--menu-blur); -webkit-backdrop-filter: var(--menu-blur);
     border-radius: 18px; box-shadow: var(--shadow-float);
   }
-  .hmenu-pop { width: 356px; max-height: calc(100vh - 90px); overflow-y: auto; }
-  /* 主题选择：分组清晰 + 配色样张 + 选中描边高亮 */
-  .theme-picker-group { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; margin-top: 3px; }
+  .hmenu-pop { width: 286px; max-height: calc(100vh - 84px); overflow-y: auto; padding: 9px; border-color: rgba(15,23,42,.08); }
+  html[data-theme="dark"] .hmenu-pop,
+  html[data-theme="gruvbox"] .hmenu-pop,
+  html[data-theme="nord"] .hmenu-pop,
+  html[data-theme="dracula"] .hmenu-pop,
+  html[data-theme="glass-dark"] .hmenu-pop { border-color: rgba(255,255,255,.12); }
+  html[data-theme="glass-light"] .hmenu-pop {
+    background: rgba(255,255,255,.84); border-color: rgba(255,255,255,.92);
+    backdrop-filter: blur(22px) saturate(1.7); -webkit-backdrop-filter: blur(22px) saturate(1.7);
+  }
+  html[data-theme="brutal"] .hmenu-pop {
+    border: 2px solid #14131a; border-radius: 12px; box-shadow: 5px 5px 0 0 #14131a;
+  }
+  @keyframes hmenuPopIn {
+    from { opacity: 0; transform: translateY(-5px) scale(.98); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+  .hmenu-pop.show { animation: hmenuPopIn .15s cubic-bezier(.22, 1, .36, 1) forwards; }
+  .hmenu-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding: 2px 2px 4px; }
+  .hmenu-links .hmenu-item {
+    justify-content: center; gap: 5px; padding: 7px 8px; font-size: 12px;
+    border: 1px solid var(--border-subtle); background: var(--surface-2); border-radius: 10px;
+  }
+  .hmenu-links .hmenu-item:hover { border-color: var(--border-strong); background: var(--hover); }
+  html[data-theme="brutal"] .hmenu-links .hmenu-item { border: 1.5px solid #14131a; border-radius: 7px; }
+  .hmenu-badge {
+    margin-left: auto; padding: 1.5px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 600;
+    background: rgba(var(--accent-rgb), .12); color: var(--accent); max-width: 96px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  html[data-theme="brutal"] .hmenu-badge { border: 1px solid #14131a; border-radius: 5px; }
+  .hmenu-ver-link {
+    padding: 1.5px 7px; border-radius: 999px; font-size: 10px; font-weight: 600;
+    border: 1px solid var(--border-subtle); background: var(--surface-2);
+  }
+  .hmenu-ver-link:hover { border-color: var(--border-strong); }
+  /* ── 独立外观弹窗（对齐 10Router ThemePicker：微型仪表盘样张 + 清晰层级 + 通透毛玻璃）── */
+  #m-appearance { background: rgba(15, 23, 42, .34); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+  html[data-theme="dark"] #m-appearance,
+  html[data-theme="gruvbox"] #m-appearance,
+  html[data-theme="nord"] #m-appearance,
+  html[data-theme="dracula"] #m-appearance,
+  html[data-theme="glass-dark"] #m-appearance { background: rgba(0, 0, 0, .54); }
+  html[data-theme="glass-light"] #m-appearance { background: rgba(30, 41, 59, .22); }
+  html[data-theme="brutal"] #m-appearance { background: rgba(20, 19, 26, .42); backdrop-filter: none; -webkit-backdrop-filter: none; }
+
+  :root {
+    --ap-bg: #ffffff;
+    --ap-border: rgba(15, 23, 42, .08);
+    --ap-shadow: 0 24px 60px -14px rgba(15, 23, 42, .24), 0 4px 16px -4px rgba(15, 23, 42, .08);
+    --ap-follow-bg: #f6f5f2;
+    --ap-follow-border: rgba(15, 23, 42, .07);
+    --ap-card-bg: #faf9f7;
+    --ap-card-border: rgba(15, 23, 42, .09);
+    --ap-card-hover-bg: #f3f2ef;
+    --ap-card-hover-border: rgba(15, 23, 42, .22);
+    --ap-blur: none;
+  }
+  html[data-theme="dark"] {
+    --ap-bg: #17171c; --ap-border: rgba(255, 255, 255, .10);
+    --ap-shadow: 0 26px 68px -12px rgba(0, 0, 0, .72), 0 0 0 1px rgba(255, 255, 255, .04);
+    --ap-follow-bg: rgba(255, 255, 255, .04); --ap-follow-border: rgba(255, 255, 255, .08);
+    --ap-card-bg: #1e1e25; --ap-card-border: rgba(255, 255, 255, .09);
+    --ap-card-hover-bg: #25252e; --ap-card-hover-border: rgba(255, 255, 255, .20);
+  }
+  html[data-theme="brutal"] {
+    --ap-bg: #fffdf7; --ap-border: #14131a;
+    --ap-shadow: 6px 6px 0 0 #14131a;
+    --ap-follow-bg: #fff3d6; --ap-follow-border: #14131a;
+    --ap-card-bg: #fffaf0; --ap-card-border: #14131a;
+    --ap-card-hover-bg: #ffedcf; --ap-card-hover-border: #14131a;
+  }
+  html[data-theme="gruvbox"] {
+    --ap-bg: #2e2c2a; --ap-border: #504945;
+    --ap-shadow: 0 24px 64px -12px rgba(0, 0, 0, .62);
+    --ap-follow-bg: rgba(235, 219, 178, .05); --ap-follow-border: #453f3c;
+    --ap-card-bg: #363331; --ap-card-border: #4b4541;
+    --ap-card-hover-bg: #3f3b38; --ap-card-hover-border: #665c54;
+  }
+  html[data-theme="nord"] {
+    --ap-bg: #333a47; --ap-border: #4c566a;
+    --ap-shadow: 0 24px 64px -12px rgba(15, 20, 30, .58);
+    --ap-follow-bg: rgba(236, 239, 244, .05); --ap-follow-border: #434c5e;
+    --ap-card-bg: #3b4252; --ap-card-border: #4c566a;
+    --ap-card-hover-bg: #434c5e; --ap-card-hover-border: #616e88;
+  }
+  html[data-theme="dracula"] {
+    --ap-bg: #2b2d3a; --ap-border: #44475a;
+    --ap-shadow: 0 24px 64px -12px rgba(0, 0, 0, .66);
+    --ap-follow-bg: rgba(248, 248, 242, .04); --ap-follow-border: #3d4059;
+    --ap-card-bg: #343746; --ap-card-border: #44475a;
+    --ap-card-hover-bg: #3d4059; --ap-card-hover-border: #6272a4;
+  }
+  html[data-theme="glass-light"] {
+    --ap-bg: rgba(255, 255, 255, .82); --ap-border: rgba(255, 255, 255, .88);
+    --ap-shadow: inset 0 1px 0 rgba(255, 255, 255, .95), 0 24px 60px -12px rgba(31, 38, 135, .20);
+    --ap-follow-bg: rgba(255, 255, 255, .58); --ap-follow-border: rgba(15, 23, 42, .07);
+    --ap-card-bg: rgba(255, 255, 255, .62); --ap-card-border: rgba(15, 23, 42, .09);
+    --ap-card-hover-bg: rgba(255, 255, 255, .86); --ap-card-hover-border: rgba(15, 23, 42, .20);
+    --ap-blur: blur(22px) saturate(1.7);
+  }
+  html[data-theme="glass-dark"] {
+    --ap-bg: rgba(25, 28, 38, .86); --ap-border: rgba(255, 255, 255, .15);
+    --ap-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), 0 26px 68px -12px rgba(0, 0, 0, .64);
+    --ap-follow-bg: rgba(255, 255, 255, .05); --ap-follow-border: rgba(255, 255, 255, .10);
+    --ap-card-bg: rgba(255, 255, 255, .05); --ap-card-border: rgba(255, 255, 255, .11);
+    --ap-card-hover-bg: rgba(255, 255, 255, .10); --ap-card-hover-border: rgba(255, 255, 255, .24);
+    --ap-blur: blur(22px) saturate(1.7);
+  }
+
+  #m-appearance .ap-modal {
+    width: 400px; max-width: calc(100vw - 24px); max-height: calc(100vh - 32px);
+    padding: 0; display: flex; flex-direction: column; overflow: hidden;
+    background: var(--ap-bg); border: 1px solid var(--ap-border);
+    border-radius: 20px; box-shadow: var(--ap-shadow);
+    backdrop-filter: var(--ap-blur); -webkit-backdrop-filter: var(--ap-blur);
+  }
+  html[data-theme="brutal"] #m-appearance .ap-modal { border: 2px solid #14131a; border-radius: 12px; }
+  @keyframes apPopIn {
+    from { opacity: 0; transform: translateY(8px) scale(.97); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+  #m-appearance.show .ap-modal { animation: apPopIn .18s cubic-bezier(.22, 1, .36, 1) forwards; }
+
+  .ap-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 13px 14px 12px 16px; border-bottom: 1px solid var(--border-subtle); flex: none;
+  }
+  html[data-theme="brutal"] .ap-head { border-bottom: 1.5px solid #14131a; }
+  .ap-head-title { display: inline-flex; align-items: center; gap: 8px; font-size: 14.5px; font-weight: 700; color: var(--text); letter-spacing: -.1px; }
+  .ap-head-ico { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 8px; background: rgba(var(--accent-rgb), .13); color: var(--accent); }
+  .ap-head-ico svg { width: 14px; height: 14px; }
+  html[data-theme="brutal"] .ap-head-ico { border: 1.5px solid #14131a; border-radius: 6px; }
+  .ap-close {
+    width: 28px; height: 28px; border: 0; border-radius: 50%; background: transparent;
+    color: var(--text-3); font-size: 14px; line-height: 1; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; transition: background .15s, color .15s;
+  }
+  .ap-close:hover { background: var(--hover); color: var(--text); }
+  html[data-theme="brutal"] .ap-close { border: 1.5px solid transparent; border-radius: 7px; }
+  html[data-theme="brutal"] .ap-close:hover { border-color: #14131a; }
+
+  .ap-body {
+    padding: 12px 14px 14px; overflow-y: auto; flex: 1 1 auto; min-height: 0;
+    display: flex; flex-direction: column; gap: 11px;
+  }
+  .ap-body::-webkit-scrollbar { width: 6px; }
+  .ap-body::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 999px; }
+
+  .ap-group-follow {
+    display: inline-flex; align-items: center; gap: 6px; cursor: pointer; user-select: none;
+    font-size: 11px; font-weight: 500; color: var(--text-3); line-height: 1;
+    transition: color .15s;
+  }
+  .ap-group-follow:hover { color: var(--text-2); }
+  /* 组头迷你小开关（作用域仅 #m-appearance） */
+  #m-appearance input[type="checkbox"].tz {
+    width: 28px; height: 16px; border-radius: 999px;
+    background: rgba(120, 125, 138, .32); flex: none;
+  }
+  #m-appearance input[type="checkbox"].tz::after {
+    top: 2px; left: 2px; width: 12px; height: 12px;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, .28);
+  }
+  #m-appearance input[type="checkbox"].tz:checked { background: var(--accent); }
+  #m-appearance input[type="checkbox"].tz:checked::after { left: 14px; }
+  #m-appearance input[type="checkbox"].tz:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(var(--accent-rgb), .26); }
+  html[data-theme="brutal"] #m-appearance input[type="checkbox"].tz { border: 1.5px solid #14131a; background: #e8dcc6; }
+  html[data-theme="brutal"] #m-appearance input[type="checkbox"].tz::after { top: 1px; left: 1px; width: 11px; height: 11px; background: #14131a; box-shadow: none; }
+  html[data-theme="brutal"] #m-appearance input[type="checkbox"].tz:checked { background: var(--accent); }
+  html[data-theme="brutal"] #m-appearance input[type="checkbox"].tz:checked::after { left: 13px; background: #fffdf7; }
+
+  .ap-group { display: flex; flex-direction: column; gap: 6px; }
+  .ap-group-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 2px; min-height: 18px; }
+  .ap-group-title { font-size: 11.5px; font-weight: 650; color: var(--text-3); letter-spacing: .2px; }
+
+  .theme-picker-group { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; margin-top: 0; }
   .theme-picker-group.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
   .theme-opt {
-    display: flex; align-items: center; gap: 6px; padding: 6px 7px; border: 1px solid var(--border-subtle);
-    border-radius: 10px; background: var(--surface-2); color: var(--text-2); font-size: 11.5px; font-weight: 600;
-    cursor: pointer; text-align: left; min-width: 0; transition: border-color .15s, box-shadow .15s, background .15s;
+    display: flex; flex-direction: column; align-items: stretch; gap: 6px;
+    padding: 5px 5px 6px; border: 1px solid var(--ap-card-border); border-radius: 12px;
+    background: var(--ap-card-bg); color: var(--text-2);
+    cursor: pointer; text-align: left; min-width: 0;
+    transition: border-color .16s ease, box-shadow .16s ease, background .16s ease, transform .16s ease;
   }
-  .theme-opt:hover { border-color: var(--border-strong); color: var(--text); }
-  .theme-opt.on { border-color: var(--accent); color: var(--text); background: var(--active); box-shadow: 0 0 0 2px rgba(var(--accent-rgb), .22); }
-  .theme-opt .theme-swatch {
-    flex: none; width: 22px; height: 22px; border-radius: 7px; border: 1px solid rgba(0,0,0,.14);
-    display: inline-flex; overflow: hidden; background: linear-gradient(135deg, var(--sw-bg) 0 58%, var(--sw-accent) 58% 100%);
-    box-shadow: inset 0 0 0 2px var(--sw-surface);
+  .theme-opt:hover {
+    border-color: var(--ap-card-hover-border); background: var(--ap-card-hover-bg);
+    color: var(--text); transform: translateY(-1px);
   }
-  .theme-opt .theme-check { margin-left: auto; font-size: 11px; color: var(--accent); font-weight: 800; }
-  .theme-opt .theme-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .theme-opt:active { transform: translateY(0) scale(.985); }
+  .theme-opt:focus-visible { outline: none; box-shadow: 0 0 0 2.5px rgba(var(--accent-rgb), .32); }
+  .theme-opt.on {
+    border-color: var(--accent); background: rgba(var(--accent-rgb), .08); color: var(--text);
+    box-shadow: 0 0 0 1.5px rgba(var(--accent-rgb), .26);
+  }
+  html[data-theme="brutal"] .theme-opt { border: 1.5px solid #14131a; border-radius: 8px; }
+  html[data-theme="brutal"] .theme-opt:hover { transform: translate(-1px, -1px); box-shadow: 2px 2px 0 0 #14131a; }
+  html[data-theme="brutal"] .theme-opt.on { border-color: #14131a; background: rgba(232, 84, 28, .12); box-shadow: 2.5px 2.5px 0 0 #14131a; }
+
+  /* 微型 CreditDaddy 面板预览样张（顶栏金色 Logo + 横向胶囊导航 + 双列额度进度卡，非侧栏布局） */
+  .theme-swatch {
+    position: relative; width: 100%; height: 64px; border-radius: 9px; overflow: hidden;
+    display: flex; flex-direction: column; gap: 4px; padding: 6px 6px 5px;
+    border: 1px solid var(--sw-border); background: var(--sw-bg);
+    box-sizing: border-box;
+  }
+  .theme-swatch.is-brutal { border: 1.5px solid #14131a; border-radius: 5px; }
+  .theme-swatch.is-glass {
+    background-image:
+      radial-gradient(circle at 18% 22%, var(--sw-blob1) 0%, transparent 56%),
+      radial-gradient(circle at 82% 18%, var(--sw-blob2) 0%, transparent 56%),
+      radial-gradient(circle at 60% 90%, var(--sw-blob3) 0%, transparent 56%);
+  }
+  .theme-swatch .sw-cd-head {
+    display: flex; align-items: center; gap: 4px; height: 9px; flex: none; padding: 0 1px;
+  }
+  .theme-swatch .sw-cd-logo {
+    width: 8px; height: 8px; border-radius: 50%; flex: none;
+    background: linear-gradient(135deg, #ffd43b, #ff9f1c);
+  }
+  .theme-swatch.is-brutal .sw-cd-logo { border: 1px solid #14131a; }
+  .theme-swatch .sw-cd-title { height: 3.5px; width: 32px; border-radius: 99px; background: var(--sw-text); opacity: .45; }
+  .theme-swatch .sw-cd-dots { margin-left: auto; display: inline-flex; gap: 2.5px; align-items: center; }
+  .theme-swatch .sw-cd-dots i { width: 4.5px; height: 4.5px; border-radius: 50%; background: var(--sw-text); opacity: .22; display: block; }
+  .theme-swatch .sw-cd-nav {
+    display: flex; align-items: center; gap: 3px; padding: 2px; border-radius: 99px; flex: none;
+    background: var(--sw-surface); border: 1px solid var(--sw-border); width: fit-content; max-width: 100%;
+  }
+  .theme-swatch.is-brutal .sw-cd-nav { border: 1px solid #14131a; border-radius: 4px; box-shadow: 1px 1px 0 0 #14131a; }
+  .theme-swatch .sw-cd-tab { height: 5px; width: 14px; border-radius: 99px; background: var(--sw-text); opacity: .18; display: block; }
+  .theme-swatch .sw-cd-tab.on { width: 20px; background: var(--sw-accent); opacity: .95; }
+  .theme-swatch.is-brutal .sw-cd-tab { border-radius: 2px; }
+  .theme-swatch .sw-cd-grid {
+    flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px;
+  }
+  .theme-swatch .sw-cd-card {
+    border-radius: 6px; background: var(--sw-surface); border: 1px solid var(--sw-border);
+    padding: 4px 5px; display: flex; flex-direction: column; justify-content: space-between; min-width: 0;
+  }
+  .theme-swatch.is-brutal .sw-cd-card { border: 1.5px solid #14131a; border-radius: 3px; box-shadow: 1.5px 1.5px 0 0 #14131a; }
+  .theme-swatch .sw-cd-crow { display: flex; align-items: center; gap: 3px; min-width: 0; }
+  .theme-swatch .sw-cd-crow i { width: 5px; height: 5px; border-radius: 50%; background: var(--d, var(--sw-accent)); flex: none; display: block; }
+  .theme-swatch .sw-cd-cline { height: 3px; width: 72%; border-radius: 99px; background: var(--sw-text); opacity: .38; display: block; }
+  .theme-swatch .sw-cd-cline.s { width: 56%; }
+  .theme-swatch .sw-cd-meter { height: 3.5px; width: 100%; border-radius: 99px; background: var(--sw-track); overflow: hidden; display: block; }
+  .theme-swatch .sw-cd-meter b { display: block; height: 100%; border-radius: 99px; background: var(--sw-accent); opacity: .92; }
+  .theme-swatch .sw-cd-meter b.alt { background: var(--sw-ok); }
+  .theme-swatch.is-glass .sw-cd-nav,
+  .theme-swatch.is-glass .sw-cd-card { backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+
+  .theme-meta {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    padding: 0 3px; min-height: 18px;
+  }
+  .theme-opt .theme-name {
+    font-size: 12px; font-weight: 600; line-height: 1.2; color: inherit;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .theme-opt.on .theme-name { font-weight: 700; color: var(--text); }
+  .theme-opt .theme-check {
+    flex: none; width: 15px; height: 15px; border-radius: 50%;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: var(--accent); color: #fff;
+    opacity: 0; transform: scale(.6); transition: opacity .15s ease, transform .15s cubic-bezier(.22, 1, .36, 1);
+  }
+  html[data-theme="gruvbox"] .theme-opt .theme-check { color: #1d2021; }
+  html[data-theme="nord"] .theme-opt .theme-check { color: #2e3440; }
+  html[data-theme="dracula"] .theme-opt .theme-check { color: #282a36; }
+  .theme-opt.on .theme-check { opacity: 1; transform: scale(1); }
+  .theme-opt .theme-check svg { width: 10px; height: 10px; stroke-width: 3; }
   .hmenu-pop.show { display: block; }
   /* 分区：块级流，不用 flex —— 否则分段控件会被当成 flex 子项压扁（曾出现与下一分区重叠） */
   .hmenu-group { padding: 3px 0; }
@@ -593,8 +846,8 @@
   .dash-panel { margin-bottom: 12px; }
   .dash-title { font-size: 13px; font-weight: 700; }
   .dash-panel .toolbar { padding: 8px 16px; }
-  .dash-panel .kpis { display: flex; gap: 0; margin: 0; padding: 0 10px 8px; }
-  .dash-panel .kpi { background: none; border: none; border-radius: 0; padding: 6px 14px; flex: 1 1 0; min-width: 0; }
+  .dash-panel .kpis { display: flex; gap: 0; margin: 0; padding: 8px 10px 12px; }
+  .dash-panel .kpi { background: none; border: none; border-radius: 0; box-shadow: none; padding: 6px 14px; flex: 1 1 0; min-width: 0; }
   .dash-panel .kpi-value { font-size: 22px; margin-top: 2px; }
   .dash-panel .kpi-sub { margin-top: 2px; }
   .dash-panel .kpi + .kpi { border-left: 1px dashed var(--border-subtle); }
@@ -795,6 +1048,23 @@
   .card:hover { background: var(--surface); border-color: var(--border-strong); }
   .ag-list .card { border-radius: var(--radius-card); }
   .kpi { border-radius: var(--radius-card); }
+  /* 仪表盘总览内的 KPI 是扁平分栏指标（不是独立悬浮卡）：覆盖全局 .kpi 卡片圆角/阴影/描边/磨砂，
+     避免直角盒子叠出阴影或狂野派双层边框 */
+  .dash-panel .kpi,
+  html[data-theme="glass-light"] .dash-panel .kpi,
+  html[data-theme="glass-dark"] .dash-panel .kpi,
+  html[data-theme="brutal"] .dash-panel .kpi {
+    background: none; border: none; border-radius: 0; box-shadow: none;
+    backdrop-filter: none; -webkit-backdrop-filter: none;
+  }
+  .dash-panel .kpi + .kpi,
+  html[data-theme="brutal"] .dash-panel .kpi + .kpi {
+    border-left: 1px dashed var(--border-subtle);
+  }
+  @media (max-width: 900px) {
+    .dash-panel .kpi + .kpi,
+    html[data-theme="brutal"] .dash-panel .kpi + .kpi { border-left: none; }
+  }
   .pcard { border-radius: var(--radius-card); }
   /* 弹窗：胶囊圆角 + 浮起投影 */
   .modal { border-radius: var(--radius-panel); box-shadow: var(--shadow-float); }
@@ -981,18 +1251,23 @@
           </div>
           <div class="hmenu-group">
             <div class="hmenu-title" data-i18n="工作区">工作区</div>
+            <button class="hmenu-item" id="hm-appearance" title="外观与主题（点击打开主题选择）"><span class="hm-lbl" data-i18n="外观">外观</span><span class="hmenu-badge" id="hm-theme-cur"></span></button>
             <button class="hmenu-item" id="hm-google" title="Google 会话槽：四条 Google SSO 线共享的登录态池，查看/清除">Google 会话槽</button>
+            <button class="hmenu-item" id="hm-client-dirs" data-i18n="自定义安装目录">自定义安装目录</button>
+            <button class="hmenu-item" id="hm-backup" data-i18n="备份与恢复">备份与恢复</button>
             <button class="hmenu-item" id="hm-update">检查更新</button>
             <button class="hmenu-item" id="changelog-brief-btn">更新日志</button>
           </div>
           <div class="hmenu-group">
             <div class="hmenu-title" data-i18n="关于">关于</div>
-            <a class="hmenu-item" id="hm-home" href="https://github.com/techysy/CreditDaddy" target="_blank" rel="noopener" data-i18n="项目主页">项目主页</a>
-            <a class="hmenu-item" href="https://applink.feishu.cn/client/chat/chatter/add_by_link?link_token=481hbb68-39fd-4568-9dfb-9173be3650e6&qr_code=true" target="_blank" rel="noopener" data-i18n="飞书交流群">飞书交流群</a>
+            <div class="hmenu-links">
+              <a class="hmenu-item" id="hm-home" href="https://github.com/techysy/CreditDaddy" target="_blank" rel="noopener" data-i18n="项目主页">项目主页</a>
+              <a class="hmenu-item" href="https://applink.feishu.cn/client/chat/chatter/add_by_link?link_token=481hbb68-39fd-4568-9dfb-9173be3650e6&qr_code=true" target="_blank" rel="noopener" data-i18n="飞书交流群">飞书交流群</a>
+            </div>
             <button class="hmenu-item" id="feedback-btn" data-i18n="提交 Issue">提交 Issue</button>
             <button class="hmenu-item danger" id="hm-restart" data-i18n="重启 CreditDaddy">重启 CreditDaddy</button>
           </div>
-          <div class="hmenu-ver"><span id="hmenu-version">CreditDaddy</span><a id="hmenu-channel" href="https://github.com/techysy/CreditDaddy/releases/latest" target="_blank" rel="noopener" hidden>Releases</a></div>
+          <div class="hmenu-ver"><span id="hmenu-version">CreditDaddy</span><a class="hmenu-ver-link" id="hmenu-channel" href="https://github.com/techysy/CreditDaddy/releases/latest" target="_blank" rel="noopener" hidden>Releases</a></div>
           <div class="hint" style="padding:4px 10px 8px;line-height:1.5">
             <div data-i18n="本软件永久免费开源，唯一官方发布渠道是 GitHub Releases——任何付费购买的版本均非官方。">本软件永久免费开源，唯一官方发布渠道是 GitHub Releases——任何付费购买的版本均非官方。</div>
             <div id="hmenu-build-src" hidden></div>
@@ -1441,32 +1716,57 @@
 </div>
 
 <!-- 独立外观弹窗（对齐 10Router ThemePicker）：主题选择不再塞在聚合菜单里，
-     头部调色板按钮一键打开；跟随系统小开关 + 默认/预设配色/毛玻璃三组色板。 -->
+     头部调色板按钮一键打开；顶部跟随系统小开关 + 默认/预设配色/毛玻璃三组微型界面样张。 -->
 <div class="mask" id="m-appearance">
-  <div class="modal" style="width:460px">
-    <div class="modal-title"><span data-i18n="外观">外观</span><button class="close" data-close>✕</button></div>
-    <!-- 跟随系统小开关：默认组与毛玻璃组各自跟随系统浅/深，不再单列「跟随系统」选项 -->
-    <label class="check" style="display:flex;align-items:center;justify-content:space-between;margin:2px 0 10px" title="开启后：默认配色按系统浅/深切亮色/暗色，毛玻璃按系统浅/深切玻璃浅/玻璃深">
-      <span data-i18n="跟随系统">跟随系统</span>
-      <input type="checkbox" id="cfg-follow-system" class="tz">
-    </label>
-    <div class="theme-picker-group cols-2" id="theme-seg">
-      <button class="theme-opt" data-theme-mode="light" title="始终使用亮色" data-i18n="亮色">亮色</button>
-      <button class="theme-opt" data-theme-mode="dark" title="始终使用暗色" data-i18n="暗色">暗色</button>
+  <div class="modal ap-modal" role="dialog" aria-labelledby="ap-modal-title">
+    <div class="ap-head">
+      <div class="ap-head-title">
+        <span class="ap-head-ico" id="ap-head-ico"></span>
+        <span id="ap-modal-title" data-i18n="外观">外观</span>
+      </div>
+      <button class="ap-close" data-close aria-label="关闭" title="关闭">✕</button>
     </div>
-    <div class="hmenu-title" style="margin-top:8px" data-i18n="预设配色">预设配色</div>
-    <div class="theme-picker-group cols-2" id="theme-preset-seg">
-      <button class="theme-opt" data-theme-mode="brutal" title="狂野派：奶油纸底 + 硬黑描边 + 硬投影（Neo-Brutalism）" data-i18n="狂野派">狂野派</button>
-      <button class="theme-opt" data-theme-mode="gruvbox" title="Gruvbox：复古暖棕（移植自 10Router）" data-i18n="复古暖棕">复古暖棕</button>
-      <button class="theme-opt" data-theme-mode="nord" title="Nord：极地冷灰蓝（移植自 10Router）" data-i18n="极地蓝">极地蓝</button>
-      <button class="theme-opt" data-theme-mode="dracula" title="Dracula：紫粉夜系（移植自 10Router）" data-i18n="紫粉夜">紫粉夜</button>
+    <div class="ap-body">
+      <div class="ap-group">
+        <div class="ap-group-head">
+          <span class="ap-group-title" data-i18n="默认">默认</span>
+          <label class="ap-group-follow" title="开启后：默认配色按系统浅/深切亮色/暗色，毛玻璃按系统浅/深切玻璃浅/玻璃深">
+            <span data-i18n="跟随系统">跟随系统</span>
+            <input type="checkbox" id="cfg-follow-system" class="tz">
+          </label>
+        </div>
+        <div class="theme-picker-group cols-2" id="theme-seg">
+          <button class="theme-opt" data-theme-mode="light" title="始终使用亮色" data-i18n="亮色">亮色</button>
+          <button class="theme-opt" data-theme-mode="dark" title="始终使用暗色" data-i18n="暗色">暗色</button>
+        </div>
+      </div>
+
+      <div class="ap-group">
+        <div class="ap-group-head">
+          <span class="ap-group-title" data-i18n="毛玻璃">毛玻璃</span>
+          <label class="ap-group-follow" title="开启后：默认配色按系统浅/深切亮色/暗色，毛玻璃按系统浅/深切玻璃浅/玻璃深">
+            <span data-i18n="跟随系统">跟随系统</span>
+            <input type="checkbox" class="tz" data-follow-mirror>
+          </label>
+        </div>
+        <div class="theme-picker-group cols-2" id="theme-glass-seg">
+          <button class="theme-opt" data-theme-mode="glass-light" title="玻璃浅：毛玻璃 + 彩色光斑（移植自 10Router）" data-i18n="玻璃浅">玻璃浅</button>
+          <button class="theme-opt" data-theme-mode="glass-dark" title="玻璃深：暗色毛玻璃 + 彩色光斑（移植自 10Router）" data-i18n="玻璃深">玻璃深</button>
+        </div>
+      </div>
+
+      <div class="ap-group">
+        <div class="ap-group-head">
+          <span class="ap-group-title" data-i18n="预设配色">预设配色</span>
+        </div>
+        <div class="theme-picker-group cols-2" id="theme-preset-seg">
+          <button class="theme-opt" data-theme-mode="brutal" title="狂野派：奶油纸底 + 硬黑描边 + 硬投影（Neo-Brutalism）" data-i18n="狂野派">狂野派</button>
+          <button class="theme-opt" data-theme-mode="gruvbox" title="Gruvbox：复古暖棕（移植自 10Router）" data-i18n="复古暖棕">复古暖棕</button>
+          <button class="theme-opt" data-theme-mode="nord" title="Nord：极地冷灰蓝（移植自 10Router）" data-i18n="极地蓝">极地蓝</button>
+          <button class="theme-opt" data-theme-mode="dracula" title="Dracula：紫粉夜系（移植自 10Router）" data-i18n="紫粉夜">紫粉夜</button>
+        </div>
+      </div>
     </div>
-    <div class="hmenu-title" style="margin-top:8px" data-i18n="毛玻璃">毛玻璃</div>
-    <div class="theme-picker-group cols-2" id="theme-glass-seg">
-      <button class="theme-opt" data-theme-mode="glass-light" title="玻璃浅：毛玻璃 + 彩色光斑（移植自 10Router）" data-i18n="玻璃浅">玻璃浅</button>
-      <button class="theme-opt" data-theme-mode="glass-dark" title="玻璃深：暗色毛玻璃 + 彩色光斑（移植自 10Router）" data-i18n="玻璃深">玻璃深</button>
-    </div>
-    <div class="modal-actions"><button class="btn primary" data-close data-i18n="完成">完成</button></div>
   </div>
 </div>
 
@@ -1895,6 +2195,7 @@ const I = {
   // 喇叭（Lucide megaphone）：顶栏公告入口
   megaphone: svg('<path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>'),
   extLink: svg('<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>'),
+  folder: svg('<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>'),
   copy: svg('<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>'),
 };
 
@@ -2611,7 +2912,10 @@ const THEME_IDS = ['light','dark','brutal','gruvbox','nord','dracula','glass-lig
 // 预设配色（狂野派/Gruvbox/Nord/Dracula）是固定皮肤，不受开关影响。
 const FOLLOW_SYS_KEY = 'qd_follow_system';
 function followSystemOn() {
-  try { return localStorage.getItem(FOLLOW_SYS_KEY) === '1'; } catch (e) { return true; }
+  try {
+    const v = localStorage.getItem(FOLLOW_SYS_KEY);
+    return v === null ? true : v === '1';
+  } catch (e) { return true; }
 }
 function sysDark() { return Boolean(window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches); }
 function effectiveTheme() {
@@ -2653,7 +2957,11 @@ function initTheme() {
   window.addEventListener('scroll', closeHmenu, true);
   // 菜单项图标：与头部按钮同款 Lucide 描边（静态文字前插图标）
   const withIcon = (id, icon) => { const b = $(id); if (b) b.innerHTML = icon + b.textContent; };
+  const hmAp = $('hm-appearance');
+  if (hmAp && !hmAp.querySelector('svg')) hmAp.innerHTML = I.palette + hmAp.innerHTML;
   withIcon('hm-google', googleMark);
+  withIcon('hm-client-dirs', I.folder);
+  withIcon('hm-backup', I.download);
   withIcon('hm-update', I.refresh);
   withIcon('changelog-brief-btn', I.book);
   withIcon('hm-home', I.github);      // 由头部独立图标收进「关于」分区
@@ -2664,6 +2972,15 @@ function initTheme() {
   // 飞书交流群（<a> 无 id，按 href 定位）——飞书线框 SVG 图标
   const fsLink = document.querySelector('#hmenu-pop a[href*="applink.feishu.cn"]');
   if (fsLink) fsLink.innerHTML = I.feishu + fsLink.textContent;
+  // 快捷入口：外观弹窗 / 自定义安装目录 / 备份与恢复
+  if (hmAp) hmAp.onclick = () => { closeHmenu(); renderThemeMode(); openModal('m-appearance'); };
+  if ($('hm-client-dirs')) $('hm-client-dirs').onclick = () => { closeHmenu(); openClientDirsModal({ returnToSettings: false }); };
+  if ($('hm-backup')) $('hm-backup').onclick = async () => {
+    closeHmenu();
+    await openSettingsModal();
+    document.querySelectorAll('#set-tabs .tab').forEach((x) => x.classList.toggle('active', x.dataset.setTab === 'backup'));
+    document.querySelectorAll('#m-settings .pane[data-set-pane]').forEach((p) => p.classList.toggle('active', p.dataset.setPane === 'backup'));
+  };
   // 检查更新：桌面版走应用内更新；纯浏览器（无 updater 桥）也保留入口——点开给「去 Releases 手动下载」的承接。
   $('hm-update').onclick = () => { closeHmenu(); openUpdateModal(true); };
   $('hm-restart').onclick = async () => {
@@ -2687,6 +3004,11 @@ function initTheme() {
     ['glass-light', T('玻璃浅'), I.sun],
     ['glass-dark', T('玻璃深'), I.moon],
   ];
+  if ($('ap-head-ico')) $('ap-head-ico').innerHTML = I.palette;
+  const THEME_KEYS = {
+    light: '亮色', dark: '暗色', brutal: '狂野派', gruvbox: '复古暖棕',
+    nord: '极地蓝', dracula: '紫粉夜', 'glass-light': '玻璃浅', 'glass-dark': '玻璃深',
+  };
   const THEME_MODE_IDS = new Set(THEME_MODES.map((m) => m[0]));
   function currentThemeMode() {
     const cur = effectiveTheme();
@@ -2695,59 +3017,92 @@ function initTheme() {
   }
   function applyThemeMode(mode) {
     if (!THEME_MODE_IDS.has(mode)) return;
+    // 点击与当前系统极性相反的默认/毛玻璃主题时，自动关闭跟随系统，避免「点了没反应」；
+    // 点击预设配色或同极性的组切换（如亮→玻璃浅）时保留开关状态。
+    const isPaired = mode === 'light' || mode === 'dark' || mode === 'glass-light' || mode === 'glass-dark';
+    const wantDark = mode === 'dark' || mode === 'glass-dark';
+    if (isPaired && followSystemOn() && wantDark !== sysDark()) {
+      try { localStorage.setItem(FOLLOW_SYS_KEY, '0'); } catch (e) {}
+    }
     try { localStorage.setItem('qd_theme', mode); } catch (e) {}
-    // 点默认组或毛玻璃组时若跟随开关开着：记住是哪个组，系统深浅变化时仍继续跟随
-    if (followSystemOn() && ['light','dark'].includes(mode) && document.documentElement.dataset.theme === 'glass-light') mode = 'glass-light';
-    if (followSystemOn() && ['light','dark'].includes(mode) && document.documentElement.dataset.theme === 'glass-dark') mode = 'glass-dark';
     applyTheme(mode);
     renderThemeMode();
   }
   const followEl = $('cfg-follow-system');
+  const followMirrors = Array.from(document.querySelectorAll('#m-appearance [data-follow-mirror]'));
+  const setFollowSystemPref = (on) => {
+    try { localStorage.setItem(FOLLOW_SYS_KEY, on ? '1' : '0'); } catch (e) {}
+    applyTheme(effectiveTheme());
+    renderThemeMode();
+  };
   if (followEl) {
     followEl.checked = followSystemOn();
-    followEl.addEventListener('change', () => {
-      try { localStorage.setItem(FOLLOW_SYS_KEY, followEl.checked ? '1' : '0'); } catch (e) {}
-      applyTheme(effectiveTheme());
-      renderThemeMode();
-    });
+    followEl.addEventListener('change', () => setFollowSystemPref(followEl.checked));
   }
-  // 分段控件：注入图标 + 绑定一次点击；renderThemeMode 只切换 .on，不重建节点（保住焦点）
-  // 与菜单项一样，点击不收起菜单——切主题本来就该能连着试。
-  // 每项主题按钮的配色缩略样张（bg / surface / accent），一眼看出长什么样
+  for (const el of followMirrors) {
+    el.checked = followSystemOn();
+    el.addEventListener('change', () => setFollowSystemPref(el.checked));
+  }
+  // 微型 CreditDaddy 面板预览样张 token（bg / surface / border / text / accent / ok / track + 玻璃光斑）
   const THEME_SWATCH = {
-    light: ['#ece9e3', '#ffffff', '#22c55e'], dark: ['#0e0e11', '#131316', '#7f77dd'],
-    brutal: ['#fff6e5', '#fffdf7', '#e8541c'], gruvbox: ['#1e1e1e', '#32302f', '#fe8019'],
-    nord: ['#262c36', '#3b4252', '#88c0d0'], dracula: ['#1f2029', '#343746', '#bd93f9'],
-    'glass-light': ['#eef2f8', 'rgba(255,255,255,.6)', '#f2a58c'], 'glass-dark': ['#141822', 'rgba(30,32,40,.7)', '#7f77dd'],
+    light: { bg: '#ece9e3', surface: '#ffffff', border: 'rgba(15,23,42,.12)', text: '#1f1f1f', accent: '#22c55e', ok: '#16a34a', track: 'rgba(15,23,42,.10)' },
+    dark: { bg: '#0e0e11', surface: '#1b1b22', border: 'rgba(255,255,255,.13)', text: '#e6e6e9', accent: '#7f77dd', ok: '#2ee59d', track: 'rgba(255,255,255,.12)' },
+    brutal: { bg: '#fff6e5', surface: '#fffdf7', border: '#14131a', text: '#14131a', accent: '#e8541c', ok: '#0fae7a', track: 'rgba(20,19,26,.14)', brutal: true },
+    gruvbox: { bg: '#282828', surface: '#383432', border: '#504945', text: '#ebdbb2', accent: '#fe8019', ok: '#b8bb26', track: 'rgba(235,219,178,.15)' },
+    nord: { bg: '#2e3440', surface: '#3b4252', border: '#4c566a', text: '#eceff4', accent: '#88c0d0', ok: '#a3be8c', track: 'rgba(236,239,244,.15)' },
+    dracula: { bg: '#282a36', surface: '#343746', border: '#44475a', text: '#f8f8f2', accent: '#bd93f9', ok: '#50fa7b', track: 'rgba(248,248,242,.14)' },
+    'glass-light': {
+      bg: '#eef2f8', surface: 'rgba(255,255,255,.70)', border: 'rgba(255,255,255,.92)', text: '#1c1c1e', accent: '#22c55e', ok: '#16a34a', track: 'rgba(15,23,42,.11)',
+      glass: true, blob1: 'rgba(255,180,156,.78)', blob2: 'rgba(156,196,248,.78)', blob3: 'rgba(164,230,196,.72)',
+    },
+    'glass-dark': {
+      bg: '#141822', surface: 'rgba(34,38,52,.78)', border: 'rgba(255,255,255,.22)', text: '#f2f2f7', accent: '#7f77dd', ok: '#2ee59d', track: 'rgba(255,255,255,.14)',
+      glass: true, blob1: 'rgba(148,82,158,.78)', blob2: 'rgba(52,108,180,.78)', blob3: 'rgba(42,126,96,.72)',
+    },
   };
+  function renderThemeSwatch(mode) {
+    const sw = THEME_SWATCH[mode] || THEME_SWATCH.light;
+    const cls = 'theme-swatch' + (sw.glass ? ' is-glass' : '') + (sw.brutal ? ' is-brutal' : '');
+    let vars = '--sw-bg:' + sw.bg + ';--sw-surface:' + sw.surface + ';--sw-border:' + sw.border
+      + ';--sw-text:' + sw.text + ';--sw-accent:' + sw.accent + ';--sw-ok:' + sw.ok + ';--sw-track:' + sw.track;
+    if (sw.glass) vars += ';--sw-blob1:' + sw.blob1 + ';--sw-blob2:' + sw.blob2 + ';--sw-blob3:' + sw.blob3;
+    return '<span class="' + cls + '" style="' + vars + '" aria-hidden="true">'
+      + '<span class="sw-cd-head"><span class="sw-cd-logo"></span><span class="sw-cd-title"></span>'
+      + '<span class="sw-cd-dots"><i></i><i></i><i></i></span></span>'
+      + '<span class="sw-cd-nav"><span class="sw-cd-tab on"></span><span class="sw-cd-tab"></span>'
+      + '<span class="sw-cd-tab"></span><span class="sw-cd-tab"></span></span>'
+      + '<span class="sw-cd-grid">'
+      + '<span class="sw-cd-card"><span class="sw-cd-crow"><i></i><span class="sw-cd-cline"></span></span>'
+      + '<span class="sw-cd-meter"><b style="width:80%"></b></span></span>'
+      + '<span class="sw-cd-card"><span class="sw-cd-crow"><i style="--d:var(--sw-ok)"></i><span class="sw-cd-cline s"></span></span>'
+      + '<span class="sw-cd-meter"><b class="alt" style="width:54%"></b></span></span>'
+      + '</span></span>';
+  }
   function renderThemeMode() {
     const cur = currentThemeMode();
-    if (followEl) followEl.checked = followSystemOn();
+    const followOn = followSystemOn();
+    if (followEl) followEl.checked = followOn;
+    for (const el of followMirrors) el.checked = followOn;
     for (const id of ['theme-seg', 'theme-preset-seg', 'theme-glass-seg']) {
       const seg = $(id);
       if (!seg) continue;
       for (const btn of seg.querySelectorAll('[data-theme-mode]')) {
         const mode = btn.dataset.themeMode;
         if (!btn.dataset.ready) {
-          const sw = THEME_SWATCH[mode] || THEME_SWATCH.light;
-          const label = btn.textContent.trim();
-          btn.innerHTML = '<span class="theme-swatch" style="--sw-bg:' + sw[0] + ';--sw-surface:' + sw[1] + ';--sw-accent:' + sw[2] + '"></span>'
-            + '<span class="theme-name">' + esc(label) + '</span><span class="theme-check">✓</span>';
+          btn.innerHTML = renderThemeSwatch(mode)
+            + '<span class="theme-meta"><span class="theme-name"></span><span class="theme-check">' + I.check + '</span></span>';
           btn.dataset.ready = '1';
         }
+        const nameEl = btn.querySelector('.theme-name');
+        if (nameEl) nameEl.textContent = T(THEME_KEYS[mode] || '亮色');
         const on = mode === cur;
         btn.classList.toggle('on', on);
-        const chk = btn.querySelector('.theme-check');
-        if (chk) chk.style.visibility = on ? 'visible' : 'hidden';
+        btn.setAttribute('aria-pressed', on ? 'true' : 'false');
       }
     }
     renderThemeButton();   // 所有改主题的通路统一同步图标
   }
-  // 头部独立主题按钮：在「解析后的主题」间一键循环（每次点击必有视觉反馈）。
-  // 路径：dark ↔ light 一键反转；狂野派是独立皮肤——从 brutal 点击回到 light，
-  // 从 light/dark 点进 brutal 需走菜单分段（保持反转按钮的两态直觉，不做成三态循环）。
-  // 「跟随系统」不进循环——跟随系统与系统主题一致时，点那一档观感=没反应（用户反馈）；
-  // 需要跟随系统走菜单里的分段控件。
+  // 头部调色板按钮：打开独立外观弹窗（对齐 10Router ThemePicker，主题选择不再塞在聚合菜单里）
   const themeBtn = $('btn-theme');
   const DARK_THEMES = new Set(['dark', 'gruvbox', 'nord', 'dracula', 'glass-dark']);
   function resolvedTheme() {
@@ -2755,14 +3110,15 @@ function initTheme() {
     return THEME_MODE_IDS.has(t) ? t : 'light';
   }
   function themeLabel(t) {
-    const def = THEME_MODES.find((m) => m[0] === t);
-    return T(def ? def[1] : '亮色');
+    return T(THEME_KEYS[t] || '亮色');
   }
   function renderThemeButton() {
     if (!themeBtn) return;
     const cur = resolvedTheme();
-    themeBtn.innerHTML = DARK_THEMES.has(cur) ? I.moon : (cur === 'brutal' || cur === 'gruvbox' || cur === 'glass-light') ? (I.palette || I.gift) : I.sun;
+    themeBtn.innerHTML = I.palette;
     themeBtn.title = T('主题：{mode}（点击切换）', { mode: themeLabel(cur) });
+    const hmCur = $('hm-theme-cur');
+    if (hmCur) hmCur.textContent = themeLabel(cur);
   }
   // 头部调色板按钮：打开独立外观弹窗（对齐 10Router ThemePicker，主题选择不再塞在聚合菜单里）
   themeBtn.addEventListener('click', () => {

@@ -139,7 +139,7 @@ test('组合菜单毛玻璃 + 主题色板分组选择器', () => {
   assert.match(panel, /data-i18n="预设配色"/);
   assert.match(panel, /data-i18n="毛玻璃"/);
   assert.match(panel, /const THEME_SWATCH = \{/);
-  assert.match(panel, /class="theme-swatch"/);
+  assert.match(panel, /const cls = 'theme-swatch'/);
   assert.match(panel, /btn\.classList\.toggle\('on', on\);/);
 });
 
@@ -150,6 +150,7 @@ test('跟随系统改为小开关：默认组与毛玻璃组各自跟随系统�
   assert.match(panel, /const FOLLOW_SYS_KEY = 'qd_follow_system'/);
   assert.match(panel, /if \(saved === 'glass-light' \|\| saved === 'glass-dark'\) return sysDark\(\) \? 'glass-dark' : 'glass-light'/);
   assert.match(panel, /if \(followSystemOn\(\)\) applyTheme\(effectiveTheme\(\)\)/);
+  assert.match(panel, /setFollowSystemPref\(/);
 });
 
 test('外观独立弹窗 + 隐藏组件升级后不再复活', () => {
@@ -157,6 +158,28 @@ test('外观独立弹窗 + 隐藏组件升级后不再复活', () => {
   assert.match(panel, /id="m-appearance"/);
   assert.ok(!/id="theme-seg"/.test(panel.slice(panel.indexOf('id="hmenu-pop"'), panel.indexOf('id="m-appearance"'))), '主题选择不应留在聚合菜单里');
   assert.match(panel, /openModal\('m-appearance'\)/);
+  // 重绘为 CreditDaddy 专属微型面板样张（顶栏金色 Logo + 横向胶囊导航 + 双列额度卡）+ 组头跟随系统小开关（默认开）
+  assert.match(panel, /class="ap-group-follow"/);
+  assert.match(panel, /function renderThemeSwatch\(/);
+  assert.match(panel, /class="sw-cd-nav"/);
+  assert.match(panel, /class="sw-cd-grid"/);
+  assert.match(panel, /class="sw-cd-meter"/);
+  assert.ok(!/sw-side/.test(panel), '缩略图应体现 CD 顶部胶囊导航+双列额度卡特色，不照搬 10R 侧栏');
+  assert.match(panel, /return v === null \? true : v === '1';/, 'qd_follow_system 首次启动应默认开启');
+  assert.match(panel, /data-follow-mirror/, '默认与毛玻璃两个分组头部都提供同步小开关');
+  // 仪表盘总览内的 KPI 栏去掉全局卡片阴影/描边，不再出现直角阴影块
+  assert.match(panel, /\.dash-panel \.kpi,[\s\S]{0,180}box-shadow: none;/);
+  // 分组顺序对齐 10Router：默认 → 毛玻璃 → 预设配色（两个跟随系统组相邻在上）
+  const apBlock = panel.slice(panel.indexOf('id="m-appearance"'), panel.indexOf('id="m-free-notice"'));
+  assert.ok(apBlock.indexOf('id="theme-seg"') < apBlock.indexOf('id="theme-glass-seg"')
+    && apBlock.indexOf('id="theme-glass-seg"') < apBlock.indexOf('id="theme-preset-seg"'),
+    '毛玻璃分组应位于默认分组下方、预设配色上方');
+  // 聚合菜单精简收窄并充实高频入口（外观只放带当前徽章的快捷行，不放回色板）
+  assert.match(panel, /id="hm-appearance"/);
+  assert.match(panel, /id="hm-theme-cur"/);
+  assert.match(panel, /id="hm-client-dirs"/);
+  assert.match(panel, /id="hm-backup"/);
+  assert.match(panel, /class="hmenu-links"/);
   // 用户手动隐藏后的产品线，装新版本不会再被自动放出
   assert.ok(!/for \(const id of owned\) if \(state\.hidden\.delete\(id\)\)/.test(panel), '隐藏组件不得在 loadAccounts 时自动复活');
 });
