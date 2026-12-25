@@ -3144,4 +3144,10 @@
   "待确认": "To confirm",
   "本地记录与上游状态不一致，点「立即签到」或刷新积分即可校正": "Local record disagrees with upstream — click \"Check in now\" or refresh credits to correct it",
   "办公小浣熊网页会话登录：在内置窗口登录 xiaohuanxiong.com，关闭窗口后自动捕获登录凭据（站点 2026-12 起把这枚凭据改名为 xhx_token，由 API 异步写回，窗口会多等几秒）。扫码登录更稳，推荐优先用扫码。": "Xiaohuanxiong web-session login: sign in to xiaohuanxiong.com in the built-in window; the login credential is captured automatically when the window closes (since 2026-12 the site renamed it to xhx_token, written back asynchronously by the API, so the window waits a few extra seconds). QR-code login is more reliable — prefer it."
+,
+  "客户端指纹被拒": "client fingerprint rejected",
+  "客户端指纹被拒 3012（200 业务码）": "Client fingerprint rejected 3012 (200 business code)",
+  "{label} 客户端指纹被拒 3012 (200 业务码)": "{label} client fingerprint rejected 3012 (200 business code)",
+  "{label} 上游 200 空信封（客户端指纹被软拒），短冷却:{snippet}": "{label} upstream 200 empty envelope (client fingerprint soft-rejected), short cooldown:{snippet}",
+  "{label} 客户端指纹被拒 3012 ({err})": "{label} client fingerprint rejected 3012 ({err})"
 }

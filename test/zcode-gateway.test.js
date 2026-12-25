@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
+import { summarizeAttempts } from '../src/logger.js';
 
 const MHOME = fs.mkdtempSync(path.join(os.tmpdir(), 'zcode-gw-test-'));
 process.env.CREDITDADDY_HOME = MHOME;
@@ -38,7 +39,7 @@ const providerOk = () => {
 };
 
 globalThis.fetch = async (url, init = {}) => {
-  fetchCalls.push({ url: String(url), method: init.method, headers: init.headers });
+  fetchCalls.push({ url: String(url), method: init.method, headers: init.headers, body: init.body });
   const next = upstreamQueue.shift();
   if (!next) throw new Error('no queued upstream response');
   return {
@@ -584,15 +585,15 @@ test('接口使用中：真实补全成功后进窗口；同号重复服役去�
   assert.deepEqual(st.stats.recentAccounts, ['服役号']);
 });
 
-// ── 版本指纹（2026-11-28 实测：三段被软拒/硬拒，四段或不发头才出真流）──
+// ── ZCode 4.2.1 客户端指纹（2026-12-25 / 10Router #242：固定三段 UA + 双段 system 前缀）──
 
-test('版本指纹：探到四段 build 版本 → UA 与 X-ZCode-App-Version 同步带上', async () => {
+const PREFIX = JSON.parse(fs.readFileSync(new URL('../src/zcodeSystemPrefix.json', import.meta.url), 'utf8'));
+
+test('4.2.1 指纹：与本机 PE 探测值无关，UA 恒为三段 ZCode/4.2.1，不发 X-ZCode-App-Version', async () => {
   await resetState();
   zauto.setZcodeCaptchaProvider(null);
-  // 平台无关写法：plan 版本经缓存钉值（候选/探测机制已由 zcode-plan-version.test.js 覆盖）。
-  // 这里不能钉 process.platform——defaultSecret 的回退密钥含平台字段，钉了 win32 之后
-  // 种子账号（文件加载时的平台算的密钥）会在网关侧解不开，误报「没有可用的 ZCode 账号」。
-  zclient._resetPlanVersionCache('4.0.0.10870');
+  // 即便本机探到四段 PE 版本也绝不能带出去（四段 UA / 版本头会 405/3012）
+  zclient._resetPlanVersionCache('4.2.1.11467');
   try {
     await seedAccount('a1', '账号一');
     upstreamQueue.push({ status: 200, sse: true, body: sseBody() });
@@ -601,27 +602,56 @@ test('版本指纹：探到四段 build 版本 → UA 与 X-ZCode-App-Version �
     assert.equal(res.status, 200, res.body);
     const plan = fetchCalls.find((c) => String(c.url).includes('zcode-plan/anthropic'));
     assert.ok(plan, '应发出补全请求');
-    assert.equal(plan.headers['X-ZCode-App-Version'], '4.0.0.10870');
-    assert.equal(plan.headers['User-Agent'], 'ZCode/4.0.0.10870 ai-sdk/anthropic/3.0.81');
+    assert.equal(plan.headers['User-Agent'], 'ZCode/4.2.1');
+    assert.ok(!('X-ZCode-App-Version' in plan.headers), '绝不能发 X-ZCode-App-Version');
   } finally {
-    // 回到文件头的「探不到」态（cache 钉 null + 空读器，绝不真跑 PowerShell）
     zclient._setPlanVersionProbeForTests(async () => '');
     zclient._resetPlanVersionCache(null);
   }
 });
 
-test('版本指纹：探不到 → 不发 X-ZCode-App-Version，UA 用客户端内置兜底 ZCode/unknown', async () => {
+test('4.2.1 指纹：system[0..1] 精确双段前缀，调用方原 system 追加在后且幂等', async () => {
   await resetState();
   zauto.setZcodeCaptchaProvider(null);
-  zclient._resetPlanVersionCache(null); // 文件头已注入空探测读器，这里钉死「探不到 → null」态
   await seedAccount('a1', '账号一');
   upstreamQueue.push({ status: 200, sse: true, body: sseBody() });
+  const body = {
+    model: 'glm-5.4',
+    system: 'Always reply PONG.',
+    messages: [{ role: 'user', content: 'ping' }],
+  };
   const res = captureRes();
-  await gw.handleGateway(fakeReq('POST', '{}'), res);
+  await gw.handleGateway(fakeReq('POST', JSON.stringify(body)), res);
   assert.equal(res.status, 200, res.body);
   const plan = fetchCalls.find((c) => String(c.url).includes('zcode-plan/anthropic'));
-  assert.ok(!('X-ZCode-App-Version' in plan.headers), '探不到版本时绝不能发明一个三段值');
-  assert.equal(plan.headers['User-Agent'], 'ZCode/unknown ai-sdk/anthropic/3.0.81');
+  const sent = JSON.parse(plan.body);
+  assert.equal(sent.system.length, 3, '双段前缀 + 调用方原 system');
+  assert.equal(sent.system[0].text, 'You are ZCode, an interactive agent');
+  assert.equal(sent.system[1].text, PREFIX.system[1].text);
+  assert.deepEqual(sent.system[2], { type: 'text', text: 'Always reply PONG.' });
+
+  // 已带前缀的请求再过一次网关不重复注入
+  await resetState();
+  await seedAccount('a1', '账号一');
+  upstreamQueue.push({ status: 200, sse: true, body: sseBody() });
+  await gw.handleGateway(fakeReq('POST', plan.body), captureRes());
+  const plan2 = fetchCalls.find((c) => String(c.url).includes('zcode-plan/anthropic'));
+  assert.equal(JSON.parse(plan2.body).system.length, 3, '幂等：不得重复前置');
+});
+
+test('3012 客户端指纹被拒：不误判验证码、不空跑验证码重解，原样透传', async () => {
+  await resetState();
+  providerOk();
+  await seedAccount('a1', '账号一');
+  const errBody = '{"code":3012,"msg":"不支持此客户端，请使用官方 ZCode 客户端。"}';
+  upstreamQueue.push({ status: 405, body: errBody });
+  const res = captureRes();
+  await gw.handleGateway(fakeReq('POST', '{}'), res);
+  assert.equal(res.status, 405, res.body);
+  assert.equal(res.body, errBody, '原样透传上游 3012 错误');
+  assert.equal(captchaSolves, 0, '3012 不是验证码，绝不能空跑验证码重解');
+  assert.equal(completions().length, 1, '不能换号重试白打');
+  assert.match(summarizeAttempts([{ error: '客户端指纹被拒 3012（405）', clientRejected: true }]), /客户端指纹被拒/);
 });
 
 test('200 空信封软拒（三段时代形态）→ 不转发假成功，短冷却换号重试真流', async () => {

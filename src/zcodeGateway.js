@@ -10,8 +10,8 @@
  *   → POST zcode.z.ai/api/v1/zcode-plan/anthropic/v1/messages
  *   → SSE / JSON 原样流式回传。
  *
- * 失败分类：3007/3012（验证码）→ 作废 token 重解重试；401（JWT 失效）→ 拉黑账号；
- * 402/额度不足 → 标记耗尽；429 → 冷却（退避阶梯 30s → 1min → 2min → 5min → 10min 封顶，成功即清零）；
+ * 失败分类：3007（验证码）→ 作废 token 重解重试；3012（客户端指纹被拒，非验证码）→ 直接透传；
+ * 401（JWT 失效）→ 拉黑账号；402/额度不足 → 标记耗尽；429 → 冷却（退避阶梯 30s → 1min → 2min → 5min → 10min 封顶，成功即清零）；
  * 200 空信封（{"code":0} 无 message 字段）→ 版本指纹被软拒，短冷却换号重试。
  * 全部失败返回 502 + 各账号结论。
  *
@@ -19,20 +19,21 @@
  * daemon 加绑定/密钥，见 README）。NAS/纯 CLI 环境没有验证码提供者，网关开不了。
  */
 
-import { claimToken, fetchCaptchaConfig, fetchJsonRace, fetchZcodeQuota, zcodePlanVersion } from './zcodeClient.js';
+import { claimToken, fetchCaptchaConfig, fetchJsonRace, fetchZcodeQuota } from './zcodeClient.js';
 import { prefetchOsKey } from './zcrypto.js';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// ZCode 客户端 plan 请求形状（从本机客户端真实流量捕获的载荷模板：系统提示词数组 +
-// currentDate 提醒块 + metadata 会话形状）。2026-11-28 实测：3012 的判定完全在版本指纹
-// （三段被拒、四段/缺省放行），裸 body + 对版本同样出真流——模板不再是「通过票」，
-// 但保留注入：system 提示词让补全带 ZCode 身份、reminder 块提供当天日期（部分模型依赖）。
-// 提示词已脱敏（去掉抓包来源的用户路径/会话 id），避免把第三方隐私随请求外发（见 issue #16）。
+// ZCode 4.2.1 客户端指纹（2026-12-25 与 10Router #242 同步实证）：
+// zcode-plan/anthropic/v1/messages 对 GLM-5.4 实施双重硬校验——
+//   1) User-Agent 版本号 >= 4.1.0，必须是三段 ZCode/4.2.1（四段 PE 版本不行），不发 X-ZCode-App-Version；
+//   2) system[0..1] 必须精确匹配 4.2.1 双段通用提示词前缀（旧 zcodePlanShape.json 三段 system 直接 405 [3012]）。
+// 保留 currentDate 提醒块与 metadata 会话形状；提示词已脱敏（见 issue #16）。
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 let PLAN_SHAPE = null;
-try { PLAN_SHAPE = JSON.parse(readFileSync(path.join(__dirname, 'zcodePlanShape.json'), 'utf8')); } catch {}
+try { PLAN_SHAPE = JSON.parse(readFileSync(path.join(__dirname, 'zcodeSystemPrefix.json'), 'utf8')); } catch {}
+const ZCODE_PLAN_UA = 'ZCode/4.2.1';
 
 import { getZcodeCaptchaProvider } from './zcodeAutoClaim.js';
 import { gatewayHostSuggestion } from './tenrouter.js';
@@ -398,8 +399,10 @@ function readRawBody(req, limitBytes = 20 * 1024 * 1024) {
 // 业务码可能包在 HTTP 200 里（上游对部分错误回 200 + {code}），两类都要看。
 // 裸数字必须加 \b 词边界：否则 "code":4010 会被当成 401 认证失败（→ 账号被永久拉黑），
 // 耗时 10050ms / request-id=11137 / 30071 也会被当成额度耗尽或验证码（→ 冷却 30 分钟 / 空跑一次验证码）。
+// 3012 = 客户端指纹被拒（"不支持此客户端" / HTTP 405），不是验证码：重解验证码纯属白打，
+// 且不能靠换号绕过——直接透传上游错误让调用方看到真实原因。
 const isCaptchaError = (status, text) =>
-  status === 405 || /"code"\s*:\s*(3007|3012)\b|\b(3007|3012)\b|captcha|unusual activity/i.test(text);
+  /"code"\s*:\s*3007\b|\b3007\b|captcha|unusual activity/i.test(text);
 
 const isAuthError = (status, text) =>
   status === 401 || /"code"\s*:\s*401\b|\b401\b|令牌已过期|验证不正确/.test(text);
@@ -472,20 +475,34 @@ function businessCode(v) {
   const n = Number(v.code);
   return Number.isFinite(n) ? n : null;
 }
-// 组装与 ZCode 客户端真实流量一致的 plan 请求（镜像 R1 捕获，2026-09-29）
-// 版本指纹走 zcodeClient.zcodePlanVersion()（exe PE 四段 build 版本）：
-// 三段版本（注册表形态 3.14.3 / 4.0.0）实测被补全端点软拒（200 空信封）或硬拒（405/3012），
-// 四段或不发版本头才出真流。ver=null 时整体不发版本头（UA 用客户端内置兜底 ZCode/unknown，
-// 实测放行），绝不回退任何写死的三段值。
-function buildPlanRequest(rawBody, { token, userId, ver }) {
+// 组装与 ZCode 4.2.1 官方客户端一致的 plan 请求（10Router #242 同口径）。
+// 版本指纹固定三段 ZCode/4.2.1，不发 X-ZCode-App-Version：
+// 四段 PE 版本 / ZCode/unknown / 三段 4.0.0 都会被 405 [3012] 硬拒（GLM-5.4 起生效）。
+// system[0..1] 精确匹配 4.2.1 双段前缀，调用方原 system（string 或 array）追加在后保留。
+function buildPlanRequest(rawBody, { token, userId }) {
   let bodyObj;
   try { bodyObj = JSON.parse(rawBody); } catch { bodyObj = null; }
   if (!bodyObj || typeof bodyObj !== 'object') bodyObj = { model: 'glm-5.3-flash', messages: [] };
   const rawMeta = parseSessionMeta(bodyObj.metadata);
-  // 客户端形状：system = ZCode 系统提示词数组；首条 user 消息前插 currentDate 提醒块；
+  // 客户端形状：system = 4.2.1 双段前缀 + 调用方原 system；首条 user 消息前插 currentDate 提醒块；
   // metadata.user_id = 会话形状字符串
   if (PLAN_SHAPE) {
-    bodyObj.system = PLAN_SHAPE.system;
+    const prefix = PLAN_SHAPE.system || [];
+    const firstTwoMatch = prefix.length >= 2 &&
+      Array.isArray(bodyObj.system) &&
+      bodyObj.system.length >= 2 &&
+      bodyObj.system[0]?.type === 'text' &&
+      bodyObj.system[0]?.text === prefix[0].text &&
+      bodyObj.system[1]?.type === 'text' &&
+      bodyObj.system[1]?.text === prefix[1].text;
+    if (!firstTwoMatch) {
+      const rest = typeof bodyObj.system === 'string' && bodyObj.system.length > 0
+        ? [{ type: 'text', text: bodyObj.system }]
+        : Array.isArray(bodyObj.system)
+          ? bodyObj.system.map((b) => (b && typeof b === 'object' ? { ...b } : { type: 'text', text: String(b ?? '') }))
+          : [];
+      bodyObj.system = [...prefix.map((b) => ({ ...b })), ...rest];
+    }
     const msgs = Array.isArray(bodyObj.messages) ? bodyObj.messages : [];
     const reminderText = PLAN_SHAPE.reminderText
       ? PLAN_SHAPE.reminderText.replace(/Today's date is [^.]+\./, `Today's date is ${new Date().toISOString().slice(0, 10)}.`)
@@ -516,8 +533,7 @@ function buildPlanRequest(rawBody, { token, userId, ver }) {
     'Content-Type': 'application/json',
     Accept: '*/*',
     'accept-encoding': 'identity', // 网关不做压缩透传——转发链上有字符串化环节，gzip 字节会损坏
-    'User-Agent': `ZCode/${ver || 'unknown'} ai-sdk/anthropic/3.0.81`,
-    ...(ver ? { 'X-ZCode-App-Version': ver } : {}),
+    'User-Agent': ZCODE_PLAN_UA,
     'X-ZCode-Agent': 'glm',
     'X-Title': 'Z Code@cli',
     'HTTP-Referer': 'https://zcode.z.ai',
@@ -638,9 +654,6 @@ export async function handleGateway(req, res, route = {}) {
   // 首发不带验证码（客户端真实流量多数直过）；上游 3007/403 时求解并在此后的
   // 尝试上挂新 token（zcode-api 同策略）。provider 为 null（NAS/CLI）时首过路径依然可用。
   let captcha = null;
-  // 版本指纹整请求取一次（PowerShell PE 探测首次约几百 ms，之后走缓存）；
-  // null = 探不到本机客户端 → 不发版本头（上游放行 ZCode/unknown 兜底形态）。
-  const planVer = await zcodePlanVersion().catch(() => null);
   for (let i = 0; i < Math.min(MAX_ATTEMPTS, queue.length * 2); i++) {
     const account = queue[i % queue.length];
     // 本轮已被打标/冷却/拉黑的号不再重打（第二圈只为验证码重试准备）
@@ -658,7 +671,7 @@ export async function handleGateway(req, res, route = {}) {
       // 请求面完全镜像 ZCode 客户端真实流量（R1 捕获）：全套 identity 头 + 客户端
       // 系统提示词/提醒块/metadata 形状。验证码不预挂——服务端未风控时直过；
       // 返回 3007/403 再求解挂上重试（zcode-api 同策略）。
-      const built = buildPlanRequest(rawBody, { token, userId: account.uid, ver: planVer });
+      const built = buildPlanRequest(rawBody, { token, userId: account.uid });
       const headers = captcha
         ? { ...built.headers, 'X-Aliyun-Captcha-Verify-Param': captcha.param, 'X-Aliyun-Captcha-Verify-Region': captcha.region }
         : built.headers;
@@ -687,6 +700,13 @@ export async function handleGateway(req, res, route = {}) {
         const code = businessCode(v);
         // 上游成功信封也可能带 code（0 / 200），那不是业务错误；字符串数字（"3007"）同样要拦
         if (code !== null && !BUSINESS_OK.has(code)) {
+          if (code === 3012) {
+            attempted.push({ account: label, ok: false, error: '客户端指纹被拒 3012（200 业务码）', clientRejected: true });
+            logger.warn('ZCODE-GW', '{label} 客户端指纹被拒 3012 (200 业务码)', { label });
+            res.writeHead(502, { 'Content-Type': 'application/json' });
+            res.end(text);
+            return true;
+          }
           if (isCaptchaError(200, text)) {
             invalidateCaptcha();
             attempted.push({ account: label, ok: false, error: '验证码被拒（200 业务码）', captcha: true });
@@ -724,13 +744,13 @@ export async function handleGateway(req, res, route = {}) {
           return true;
         }
         // 真 Message（非流式）才转发；只有 {code,msg,logid} 没有任何 message 字段的
-        // 是空信封——上游对过期三段版本指纹的软拒（HTTP 200 但不出内容，客户端只会
+        // 是空信封——上游对过期指纹的软拒（HTTP 200 但不出内容，客户端只会
         // 报 StreamNoEventsError）。按瞬时拒绝处理：短冷却换号重试，不算账号问题。
         const looksLikeMessage = v && (Array.isArray(v.content) || v.type === 'message' || v.id != null);
         if (!looksLikeMessage) {
           markCooling(account.id, 2 * 60_000);
           attempted.push({ account: label, ok: false, error: `上游空信封软拒（${formatUpstreamError(200, text)}），短冷却换号` });
-          logger.warn('ZCODE-GW', '{label} 上游 200 空信封（版本指纹被软拒），短冷却:{snippet}', { label, snippet: text.slice(0, 80) });
+          logger.warn('ZCODE-GW', '{label} 上游 200 空信封（客户端指纹被软拒），短冷却:{snippet}', { label, snippet: text.slice(0, 80) });
           continue;
         }
         logger.debug('ZCODE-GW', '{label} 补全成功 ({status})', { label, status: upstream.status });
@@ -783,6 +803,14 @@ export async function handleGateway(req, res, route = {}) {
     }
 
     const text = await upstream.text().catch(() => '');
+    // 3012 = 客户端指纹被拒，重解验证码纯属白打；直接透传原文，让调用方看到真实原因
+    if (/\b3012\b/.test(text)) {
+      attempted.push({ account: label, ok: false, error: `客户端指纹被拒 3012（${upstream.status}）`, clientRejected: true });
+      logger.warn('ZCODE-GW', '{label} 客户端指纹被拒 3012 ({err})', { label, err: formatUpstreamError(upstream.status, text) });
+      res.writeHead(upstream.status, { 'Content-Type': 'application/json' });
+      res.end(text);
+      return true;
+    }
     // 验证码类失败：作废 token 并强制重解（有提供者时下一次尝试带上新 token）
     if (isCaptchaError(upstream.status, text)) {
       invalidateCaptcha();
