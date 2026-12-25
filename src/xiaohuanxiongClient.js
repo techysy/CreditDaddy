@@ -383,13 +383,13 @@ export async function checkinXiaohuanxiong(account, ctx = {}) {
     if (ctx?.scheduled) {
       return {
         status: 'failed',
-        message: t('定时签到已到点，但当前环境无法完成滑块验证——请在桌面版 CreditDaddy 里开启定时签到，或到面板「立即签到」手动完成'),
+        message: t('定时签到已到点，但当前环境无法完成滑块验证——请在桌面版 CreditDaddy 里开启定时签到，或到面板的小浣熊页点「立即签到」手动完成'),
         riskBlocked: false,
       };
     }
     return {
       status: 'limited',
-      message: t('需要人机验证，本环境无法自动通过，请在面板「立即签到」手动完成'),
+      message: t('需要人机验证，本环境无法自动通过，请在 CreditDaddy 面板的小浣熊页点「立即签到」手动完成'),
       riskBlocked: false,
     };
   }
@@ -421,7 +421,7 @@ export async function checkinXiaohuanxiong(account, ctx = {}) {
   const refused = (r) => (r.already
     ? { status: 'already', message: t('今日积分已领取'), claimState: { status: 'claimed', businessDate: bizToday, points: null } }
     : r.captchaUnavailable
-      ? { status: 'limited', claimState: { status: 'claimable', businessDate: bizToday, points: prep.points ?? null }, message: t('验证码组件不可用，请稍后在面板「立即签到」重试'), riskBlocked: false }
+      ? { status: 'limited', claimState: { status: 'claimable', businessDate: bizToday, points: prep.points ?? null }, message: t('验证码组件不可用，请稍后在 CreditDaddy 面板的小浣熊页点「立即签到」重试'), riskBlocked: false }
       : r.processing
         ? { status: 'failed', message: t('上游正在处理本次领取，请稍后刷新查看是否已到账') }
         : null);
@@ -463,7 +463,7 @@ export async function checkinXiaohuanxiong(account, ctx = {}) {
         return {
           status: 'limited',
           claimState: { status: 'claimable', businessDate: bizToday, points: prep.points ?? null },
-          message: t('验证码未通过，请在面板「立即签到」手动完成人机验证'),
+          message: t('验证码未通过，请在 CreditDaddy 面板的小浣熊页点「立即签到」手动完成人机验证'),
           riskBlocked: false,
         };
       }
@@ -476,7 +476,7 @@ export async function checkinXiaohuanxiong(account, ctx = {}) {
       return {
         status: 'limited',
         claimState: { status: 'claimable', businessDate: bizToday, points: prep.points ?? null },
-        message: t('验证码未通过，请在面板「立即签到」手动完成人机验证'),
+        message: t('验证码未通过，请在 CreditDaddy 面板的小浣熊页点「立即签到」手动完成人机验证'),
         riskBlocked: false,
       };
     }
@@ -484,7 +484,7 @@ export async function checkinXiaohuanxiong(account, ctx = {}) {
   } catch (e) {
     return {
       status: 'limited',
-      message: t('验证码未完成，请在面板「立即签到」手动完成人机验证'),
+      message: t('验证码未完成，请在 CreditDaddy 面板的小浣熊页点「立即签到」手动完成人机验证'),
       riskBlocked: false,
     };
   }

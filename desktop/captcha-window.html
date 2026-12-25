@@ -4,7 +4,12 @@
 <meta charset="utf-8">
 <!-- 本地 file 页面：只加载阿里云验证码 SDK 与品牌 logo，其它一律不外链 -->
 <title>CreditDaddy</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'unsafe-inline' https://o.alicdn.com; connect-src 'self' https://*.aliyuncs.com https://o.alicdn.com https://*.aliyun.com; frame-src 'self' https://*.aliyun.com https://*.aliyuncs.com">
+<!-- CSP（2026-12-26 收紧版回归教训）：阿里云 SDK 运行时会从 g.alicdn.com / x.alicdn.com
+     动态拉 FeiLin 设备指纹脚本、dynamicJS 滑块组件与样式，还会用 data: 字体——
+     1.9.0-test.15 的白名单只放 o.alicdn.com，这些全被拒 → SDK 缺指纹「Network Error」，
+     静默验证必挂、人工滑块也拉不起来（test.15 前的 data: 页没有 CSP 所以一直没事）。
+     脚本/样式按 host 全放 *.alicdn.com（SDK 从这几个域拼路径），字体补 data:。 -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data: https://*.alicdn.com; font-src 'self' data:; style-src 'unsafe-inline' https://*.alicdn.com; script-src 'unsafe-inline' https://*.alicdn.com; connect-src 'self' data: https://*.aliyuncs.com https://*.alicdn.com https://*.aliyun.com; frame-src 'self' https://*.aliyun.com https://*.aliyuncs.com">
 <style>
 /* 设计 token 直抄面板（src/panel.html 的 :root / dark / 8 套主题），与面板、更新窗
    同一套 CreditDaddy 视觉语言：22px 面板圆角 + 浮起投影 + 药丸按钮 + 黑底主按钮、
