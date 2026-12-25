@@ -10,8 +10,8 @@
  *     --version 期望版本号（默认取树内 package.json 的 version，即「包 == 树」口径）
  *
  * A) 包内容物 == 已验代码：逐字节比对 git 树（防止「测试绿了但包是旧的」）
- * B) ZCode 4.0 指纹：包内 zcodePlanVersion 四段口径；桩上游验「200 空信封 = 软拒换号、
- *    不误转发假成功、真 Message 正常转发」
+ * B) ZCode 4.2.1 指纹：固定三段 UA + 双段 system 前缀；桩上游验「200 空信封 = 软拒换号、
+ *    不误转发假成功、真 Message 正常转发、3012 不误判验证码」
  * C) 邀请/活动页仅查看窗：包内 autoclawInviteActivityUrl 只带三个非敏感参数（intl 回 null）、
  *    normalizeAutoclawInvite 认 data.status 包裹层、包内面板四线入口齐、桌面壳 browse 钉标题 + scheme 白名单
  * D) 豆包风控话术：包内命中 710010702 回新话术（三要素齐）+ 旧误导句反向断言 + 计数落临时 HOME
@@ -129,7 +129,7 @@ const sha = (p) => crypto.createHash('sha256').update(fs.readFileSync(p)).digest
     once() {}, on() {},
   });
   globalThis.fetch = async (url, init = {}) => {
-    fetchCalls.push({ url: String(url), headers: init.headers || {} });
+    fetchCalls.push({ url: String(url), headers: init.headers || {}, body: init.body });
     const next = upstreamQueue.shift();
     if (!next) throw new Error('no queued upstream response');
     return {
@@ -141,17 +141,21 @@ const sha = (p) => crypto.createHash('sha256').update(fs.readFileSync(p)).digest
   };
   const planCalls = () => fetchCalls.filter((c) => c.url.includes('zcode-plan/anthropic'));
 
-  // 1) 探不到版本 → 不发版本头，UA 兜底，仍能成功
+  // 1) 4.2.1 指纹：UA 固定三段，不发版本头，双段 system 前缀幂等保留调用方 system
+  const prefix = JSON.parse(fs.readFileSync(path.join(INSIDE, 'src', 'zcodeSystemPrefix.json'), 'utf8'));
   await store.saveSettings({ zcodeGateway: true });
   await seedAccount('v-a', '账号甲');
   upstreamQueue.push({ status: 200, sse: true, body: 'event: message_start\ndata: {"type":"message_start"}\n\n' });
   let res = captureRes();
-  await gw.handleGateway(fakeReq('POST', '{}'), res);
+  await gw.handleGateway(fakeReq('POST', JSON.stringify({ model: 'glm-5.4', system: 'Keep me', messages: [] })), res);
   const p1 = planCalls()[0];
   res.status === 200 && /message_start/.test(res.body) ? ok('包内网关出真流（message_start 透传）') : bad('网关未出真流: status=' + res.status + ' body=' + res.body.slice(0, 80));
-  p1 && !('X-ZCode-App-Version' in p1.headers) ? ok('探不到版本时不发 X-ZCode-App-Version') : bad('发明了三段版本头: ' + (p1 && JSON.stringify(p1.headers['X-ZCode-App-Version'])));
-  p1 && p1.headers['User-Agent'] === 'ZCode/unknown ai-sdk/anthropic/3.0.81'
-    ? ok('UA 兜底 = ZCode/unknown + 保留 ai-sdk/anthropic/3.0.81') : bad('UA 异常: ' + (p1 && p1.headers['User-Agent']));
+  p1 && !('X-ZCode-App-Version' in p1.headers) ? ok('不发 X-ZCode-App-Version（4.2.1 口径）') : bad('发明了版本头: ' + (p1 && JSON.stringify(p1.headers['X-ZCode-App-Version'])));
+  p1 && p1.headers['User-Agent'] === 'ZCode/4.2.1'
+    ? ok('UA = ZCode/4.2.1（三段固定指纹）') : bad('UA 异常: ' + (p1 && p1.headers['User-Agent']));
+  const p1Body = p1 && JSON.parse(p1.body);
+  p1Body && p1Body.system.length === 3 && p1Body.system[0].text === prefix.system[0].text && p1Body.system[1].text === prefix.system[1].text && p1Body.system[2].text === 'Keep me'
+    ? ok('system[0..1] 为 4.2.1 双段前缀，原 system 追加在后') : bad('system 前缀异常: ' + JSON.stringify(p1Body && p1Body.system.map((b) => b.text.slice(0, 40))));
 
   // 2) 200 空信封 → 不转发假成功，短冷却换号后拿到真流
   currentAccounts = []; fetchCalls = []; gw.__resetForTests();
@@ -178,22 +182,26 @@ const sha = (p) => crypto.createHash('sha256').update(fs.readFileSync(p)).digest
   const gst2 = await gw.gatewayStatus();
   (gst2.coolingDetail || []).length === 0 ? ok('真 Message 不计冷却') : bad('真 Message 被记冷却');
 
-  // 4) 四段版本注入时确实进头（桩一个真实存在的 exe，读 PE ProductVersion）
+  // 4) 即使本机探到四段 PE 版本，网关仍发固定 4.2.1 指纹；3012 不误判验证码、原样透传
   gw.__resetForTests();
-  const probeCalls = [];
   zc._setPlanVersionProbeForTests(async () => 'stub');
-  zc._resetPlanVersionCache('4.0.0.10870');
-  const injected = await zc.zcodePlanVersion();
-  injected === '4.0.0.10870' ? ok('缓存注入路径可用（四段值直通）') : bad('缓存注入失败: ' + injected);
+  zc._resetPlanVersionCache('4.2.1.11467');
   currentAccounts = []; fetchCalls = [];
   await seedAccount('v-e', '账号戊');
   upstreamQueue.push({ status: 200, sse: true, body: 'event: message_start\ndata: {}\n\n' });
   res = captureRes();
   await gw.handleGateway(fakeReq('POST', '{}'), res);
   const p4 = planCalls().slice(-1)[0];
-  p4 && p4.headers['X-ZCode-App-Version'] === '4.0.0.10870' ? ok('四段版本正确写入 X-ZCode-App-Version') : bad('四段未进头: ' + (p4 && JSON.stringify(p4.headers['X-ZCode-App-Version'])));
-  p4 && /^ZCode\/4\.0\.0\.10870/.test(p4.headers['User-Agent'] || '') ? ok('UA 版本段随四段一起改写: ' + p4.headers['User-Agent']) : info('UA: ' + (p4 && p4.headers['User-Agent']));
-  probeCalls.length;
+  p4 && p4.headers['User-Agent'] === 'ZCode/4.2.1' && !('X-ZCode-App-Version' in p4.headers)
+    ? ok('四段 PE 版本不外发，UA 恒为 ZCode/4.2.1') : bad('四段版本漏进头: ' + JSON.stringify(p4 && p4.headers));
+  currentAccounts = []; fetchCalls = [];
+  await seedAccount('v-f', '账号己');
+  const err3012 = '{"code":3012,"msg":"不支持此客户端，请使用官方 ZCode 客户端。"}';
+  upstreamQueue.push({ status: 405, body: err3012 });
+  res = captureRes();
+  await gw.handleGateway(fakeReq('POST', '{}'), res);
+  res.status === 405 && res.body === err3012 && planCalls().length === 1
+    ? ok('3012 原样透传、不误判验证码、不空跑重试') : bad('3012 分类异常: ' + res.status + ' ' + res.body.slice(0, 80));
   zc._setPlanVersionProbeForTests(async () => '');
   globalThis.fetch = realFetchGlobal;   // 还原真 fetch，否则后面起服务端打不了接口
 
