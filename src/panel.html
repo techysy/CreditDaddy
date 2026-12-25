@@ -3643,6 +3643,8 @@ function cardHtml(a) {
     + (isCurrent && !credit.includes('class="pill cur"') ? (a.product === 'workbuddy' && a.codebuddyIdeFlavor
       ? '<span class="pill cur" title="' + esc(T('CodeBuddy IDE 当前账号')) + '">' + esc(T('IDE 当前')) + '</span>'
       : '<span class="pill cur" title="' + esc(CLIENT_LABEL[a.product] ? T(CLIENT_LABEL[a.product]) : '') + T(' 客户端当前登录的账号">客户端当前</span>')) : '')
+    + (a.product === 'zcode' && gatewaySuspendedOf(a)
+      ? '<span class="pill fail" title="' + esc(gatewaySuspendedOf(a).reason || '') + '">' + esc(T('已停用：{reason}', { reason: gatewaySuspendedOf(a).reason || '3012' })) + '</span>' : '')
     + (a.product === 'zcode' && isGatewayCurrent(a) ? (zgwAccountCount() > 1
       ? T('<span class="pill gw" title="体验包接口最近 30 分钟内服役过的账号（{n} 个 ZCode 账号按轮转分摊请求，每个请求换一个，与客户端登录无关）">接口使用中</span>', { n: zgwAccountCount() })
       : T('<span class="pill gw" title="体验包接口最近 30 分钟内服役过的账号（多账号时按轮转自动选择，与客户端登录无关）">接口使用中</span>')) : '')
@@ -3698,6 +3700,10 @@ const currentUidOf = (prod) => state.status && (prod === 'workbuddy' ? state.sta
  * 最新在前、去重、封 4 个）。会话粘滞（sticky）下同一段会话始终打同一个号、新会话轮到下一个号——
  * 「最近服役」往往不止一个账号，只亮 lastAccount 会漏掉仍在粘滞窗口内服役的号（用户实测反馈）。
  */
+/** 网关侧打标的「Start Plan 已停用」账号（3012 账号级封禁），按 id 或展示名对齐 */
+function gatewaySuspendedOf(a) {
+  return (state.zGatewaySuspended || []).find((s) => s && (s.id === a.id || s.name === (a.name || a.uid || a.id))) || null;
+}
 function isGatewayCurrent(a) {
   const st = state.zGatewayStats;
   if (!st) return false;
@@ -4557,10 +4563,15 @@ document.addEventListener('click', async (e) => {
     const allow = Array.isArray(state.zGatewayAllow) ? state.zGatewayAllow : [];
     $('zgw-allow').value = (allow.length ? allow : (state.zGatewaySuggest ? [state.zGatewaySuggest] : [])).join('\n');
     const st = state.zGatewayStats;
+    const suspended = Array.isArray(state.zGatewaySuspended) ? state.zGatewaySuspended : [];
     $('zgw-url').innerHTML = T('接口地址 <code>POST http://127.0.0.1:') + location.port + T('/gateway/zcode/v1/messages</code>（局域网开放时把 127.0.0.1 换成本机 IP）')
       + (st && st.lastCallAt
         ? T('<br>最近调用 ') + esc(String(st.lastCallAt).slice(11, 19)) + T(' · 共 ') + st.calls + T(' 次') + (st.lastAccount ? T(' · 最后用号 ') + esc(st.lastAccount) : '')
-        : T('<br>尚未有调用'));
+        : T('<br>尚未有调用'))
+      + (suspended.length ? T('<br><b>Start Plan 已停用（{n} 个）</b>：', { n: suspended.length })
+        + suspended.map((s) => esc(s.name) + T('：') + esc(s.reason || '')).join('<br>')
+        + '<br>' + T('上游已判定该账号违规代理（3012），改代码无法解封；联系 ZCode 支持申诉或换号，凭据更新后自动解除标记。') : '')
+      + '<br><span class="hint">' + esc(T('开始使用体验包接口前请知悉：ZCode Start Plan 禁止代理到非官方客户端，账号可能被上游停用（3012），只能申诉或换号，改代码无法绕过。降低风险：仅本机使用、关掉局域网开放、减少轮换与并发。')) + '</span>';
     syncZgwLanFields();
     openModal('m-zgw');
     return;
@@ -4667,6 +4678,7 @@ async function loadZGateway() {
     state.zGatewaySuggest = d.suggestAllow || '';
     state.zGatewayHasCaptcha = d.hasCaptcha === true;
     state.zGatewayStats = d.stats || null;
+    state.zGatewaySuspended = d.suspended || [];
     if (state.view === 'zcode') { renderStatus(); render(); }
     applyLogTabs();   // 网关开关变化影响日志标签显隐
   } catch (e) {}
@@ -7807,6 +7819,7 @@ $('zgw-ok').addEventListener('click', async () => {
     state.zGateway = r.enabled === true;
     state.zGatewayLan = r.lan === true;
     state.zGatewayAllow = r.allow || [];
+    state.zGatewaySuspended = r.suspended || [];
     renderStatus(); render();
     closeModal('m-zgw');
     if (await maybePromptRestartForLan(oldLan, state.zGatewayLan)) return;

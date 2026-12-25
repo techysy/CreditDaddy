@@ -141,7 +141,8 @@ export function summarizeAttempts(attempted) {
   for (const a of attempted) {
     const err = String(a && a.error ? a.error : '未知错误');
     let key;
-    if (a && a.clientRejected) key = '客户端指纹被拒';
+    if (a && a.suspended) key = 'Start Plan 已停用';
+    else if (a && a.clientRejected) key = '客户端指纹被拒';
     else if (a && a.captcha) key = '验证码被拒';
     else if (/验证码/.test(err)) key = '验证码被拒';
     else if (/拉黑|凭据失效|JWT|Token 彻底失效|401/.test(err)) key = '账号拉黑';
@@ -161,7 +162,7 @@ export function summarizeAttempts(attempted) {
  */
 // 除产品线标签外，失败摘要的桶标签（summarizeAttempts 产出，记进 {detail} 参数，形如「账号拉黑×2」）
 // 同样是运行期复合串，整串无法进词典，按子串替换。
-const ATTEMPT_BUCKETS = ['验证码被拒', '客户端指纹被拒', '账号拉黑', '额度耗尽', '额度瞬时拒绝', '429 限流', '网络错误', '上游错误'];
+const ATTEMPT_BUCKETS = ['验证码被拒', '客户端指纹被拒', 'Start Plan 已停用', '账号拉黑', '额度耗尽', '额度瞬时拒绝', '429 限流', '网络错误', '上游错误'];
 
 function localizeEmbedded(text) {
   let out = text;

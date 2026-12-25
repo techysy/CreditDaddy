@@ -10,7 +10,9 @@
  *   → POST zcode.z.ai/api/v1/zcode-plan/anthropic/v1/messages
  *   → SSE / JSON 原样流式回传。
  *
- * 失败分类：3007（验证码）→ 作废 token 重解重试；3012（客户端指纹被拒，非验证码）→ 直接透传；
+ * 失败分类：3007（验证码）→ 作废 token 重解重试；
+ * 3012 分两种——「不支持此客户端」= 客户端指纹问题（直接透传，不空跑验证码）；
+ *   「Start Plan 因违规使用…已被停用」= 账号级停用（单独打标退出轮换，更新凭据后自动复活，仍在轮换中的号不陪打）；
  * 401（JWT 失效）→ 拉黑账号；402/额度不足 → 标记耗尽；429 → 冷却（退避阶梯 30s → 1min → 2min → 5min → 10min 封顶，成功即清零）；
  * 200 空信封（{"code":0} 无 message 字段）→ 版本指纹被软拒，短冷却换号重试。
  * 全部失败返回 502 + 各账号结论。
@@ -82,6 +84,7 @@ export async function setGatewayEnabled(v) {
   // 否则重新登录导入后旧黑名单仍会把账号挡在轮换队列外（与 MiniMax 网关同款 bug）。
   if (on) {
     dead.clear();
+    suspended.clear();
     cooling.clear();
     coolingStreak.clear();
   }
@@ -94,6 +97,10 @@ const cooling = new Map();  // accountId → 冷却截止(ms)
 // accountId → 连续 429 次数（成功即清零）：决定本次 429 走到退避阶梯的哪一档
 const coolingStreak = new Map();
 const dead = new Map();     // accountId → 拉黑时的凭据指纹（指纹变化 = 已重新登录导入，自动复活）
+// 上游账号级停用（3012 "Start Plan 因违规使用…已被停用"）：accountId → { reason, at, fingerprint }。
+// 与 dead（JWT 失效）分开打标：停用号退出轮换，但日志/面板能看出「已停用」与上游原文；
+// 凭据更新（重新登录导入或换新号）即自动复活，不会永久挡住恢复后的号。
+const suspended = new Map();
 // 会话粘滞（用户选 A）：sessionId → { accountId, at }。同一段对话的多轮固定用同一个号，
 // TTL 到期让位给轮转，避免冷会话长期占号。声明放这里是因为 __resetForTests 要清它。
 const sessionSticky = new Map();
@@ -125,6 +132,7 @@ export function forgetAccount(id) {
   cooling.delete(id);
   coolingStreak.delete(id);
   dead.delete(id);
+  suspended.delete(id);
   quotaCache.delete(id);
   for (const [k, v] of sessionSticky) if (v?.accountId === id) sessionSticky.delete(k);
 }
@@ -141,6 +149,7 @@ export function __resetForTests() {
   cooling.clear();
   coolingStreak.clear();
   dead.clear();
+  suspended.clear();
   quotaCache.clear();
   sessionSticky.clear();
   marksHydrated = false;
@@ -176,6 +185,27 @@ function isDead(account) {
 }
 
 /**
+ * 账号是否仍处于上游停用状态（3012 账号级封禁）。同样按凭据指纹判定，
+ * 重新登录导入换了 JWT 即自动复活——封禁解不开，只能申诉或换新凭据/新号。
+ */
+function isSuspended(account) {
+  const rec = suspended.get(account.id);
+  if (!rec) return false;
+  if (rec.fingerprint === credFingerprint(account)) return true;
+  suspended.delete(account.id);
+  logger.info('ZCODE-GW', '{label} 凭据已更新,解除停用标记', { label: account.name || account.uid || account.id });
+  return false;
+}
+
+function markSuspended(account, reason) {
+  suspended.set(account.id, {
+    reason: String(reason || 'Start Plan 因违规使用已被停用').slice(0, 300),
+    at: new Date().toISOString(),
+    fingerprint: credFingerprint(account),
+  });
+}
+
+/**
  * 可参与轮换的账号（有可解析 plan JWT、未冷却/未拉黑），队首 = 本次主用号。
  * @param {string|null} sessionId 调用方带来的会话标识；命中粘滞时该号优先
  */
@@ -188,7 +218,7 @@ async function rotationQueue(sessionId = null) {
   const now = Date.now();
   const ready = [];
   for (const a of all) {
-    if (isDead(a)) continue;
+    if (isDead(a) || isSuspended(a)) continue;
     if (isQuotaExhausted(a.id)) continue; // 0 额度打标，不再轮换
     if ((cooling.get(a.id) || 0) > now) continue;
     try { claimToken(a); ready.push(a); } catch { /* 快照里没有 plan JWT，跳过 */ }
@@ -218,17 +248,19 @@ async function unavailableReason() {
   const all = (await loadAccounts()).filter((a) => a.provider === 'zcode');
   if (!all.length) return '没有 ZCode 账号：请在 ZCode 登录后本机导入';
   const now = Date.now();
-  const n = { dead: 0, exhausted: 0, cooling: 0, noJwt: 0 };
+  const n = { dead: 0, suspended: 0, exhausted: 0, cooling: 0, noJwt: 0 };
   for (const a of all) {
-    if (isDead(a)) n.dead++;
+    if (isSuspended(a)) n.suspended++;
+    else if (isDead(a)) n.dead++;
     else if (isQuotaExhausted(a.id)) n.exhausted++;
     else if ((cooling.get(a.id) || 0) > now) n.cooling++;
-    else n.noJwt++; // 未拉黑/未打标/未冷却却不在队列 → 快照里没有可解析的 plan JWT
+    else n.noJwt++; // 未拉黑/停用/打标/冷却却不在队列 → 快照里没有可解析的 plan JWT
   }
   if (n.noJwt === all.length) {
     return '没有可用的 ZCode 账号（需要账号快照里有 zcodejwttoken：在 ZCode 重新登录后本机导入）';
   }
   const parts = [];
+  if (n.suspended) parts.push(`${n.suspended} 个 Start Plan 已停用（上游判定违规代理，需联系 ZCode 支持申诉或换号，凭据更新后自动解除标记）`);
   if (n.exhausted) parts.push(`${n.exhausted} 个额度耗尽（${Math.round(QUOTA_TTL_MS / 60_000)} 分钟内自动重探，无需重新登录）`);
   if (n.cooling) parts.push(`${n.cooling} 个临时冷却中（稍后自动恢复）`);
   if (n.dead) parts.push(`${n.dead} 个 JWT 已失效（需在 ZCode 重新登录后本机导入）`);
@@ -366,7 +398,8 @@ function formatUpstreamError(status, text) {
     const json = JSON.parse(content);
     const codes = [json.code, json.status, json.error?.code];
     const codeStr = codes.find(c => typeof c === 'number');
-    const msg = json.message || json.error?.message || '';
+    // 上游 zcode-plan 实际用 msg（不是 message/error.message），漏读会把 3012 中文原因吞成 [code:3012]
+    const msg = json.message || json.msg || json.error?.message || json.error?.msg || '';
     return codeStr ? (msg ? `[code:${codeStr}] ${msg}` : `[code:${codeStr}]`) : '未知错误';
   } catch {
     // 普通文本错误 → 截断显示
@@ -399,8 +432,23 @@ function readRawBody(req, limitBytes = 20 * 1024 * 1024) {
 // 业务码可能包在 HTTP 200 里（上游对部分错误回 200 + {code}），两类都要看。
 // 裸数字必须加 \b 词边界：否则 "code":4010 会被当成 401 认证失败（→ 账号被永久拉黑），
 // 耗时 10050ms / request-id=11137 / 30071 也会被当成额度耗尽或验证码（→ 冷却 30 分钟 / 空跑一次验证码）。
-// 3012 = 客户端指纹被拒（"不支持此客户端" / HTTP 405），不是验证码：重解验证码纯属白打，
-// 且不能靠换号绕过——直接透传上游错误让调用方看到真实原因。
+// 3012 有两种完全不同的语义（2026-12-26 01:03 实测）：
+//   a) 旧「不支持此客户端 / This client is not supported」= 指纹问题，直接透传不重解验证码；
+//   b) 新「Start Plan 因违规使用（例如将其代理到非 ZCode 客户端）已被停用」= 账号级封禁，
+//      换号/改指纹都解不开，只能申诉或换号；打标退出轮换，避免同号每请求白打一轮。
+// 从上游 3012 原文里取 msg（兼容 msg / message / error.message），保留原文进日志与面板。
+function parse3012Reason(text) {
+  const s = String(text || '');
+  if (!/\b3012\b/.test(s)) return null;
+  let msg = '';
+  try {
+    const j = JSON.parse(s);
+    msg = String(j.msg || j.message || j.error?.msg || j.error?.message || '');
+  } catch { /* 非 JSON：整段当原因 */ }
+  if (!msg) msg = s.replace(/^\s*\{.*?"code"\s*:\s*3012[^}]*\}\s*$/, '').trim() || s.slice(0, 300);
+  return { reason: msg.slice(0, 300), isSuspended: /停用|suspend|disabled|violation|违规/i.test(msg) };
+}
+
 const isCaptchaError = (status, text) =>
   /"code"\s*:\s*3007\b|\b3007\b|captcha|unusual activity/i.test(text);
 
@@ -656,8 +704,8 @@ export async function handleGateway(req, res, route = {}) {
   let captcha = null;
   for (let i = 0; i < Math.min(MAX_ATTEMPTS, queue.length * 2); i++) {
     const account = queue[i % queue.length];
-    // 本轮已被打标/冷却/拉黑的号不再重打（第二圈只为验证码重试准备）
-    if (isDead(account) || isQuotaExhausted(account.id) || (cooling.get(account.id) || 0) > Date.now()) continue;
+    // 本轮已被打标/冷却/拉黑/停用的号不再重打（第二圈只为验证码重试准备）
+    if (isDead(account) || isSuspended(account) || isQuotaExhausted(account.id) || (cooling.get(account.id) || 0) > Date.now()) continue;
     const label = account.name || account.uid || account.id;
     let token;
     try { token = claimToken(account); } catch (e) {
@@ -701,8 +749,16 @@ export async function handleGateway(req, res, route = {}) {
         // 上游成功信封也可能带 code（0 / 200），那不是业务错误；字符串数字（"3007"）同样要拦
         if (code !== null && !BUSINESS_OK.has(code)) {
           if (code === 3012) {
-            attempted.push({ account: label, ok: false, error: '客户端指纹被拒 3012（200 业务码）', clientRejected: true });
-            logger.warn('ZCODE-GW', '{label} 客户端指纹被拒 3012 (200 业务码)', { label });
+            const info3012 = parse3012Reason(text);
+            const summary = formatUpstreamError(200, text);
+            if (info3012?.isSuspended) {
+              markSuspended(account, info3012.reason);
+              attempted.push({ account: label, ok: false, error: `Start Plan 已停用 3012（${summary}）`, suspended: true });
+              logger.warn('ZCODE-GW', '{label} Start Plan 已停用 3012（200 业务码）:{err}', { label, err: summary });
+            } else {
+              attempted.push({ account: label, ok: false, error: `客户端指纹被拒 3012（${summary}）`, clientRejected: true });
+              logger.warn('ZCODE-GW', '{label} 客户端指纹被拒 3012 (200 业务码):{err}', { label, err: summary });
+            }
             res.writeHead(502, { 'Content-Type': 'application/json' });
             res.end(text);
             return true;
@@ -803,10 +859,21 @@ export async function handleGateway(req, res, route = {}) {
     }
 
     const text = await upstream.text().catch(() => '');
-    // 3012 = 客户端指纹被拒，重解验证码纯属白打；直接透传原文，让调用方看到真实原因
-    if (/\b3012\b/.test(text)) {
-      attempted.push({ account: label, ok: false, error: `客户端指纹被拒 3012（${upstream.status}）`, clientRejected: true });
-      logger.warn('ZCODE-GW', '{label} 客户端指纹被拒 3012 ({err})', { label, err: formatUpstreamError(upstream.status, text) });
+    // 3012 分两类：指纹被拒直接透传；账号级「Start Plan 已停用」另打标退出轮换、不陪打剩余号。
+    // 重解验证码/换号对两者都白打，且都让调用方看到上游原文。
+    const info3012 = parse3012Reason(text);
+    if (info3012) {
+      const summary = formatUpstreamError(upstream.status, text);
+      if (info3012.isSuspended) {
+        markSuspended(account, info3012.reason);
+        attempted.push({ account: label, ok: false, error: `Start Plan 已停用 3012（${summary}）`, suspended: true });
+        logger.warn('ZCODE-GW', '{label} Start Plan 已停用 3012 ({err})', { label, err: summary });
+        res.writeHead(upstream.status, { 'Content-Type': 'application/json' });
+        res.end(text);
+        return true;
+      }
+      attempted.push({ account: label, ok: false, error: `客户端指纹被拒 3012（${summary}）`, clientRejected: true });
+      logger.warn('ZCODE-GW', '{label} 客户端指纹被拒 3012 ({err})', { label, err: summary });
       res.writeHead(upstream.status, { 'Content-Type': 'application/json' });
       res.end(text);
       return true;
@@ -902,7 +969,14 @@ export async function gatewayStatus() {
         };
       }),
     dead: all.filter((a) => isDead(a)).map((a) => a.name || a.uid || a.id),
+    // 账号级停用（3012 Start Plan 违规代理）：与 dead（JWT 失效）分开，带上游原文与打标时间
+    suspended: all.filter((a) => isSuspended(a)).map((a) => {
+      const rec = suspended.get(a.id);
+      return { id: a.id, name: a.name || a.uid || a.id, reason: rec?.reason || '', at: rec?.at || null };
+    }),
     endpoint: '/gateway/zcode/v1/messages',
+    // 上游 Start Plan 条款禁止代理到非 ZCode 客户端；账号级停用只能申诉或换号，改指纹解不开
+    riskNote: '开始使用体验包接口前请知悉：ZCode Start Plan 禁止代理到非官方客户端，账号可能被上游停用（3012），只能申诉或换号，改代码无法绕过。降低风险：仅本机使用、关掉局域网开放、减少轮换与并发。',
     note: hasCaptcha ? null : '需要桌面版 CreditDaddy（隐藏窗口验证码），纯 CLI / NAS 环境不可用',
   };
 }

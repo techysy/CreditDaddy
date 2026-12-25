@@ -684,3 +684,94 @@ test('非流式真 Message（有 content/type）仍原样转发，不误伤进�
   const st = await gw.gatewayStatus();
   assert.equal(st.coolingDetail.length, 0, '真 Message 不算软拒');
 });
+
+// ── 3012 两类语义：账号级停用 vs 客户端指纹被拒（2026-12-26 01:03 实测）──
+
+test('3012 账号级停用：保留中文原文、单独打标退出轮换、凭据更新后自动复活', async () => {
+  await resetState();
+  providerOk();
+  await seedAccount('s1', '停用号');
+  await seedAccount('s2', '健康号');
+  const errBody = '{"code":3012,"msg":"你的 Start Plan 因违规使用（例如将其代理到非 ZCode 客户端）已被停用。如认为有误，请联系支持。"}';
+  upstreamQueue.push({ status: 405, body: errBody });
+  const res = captureRes();
+  await gw.handleGateway(fakeReq('POST', '{}'), res);
+  assert.equal(res.status, 405);
+  assert.equal(res.body, errBody, '上游 3012 中文原文原样透传');
+  assert.equal(captchaSolves, 0, '账号级停用不空跑验证码重解');
+  assert.equal(completions().length, 1, '不换号白打剩余账号');
+  assert.match(summarizeAttempts([{ error: 'Start Plan 已停用 3012（[code:3012] 你的 Start Plan 因违规使用…已被停用。）', suspended: true }]), /Start Plan 已停用/);
+
+  const st = await gw.gatewayStatus();
+  assert.equal(st.suspended.length, 1, '停用号单独打标');
+  assert.equal(st.suspended[0].name, '停用号');
+  assert.match(st.suspended[0].reason, /违规使用/);
+  assert.equal(st.dead.length, 0, '不得混同 JWT 失效拉黑');
+  assert.ok(!st.cooling.includes('停用号'), '停用号不再出现在临时冷却里');
+
+  // 下一请求只用健康号，停用号不再陪打
+  upstreamQueue.push({ status: 200, sse: true, body: sseBody() });
+  const res2 = captureRes();
+  await gw.handleGateway(fakeReq('POST', '{}'), res2);
+  assert.equal(res2.status, 200, res2.body);
+  assert.equal(completions().length, 2);
+
+  // 全部号都被停用时，503 说明停用原因而非「重新登录导入」
+  await resetState();
+  await seedAccount('s3', '停用号三');
+  upstreamQueue.push({ status: 405, body: errBody });
+  await gw.handleGateway(fakeReq('POST', '{}'), captureRes());
+  const res3 = captureRes();
+  await gw.handleGateway(fakeReq('POST', '{}'), res3);
+  assert.equal(res3.status, 503);
+  assert.match(JSON.parse(res3.body).error, /Start Plan 已停用/);
+  assert.ok(!/重新登录/.test(JSON.parse(res3.body).error), '停用不该误导成重新登录');
+});
+
+test('3012 账号级停用：凭据更新后自动解除标记并回到轮换', async () => {
+  await resetState();
+  zauto.setZcodeCaptchaProvider(null);
+  await seedAccount('r1', '换号前');
+  upstreamQueue.push({ status: 405, body: '{"code":3012,"msg":"Start Plan 因违规使用已被停用"}' });
+  await gw.handleGateway(fakeReq('POST', '{}'), captureRes());
+  assert.equal((await gw.gatewayStatus()).suspended.length, 1);
+
+  // 模拟重新导入一份新凭据（同 id，JWT 更新）
+  currentAccounts = [];
+  await seedAccount('r1', '换号后');
+  assert.equal((await gw.gatewayStatus()).suspended.length, 0, '凭据变化即自动复活');
+  upstreamQueue.push({ status: 200, sse: true, body: sseBody() });
+  const res = captureRes();
+  await gw.handleGateway(fakeReq('POST', '{}'), res);
+  assert.equal(res.status, 200, res.body);
+});
+
+test('3012 旧「不支持此客户端」不误标停用，且日志保留 msg 原文', async () => {
+  await resetState();
+  zauto.setZcodeCaptchaProvider(null);
+  await seedAccount('f1', '指纹号');
+  const errBody = '{"code":3012,"msg":"This client is not supported, please use official ZCode client."}';
+  upstreamQueue.push({ status: 405, body: errBody });
+  const res = captureRes();
+  await gw.handleGateway(fakeReq('POST', '{}'), res);
+  assert.equal(res.status, 405);
+  assert.equal(res.body, errBody);
+  const st = await gw.gatewayStatus();
+  assert.equal(st.suspended.length, 0, '旧 3012 不得标账号停用');
+  assert.equal(st.dead.length, 0);
+});
+
+test('200 业务码 3012 停用同样识别（英文 + 中文 msg）', async () => {
+  await resetState();
+  zauto.setZcodeCaptchaProvider(null);
+  await seedAccount('b1', '200停用号');
+  const errBody = '{"code":3012,"msg":"Your Start Plan has been suspended due to prohibited use (e.g. proxying to non-ZCode clients)."}';
+  upstreamQueue.push({ status: 200, body: errBody });
+  const res = captureRes();
+  await gw.handleGateway(fakeReq('POST', '{}'), res);
+  assert.equal(res.status, 502);
+  assert.equal(res.body, errBody);
+  const st = await gw.gatewayStatus();
+  assert.equal(st.suspended.length, 1, 'HTTP 200 信封里的 3012 停用也单独打标');
+  assert.match(st.suspended[0].reason, /suspended/);
+});

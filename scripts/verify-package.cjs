@@ -202,6 +202,31 @@ const sha = (p) => crypto.createHash('sha256').update(fs.readFileSync(p)).digest
   await gw.handleGateway(fakeReq('POST', '{}'), res);
   res.status === 405 && res.body === err3012 && planCalls().length === 1
     ? ok('3012 原样透传、不误判验证码、不空跑重试') : bad('3012 分类异常: ' + res.status + ' ' + res.body.slice(0, 80));
+  const gst3012 = await gw.gatewayStatus();
+  (gst3012.suspended || []).length === 0 ? ok('旧 3012「不支持此客户端」未误标账号停用') : bad('旧 3012 误标停用: ' + JSON.stringify(gst3012.suspended));
+  // 5) 新 3012「Start Plan 违规代理被停用」：原文留日志、单独打标退出轮换、凭据更新后复活
+  currentAccounts = []; fetchCalls = [];
+  await seedAccount('v-g', '停用号');
+  await seedAccount('v-h', '健康号');
+  const errSuspended = '{"code":3012,"msg":"你的 Start Plan 因违规使用（例如将其代理到非 ZCode 客户端）已被停用。如认为有误，请联系支持。"}';
+  upstreamQueue.push({ status: 405, body: errSuspended });
+  res = captureRes();
+  await gw.handleGateway(fakeReq('POST', '{}'), res);
+  res.status === 405 && res.body === errSuspended
+    ? ok('账号级 3012 原样透传（含中文原因）') : bad('账号级 3012 透传异常: ' + res.status + ' ' + res.body.slice(0, 80));
+  const gstS = await gw.gatewayStatus();
+  (gstS.suspended || []).length === 1 && /违规使用/.test(gstS.suspended[0].reason || '')
+    ? ok('停用号带原文单独打标（不与指纹/拉黑混用）') : bad('停用打标异常: ' + JSON.stringify(gstS.suspended));
+  currentAccounts = []; fetchCalls = [];
+  upstreamQueue.push({ status: 200, sse: true, body: 'event: message_start\ndata: {}\n\n' });
+  await gw.handleGateway(fakeReq('POST', '{}'), captureRes());
+  planCalls().length === 1
+    ? ok('停用号不再参与轮换，剩余号直接服役') : bad('停用号仍被白打或继续轮换');
+  // 凭据更新（模拟重新登录导入，换新 JWT）：停用号自动复活回到轮换
+  await seedAccount('v-g2', '停用号复活着');
+  const gstRevived = await gw.gatewayStatus();
+  (gstRevived.suspended || []).length === 0
+    ? ok('凭据更新后停用标记自动解除') : bad('凭据更新后仍被停用标记挡住: ' + JSON.stringify(gstRevived.suspended));
   zc._setPlanVersionProbeForTests(async () => '');
   globalThis.fetch = realFetchGlobal;   // 还原真 fetch，否则后面起服务端打不了接口
 

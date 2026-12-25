@@ -3148,5 +3148,18 @@
   "验证码未通过，请在 CreditDaddy 面板的小浣熊页点「立即签到」手动完成人机验证": "CAPTCHA not passed; tap \"Check in now\" on the Raccoon page in the CreditDaddy panel and complete the slider as prompted",
   "验证码未完成，请在 CreditDaddy 面板的小浣熊页点「立即签到」手动完成人机验证": "CAPTCHA not completed; tap \"Check in now\" on the Raccoon page in the CreditDaddy panel and complete the slider as prompted",
   "验证码组件不可用，请稍后在 CreditDaddy 面板的小浣熊页点「立即签到」重试": "CAPTCHA widget unavailable; please retry later via \"Check in now\" on the Raccoon page in the CreditDaddy panel",
-  "定时签到已到点，但当前环境无法完成滑块验证——请在桌面版 CreditDaddy 里开启定时签到，或到面板的小浣熊页点「立即签到」手动完成": "The scheduled check-in time has arrived, but this environment cannot complete the slider verification — enable the schedule in the desktop CreditDaddy app, or finish it manually via \"Check In Now\" on the Raccoon page in the panel"
+  "定时签到已到点，但当前环境无法完成滑块验证——请在桌面版 CreditDaddy 里开启定时签到，或到面板的小浣熊页点「立即签到」手动完成": "The scheduled check-in time has arrived, but this environment cannot complete the slider verification — enable the schedule in the desktop CreditDaddy app, or finish it manually via \"Check In Now\" on the Raccoon page in the panel",
+  "Start Plan 已停用": "Start Plan suspended",
+  "Start Plan 已停用 3012（200 业务码）:{err}": "{label} Start Plan suspended 3012 (200 business code): {err}",
+  "Start Plan 已停用 3012 ({err})": "{label} Start Plan suspended 3012 ({err})",
+  "{label} Start Plan 已停用 3012 ({err})": "{label} Start Plan suspended 3012 ({err})",
+  "{label} 凭据已更新,解除停用标记": "{label} Credentials updated, suspension flag cleared",
+  "{label} 客户端指纹被拒 3012 (200 业务码):{err}": "{label} client fingerprint rejected 3012 (200 business code): {err}",
+  "Start Plan 因违规使用已被停用": "Start Plan suspended due to prohibited use",
+  "{label} Start Plan 已停用 3012（200 业务码）:{err}": "{label} Start Plan suspended 3012 (200 business code): {err}",
+  "Start Plan 已停用（{n} 个）": "Start Plan suspended ({n})",
+  "已停用：{reason}": "Suspended: {reason}",
+  "上游已判定该账号违规代理（3012），改代码无法解封；联系 ZCode 支持申诉或换号，凭据更新后自动解除标记。": "Upstream suspended this account for prohibited proxying (3012). No code change can lift it — appeal to ZCode support or switch accounts; the flag clears automatically when credentials are updated.",
+  "开始使用体验包接口前请知悉：ZCode Start Plan 禁止代理到非官方客户端，账号可能被上游停用（3012），只能申诉或换号，改代码无法绕过。降低风险：仅本机使用、关掉局域网开放、减少轮换与并发。": "Before using the gateway: ZCode Start Plan prohibits proxying to non-official clients; accounts may be suspended upstream (3012), which can only be appealed or replaced — no code change can bypass it. To reduce risk: use on this machine only, keep LAN access off, and minimize rotation and concurrency.",
+  "<br><b>Start Plan 已停用（{n} 个）</b>：": "<br><b>Start Plan suspended ({n})</b>: "
 }
