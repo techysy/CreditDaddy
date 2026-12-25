@@ -280,7 +280,8 @@ test('marketing/touch 投放解析：递归收集 claim_zcode_plan 的 plan_id �
       ],
       background: { args: { zcode_plan: {
         plan_id: 'zcode-v3-start-plan-gb-1104', name: 'ZCODE GLOBAL BUILD', priority: 111,
-        entitlements: [{ show_name: 'GLM-5.3-Flash', grant_units: 300000000, period: 'one_time' }],
+        // 2026-12 起按客户端同款口径只认 meter==='model_usage'（按次额度不算 Token）
+        entitlements: [{ show_name: 'GLM-5.3-Flash', grant_units: 300000000, period: 'one_time', meter: 'model_usage' }],
       } } },
     },
     success_popup: {

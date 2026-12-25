@@ -662,11 +662,18 @@ export function collectPlanMeta(node, out) {
   if (zp && typeof zp === 'object' && typeof zp.plan_id === 'string') {
     const id = zp.plan_id.trim();
     if (id && !out.has(id)) {
-      const grants = (Array.isArray(zp.entitlements) ? zp.entitlements : []).map((e) => {
-        const units = Number(e.grant_units) || 0;
-        const shown = units >= 1e8 ? +(units / 1e8).toFixed(1) + '亿' : units >= 1e4 ? +(units / 1e4).toFixed(1) + '万' : String(units);
-        return `${e.show_name || '额度'} · ${shown} Token（一次性）`;
-      });
+      // 与客户端 rzt 同口径：只认 meter==='model_usage' 的权益，其余（如按次/非模型额度）不算 Token 数。
+      // 2026-12 官方客户端 Weekend Build 成功弹窗（manualClaimPlan.claim.ticket）里的大数字取的就是其中最大 grant_units，
+      // 字段名是 unit_type（不是 unit）。
+      const grants = (Array.isArray(zp.entitlements) ? zp.entitlements : [])
+        .filter((e) => e && e.meter === 'model_usage')
+        .map((e) => {
+          const units = Number(e.grant_units) || 0;
+          const unitType = typeof e.unit_type === 'string' && e.unit_type ? e.unit_type : 'token';
+          const shown = units >= 1e8 ? +(units / 1e8).toFixed(1) + '亿' : units >= 1e4 ? +(units / 1e4).toFixed(1) + '万' : String(units);
+          // 名称优先 show_name（客户端 ticket 同款），兜底 showName（上游有驼峰字段的版本）
+          return `${e.show_name || e.showName || '额度'} · ${shown} ${unitType === 'token' ? 'Token' : unitType}`;
+        });
       out.set(id, {
         name: zp.name || id,
         description: '',
@@ -692,19 +699,44 @@ export async function fetchMarketingClaimPlans(account) {
   const ids = new Set();
   const metas = new Map();
   let lastErr = null;
-  // 三个候选 token 里只有一个是 billing 权限的（真机实测 token#1 有效），逐个试
-  for (const t of candidateTokens(account)) {
+  // 客户端 marketing-touch service 的 query 只带一个身份：Authorization 取「当前登录 token」（oauth access_token，
+  // 没有就留空），不是 billing 的 zcodejwttoken。2026-12 官方客户端源码（host-index marketing service）实证：
+  // headers = { X-Device-Mid, X-Client-Language, X-ZCode-App-Version, [Authorization: Bearer <login token>] }。
+  // 之前拿 claimToken/candidateTokens 试 → 有的账号（只有 oauth 登录、没有 zcodejwttoken）直接跳过，
+  // 拿到 429/空体也当“空投放过”静默吞掉。这里改成：先当前登录 token，再退回 claimToken，逐个试；
+  // 任何非 JSON/HTTP 错误都记进 lastErr（诊断里能看到），不要静默变成空列表。
+  const loginTokens = [];
+  const creds = account?.meta?.credentials || {};
+  try {
+    const secretOpts = defaultSecret(process.env.ZCODE_HOME || os.homedir());
+    const active = (safeDecrypt(creds['oauth:active_provider'], secretOpts) || 'zai').trim();
+    for (const key of [`oauth:${active}:access_token`, 'oauth:zai_cn:access_token', 'oauth:zai:access_token', 'oauth:bigmodel:access_token']) {
+      const t = safeDecrypt(creds[key], secretOpts);
+      if (typeof t === 'string' && t.trim().length > 20 && !loginTokens.includes(t.trim())) loginTokens.push(t.trim());
+    }
+  } catch {}
+  const claimTokens = [];
+  try { const ct = claimToken(account); if (ct && ct.trim() && !loginTokens.includes(ct.trim())) claimTokens.push(ct.trim()); } catch {}
+  const order = [...loginTokens, ...claimTokens];
+  if (!order.length) return { plans: [], error: 'NO_TOKEN' };
+  for (const t of order) {
     try {
+      // 客户端同款精简头：X-Device-Mid + X-Client-Language + X-ZCode-App-Version + Authorization（含 UA 等浏览器风味头）
+      // fetchJsonRace 的 redirect:'manual' 对 3xx 不会自动跟；这里直接看 status，非 2xx 记错继续下一个 token。
       const res = await fetchJsonRace(`${MARKETING_TOUCH_URL}?seq=${Date.now() % 1_000_000}`, {
         headers: await zaiHeaders(t, mid),
         timeoutMs: FETCH_TIMEOUT_MS,
       });
       const text = await res.text();
       let v;
-      try { v = JSON.parse(text); } catch { continue; }
+      try { v = JSON.parse(text); } catch {
+        lastErr = `HTTP ${res.status} ${(text || '').slice(0, 60) || '空响应'}`;
+        continue;
+      }
+      if (!res.ok) { lastErr = `HTTP ${res.status} ${v?.msg || v?.message || ''}`.trim(); continue; }
       if (Number(v?.code) !== 0) { lastErr = v?.msg || `code ${v?.code}`; continue; }
       const deliveries = v?.data?.deliveries;
-      if (!Array.isArray(deliveries) || !deliveries.length) continue;
+      if (!Array.isArray(deliveries) || !deliveries.length) { lastErr = null; continue; }
       for (const d of deliveries) {
         collectClaimActions(d, ids);
         collectPlanMeta(d, metas);

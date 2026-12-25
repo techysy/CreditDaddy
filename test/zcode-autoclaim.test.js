@@ -309,3 +309,106 @@ test('免验证码直试成功 / 1003 已领过 → 不进退避（自动轮下�
     assert.ok(r2, '1003 后自动轮不被退避挡住');
   } finally { globalThis.fetch = realFetch; }
 });
+
+test('marketing/touch 返回 429 或非 JSON：计入诊断 error（不再静默当「无投放」）', async () => {
+  // 2026-12-25 排查 Weekend Build 时发现：touch 被风控 429 时旧代码 `continue` → lastErr 为空 →
+  // 面板显示「服务端当前没有下发可领取的活动」而非「活动投放 失败：HTTP 429」，用户无从判断。
+  const { fetchMarketingClaimPlans } = await import('../src/zcodeClient.js');
+  const real2 = globalThis.fetch;
+  try {
+    globalThis.fetch = async (url) => {
+      if (String(url).includes('/marketing/touch')) return new Response('<html>429 Too Many Requests</html>', { status: 429 });
+      throw new Error('unexpected ' + url);
+    };
+    const r = await fetchMarketingClaimPlans(account);
+    assert.deepEqual(r.plans, []);
+    assert.ok(r.error && /429|Too Many/i.test(r.error), 'error 应保留 HTTP 429 诊断，实际: ' + r.error);
+
+    globalThis.fetch = async (url) => {
+      if (String(url).includes('/marketing/touch')) return new Response(JSON.stringify({ code: 500, msg: 'upstream busy' }), { status: 200 });
+      throw new Error('unexpected ' + url);
+    };
+    const r2 = await fetchMarketingClaimPlans(account);
+    assert.deepEqual(r2.plans, []);
+    assert.match(r2.error || '', /upstream busy|500/);
+
+    // 正常空投放（code 0, deliveries []）仍视为「确实没有」，error 必须保持 null
+    globalThis.fetch = async (url) => {
+      if (String(url).includes('/marketing/touch')) return new Response(JSON.stringify({ code: 0, data: { deliveries: [] } }), { status: 200 });
+      throw new Error('unexpected ' + url);
+    };
+    const r3 = await fetchMarketingClaimPlans(account);
+    assert.deepEqual(r3.plans, []);
+    assert.equal(r3.error, null, '空投放不是错误');
+  } finally { globalThis.fetch = real2; }
+});
+
+test('只有 oauth 登录 token（无 zcodejwttoken）的账号也能发现投放活动', async () => {
+  // 官方客户端 marketing/touch 用的是当前登录 oauth access_token；旧实现只走 candidateTokens/claimToken，
+  // 这类账号会直接丢掉（真机 CD 库里有 #google/#github 这种只有 oauth 的 zcode 账号）。
+  // ⚠️ 注意：本用例的 oauth 凭据是明文（未走 enc: 加密），旧版 candidateTokens 的 safeDecrypt 对明文会原样返回，
+  // 所以旧版其实也能“撞”过这一条——真正区分点在 new 实现优先发 oauth token（首个请求的 Authorization 是 o 串而非 zcodejwttoken）。
+  const { fetchMarketingClaimPlans } = await import('../src/zcodeClient.js');
+  const oauthAccount = {
+    id: 'acc-oauth', provider: 'zcode', name: 'oauth 账号',
+    meta: {
+      credentials: { 'oauth:active_provider': 'zai', 'oauth:zai:access_token': 'o'.repeat(40), zcodejwttoken: 'j'.repeat(40) },
+      config: {}, deviceMid: 'mid-oauth',
+    },
+  };
+  const real2 = globalThis.fetch;
+  const seenAuth = [];
+  try {
+    globalThis.fetch = async (url, opts) => {
+      if (String(url).includes('/marketing/touch')) {
+        seenAuth.push(opts?.headers?.Authorization || opts?.headers?.authorization || '');
+        return new Response(JSON.stringify({
+          code: 0,
+          data: { deliveries: [{
+            campaign_id: 'wk', resource_position: 'banner',
+            banner: {
+              buttons: [{ action: { type: 'claim_zcode_plan', args: { plan_id: 'zcode-weekend-build-1225' } } }],
+              background: { args: { zcode_plan: {
+                plan_id: 'zcode-weekend-build-1225', name: 'ZCODE WEEKEND BUILD', priority: 120,
+                entitlements: [{ meter: 'model_usage', unit_type: 'token', show_name: 'GLM-5.4', grant_units: 100000000, period: 'one_time' }],
+                ends_at: 1798448400, starts_at: 1798203600,
+              } } },
+            },
+          }] },
+        }), { status: 200 });
+      }
+      throw new Error('unexpected ' + url);
+    };
+    const r = await fetchMarketingClaimPlans(oauthAccount);
+    assert.equal(r.plans.length, 1);
+    assert.equal(r.plans[0].planId, 'zcode-weekend-build-1225');
+    assert.equal(r.plans[0].name, 'ZCODE WEEKEND BUILD');
+    assert.match(r.plans[0].grants.join(''), /GLM-5\.4 · 1亿 Token/);
+    assert.ok(seenAuth.length > 0 && /Bearer o+/.test(seenAuth[0]), '首个请求应带 oauth access_token（客户端同款登录身份），实际: ' + seenAuth[0]);
+  } finally { globalThis.fetch = real2; }
+});
+
+test('Weekend Build 型限时体验包：投放 delivery 能被自动领取并带出生效时间', async () => {
+  const deliveries = [{
+    campaign_id: 'wk-1225', resource_position: 'banner',
+    banner: {
+      buttons: [{ action: { type: 'claim_zcode_plan', args: { plan_id: 'zcode-weekend-build-1225' } } }, { action: { type: 'close' } }],
+      background: { args: { zcode_plan: {
+        plan_id: 'zcode-weekend-build-1225', name: 'ZCODE WEEKEND BUILD', priority: 120,
+        entitlements: [
+          { meter: 'model_usage', unit_type: 'token', show_name: 'GLM-5.4', grant_units: 100000000, period: 'one_time' },
+          { meter: 'model_usage', unit_type: 'requests', show_name: '非 Token 权益', grant_units: 50 },
+        ],
+      } } },
+    },
+  }];
+  mockFetch({ plans: [], deliveries });
+  claimBehaviors = [{ code: 0, data: { plan: { name: 'ZCODE WEEKEND BUILD', starts_at: 1798203600, ends_at: 1798448400 } } }];
+  try {
+    const r = await zcodeAutoClaim(account);
+    assert.equal(r.status, 'checked-in');
+    assert.match(r.message, /ZCODE WEEKEND BUILD/);
+    assert.equal(r.claims[0].via, 'direct');
+    assert.equal(claimCalls, 1);
+  } finally { globalThis.fetch = realFetch; }
+});
