@@ -498,6 +498,30 @@ function trayUpdateLabel() {
   return Tt('检查更新…');
 }
 
+// ── 外观主题广播（面板 ↔ 壳内小窗共享同一套 CD 视觉语言）──────────────────
+// 主题（亮/暗/狂野派/gruvbox/nord/dracula/玻璃浅/玻璃深）存在面板 localStorage（qd_theme），
+// 壳里的小窗（验证码窗等）拿不到：面板每次切主题 / 进面板时把「最终生效的 theme」推给壳，
+// 壳记在内存里，小窗开窗时按它渲染。拿不到时按系统深浅回退（light / dark）——绝不写死白底。
+const THEME_IDS = ['light', 'dark', 'brutal', 'gruvbox', 'nord', 'dracula', 'glass-light', 'glass-dark'];
+let lastTheme = '';   // 空 = 面板还没推过；渲染时按系统深浅回退，绝不写死白底
+function normalizeTheme(v) {
+  if (v === 'auto') return nativeTheme.shouldUseDarkColors ? 'dark' : 'light';
+  return THEME_IDS.includes(v) ? v : '';
+}
+function themeBgOf(theme) {
+  const t = theme || (nativeTheme.shouldUseDarkColors ? 'dark' : 'light');
+  return ({ dark: '#0a0a0c', brutal: '#fff6e5', gruvbox: '#282828', nord: '#2e3440',
+    dracula: '#282a36', 'glass-light': '#eef2f8', 'glass-dark': '#141822' })[t] || '#ece9e3';
+}
+function currentShellTheme() {
+  return lastTheme || (nativeTheme.shouldUseDarkColors ? 'dark' : 'light');
+}
+ipcMain.on('ui:theme', (e, theme) => {
+  if (!win || win.isDestroyed() || e.sender !== win.webContents) return;   // 只认主窗口
+  lastTheme = normalizeTheme(String(theme || ''));
+});
+ipcMain.handle('ui:theme-get', () => currentShellTheme());
+
 // ── 检查更新：**独立无边框小窗**（update-window.html + preload-update.js） ──
 // 关键设计：更新流程完全不依赖主窗口。主窗口卡死 / 未加载 / 被销毁时，
 // 托盘菜单与系统通知仍能打开这个小窗完成检查、下载、安装——这正是 1.6.6
@@ -506,6 +530,9 @@ function trayUpdateLabel() {
 // 文案全部由主进程 Tt() 渲染后 IPC 推送——单源，页面只做展示。
 const UPDATE_HTML = path.join(__dirname, 'update-window.html');
 const UPDATE_PRELOAD = path.join(__dirname, 'preload-update.js');
+const CAPTCHA_HTML = path.join(__dirname, 'captcha-window.html');
+const CAPTCHA_PRELOAD = path.join(__dirname, 'preload-captcha.js');
+const CAPTCHA_WIDTH = 460;
 let updateWin = null;
 let updateDlCtrl = null;   // 下载中的 AbortController（关窗 → abort，不留半截文件）
 let updaterProgressHooked = false;   // download-progress 监听只挂一次（重复挂会叠加推送）
@@ -787,57 +814,85 @@ function captchaPartition(cfg, tag = '') {
 }
 
 /**
- * ZCode 领取用的验证码：隐藏窗口里跑阿里云验证码 SDK。
+ * 验证码窗（ZCode 活动领取 / 办公小浣熊每日签到 共用）：隐藏窗口里跑阿里云验证码 SDK。
  * 静默验证（startTracelessVerification）直接通过则全程无感；8 秒未完成或触发风控时把窗口
  * 显示出来让人工完成（最长 2 分钟）。返回 { captchaParam, region }。
+ *
+ * 窗口本身走 CreditDaddy 统一视觉语言（同 panel.html / update-window.html 的 token）：
+ * 22px 面板圆角 + 浮起投影 + 药丸按钮 + 黑底主按钮、品牌橙 logo 底；主题跟随面板
+ * （ui:theme 广播，拿不到按系统深浅回退），绝不给白底原生页。
+ * ⚠️ 阿里云 SDK 的验证码挂件仍渲染在它自己的容器里（改不了它的样式）——那部分保持原样，
+ *    我们只统一「壳」：标题栏、进度提示、外链脚注、关闭按钮。
  */
 function zcodeCaptchaVerify(cfg) {
   return new Promise((resolve, reject) => {
     let capWin = null;
     let settled = false;
+    let interactive = false;          // 已从静默切到人工（窗口已 show / 尺寸已调整）
     const cleanup = () => { settled = true; if (capWin && !capWin.isDestroyed()) capWin.destroy(); };
     const fail = (msg) => { clearTimeout(timer); if (!settled) { cleanup(); reject(new Error(msg)); } };
     const pass = (param) => { clearTimeout(timer); if (!settled) { cleanup(); resolve({ captchaParam: param, region: cfg.region || '' }); } };
     const timer = setTimeout(() => fail(Tt('等待验证码超时')), 120000);
 
-    // JSON 内嵌 <script> 时把 < 转义成 \u003c，防止配置值（服务端下发）里出现 </script> 闭合标签注入
-    const jsonSafe = (o) => JSON.stringify(o).replace(/</g, '\\u003c');
-    const html = `<!doctype html><meta charset="utf-8"><title>${Tt('验证码')}</title><body style="margin:0;background:#fff">
-<script>window.AliyunCaptchaConfig=${jsonSafe({ region: cfg.region || '', prefix: cfg.prefix || '' })};</script>
-<script src="https://o.alicdn.com/captcha-frontend/aliyunCaptcha/AliyunCaptcha.js"><\/script>
-<div id="c"></div><button id="b" hidden>${Tt('打开验证码')}</button>
-<script>
-window.initAliyunCaptcha({
-  SceneId:${jsonSafe(cfg.sceneId)},mode:'popup',language:'zh-CN',showErrorTip:false,
-  element:'#c',button:'#b',
-  getInstance:(i)=>{
-    if(i&&typeof i.startTracelessVerification==='function'){i.startTracelessVerification();setTimeout(()=>console.log('ZCAP:INTERACTIVE'),8000);}
-    else console.log('ZCAP:INTERACTIVE');
-  },
-  success:(p)=>console.log('ZCAP:OK:'+(typeof p==='string'?p:(p&&p.captchaVerifyParam)||'')),
-  fail:(p)=>{const tp=(p&&(typeof p.captchaVerifyParam==='string'?p.captchaVerifyParam:(typeof p.CaptchaVerifyParam==='string'?p.CaptchaVerifyParam:'')))||'';if(tp&&((p.success===true&&p.verifyResult===true)||(p.verifyCode==='T006')))console.log('ZCAP:OK:'+tp);else console.log('ZCAP:INTERACTIVE');},
-  onError:()=>console.log('ZCAP:ERR'),
-});
-<\/script></body>`;
-
+    // 窗口标题：调用方给 cfg.title（i18n 中文 key），缺省用 ZCode 的
+    const winTitle = Tt(cfg.title || '完成验证码（ZCode 活动领取）');
+    // 主题：面板推来的 lastTheme；没推过 → 系统深浅（绝不写死白底）
+    const shellTheme = currentShellTheme();
+    const pageParams = {
+      sceneId: cfg.sceneId || '',
+      prefix: cfg.prefix || '',
+      region: cfg.region || '',
+      title: winTitle,
+      theme: shellTheme,
+    };
+    const themeBg = themeBgOf(lastTheme);
     capWin = new BrowserWindow({
-      show: false, width: 420, height: 560, title: cfg.title ? Tt(cfg.title) : Tt('完成验证码（ZCode 活动领取）'),
-      icon: iconPath(), autoHideMenuBar: true,
+      show: false, width: CAPTCHA_WIDTH, height: 250, title: winTitle,
+      icon: iconPath(),
+      autoHideMenuBar: true,
+      resizable: false, minimizable: true, maximizable: false, fullscreenable: false,
+      backgroundColor: themeBg,   // 与面板同款底色，加载瞬间不闪白
       // 会话分区按「验证码场景」固定且持久（persist:）——原先每次 crypto.randomUUID() 开全新
       // 一次性分区，阿里云侧的匿名 cookie（SDK 请求自己域下的那批）永远攒不起来，设备画像每轮
       // 都是「全新设备」→ 静默验证必失败、每次都弹人工滑块（官网同账号常能无感通过，
       // 2026-12-25 用户反馈「网页和客户端都不会安全验证」而 CD 每次都弹）。
       // 分区键取 prefix+sceneId：不同产品线互不串味，同产品线跨轮次延续。
-      webPreferences: { session: session.fromPartition(captchaPartition(cfg), { cache: false }), contextIsolation: true, sandbox: true },
+      webPreferences: {
+        session: session.fromPartition(captchaPartition(cfg), { cache: false }),
+        preload: CAPTCHA_PRELOAD,
+        contextIsolation: true, nodeIntegration: false, sandbox: true,
+      },
     });
     capWin.webContents.on('console-message', (e, level, message) => {
       const msg = typeof message === 'string' ? message : (e && e.message) || '';
       if (msg.startsWith('ZCAP:OK:')) pass(msg.slice(8));
-      else if (msg === 'ZCAP:INTERACTIVE') { if (capWin && !capWin.isDestroyed() && !capWin.isVisible()) capWin.show(); }
+      else if (msg === 'ZCAP:INTERACTIVE') {
+        if (interactive || !capWin || capWin.isDestroyed()) return;
+        interactive = true;
+        // 窗口从现在起是「人工验证中」：页面把壳态切到 waiting（不再显示「正在自动验证…」），
+        // 并按内容高回报 fit 让窗口贴合；再 show + focus 顶到最前
+        try { capWin.webContents.send('cap:state', { phase: 'waiting' }); } catch {}
+        try { capWin.show(); capWin.focus(); } catch {}
+      }
       else if (msg.startsWith('ZCAP:ERR')) fail(Tt('验证码组件加载失败'));
     });
     capWin.on('closed', () => fail(Tt('验证码未完成')));
-    capWin.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
+    // 窗口 ⇄ 页面双向（页面脚本最先调 fit，所以监听必须先挂再 loadFile，否则首个 fit 丢）：
+    //   cap:close —— 页面自绘标题栏的 ✕ / ESC → 关窗（不用 window.close()，sandbox 下不一定可用）
+    //   cap:fit   —— 页面回报内容高 → 窗口贴合（宽 460 固定，高 180~640）
+    capWin.webContents.on('ipc-message', (e, channel, payload) => {
+      if (!capWin || capWin.isDestroyed()) return;
+      if (channel === 'cap:close') { try { capWin.close(); } catch {} }
+      else if (channel === 'cap:fit') {
+        const h = Math.max(180, Math.min(640, Math.ceil(Number(payload) || 0)));
+        try { capWin.setContentSize(CAPTCHA_WIDTH, h); } catch {}
+      }
+    });
+    // 页面重载时从 query 重读配置；主题/阶段在 did-finish-load 再推一次，重载不丢
+    capWin.webContents.on('did-finish-load', () => {
+      try { capWin.webContents.send('cap:state', { phase: interactive ? 'waiting' : 'silent', theme: currentShellTheme() }); } catch {}
+    });
+    capWin.loadFile(CAPTCHA_HTML, { query: pageParams }).catch(() => fail(Tt('验证码组件加载失败')));
   });
 }
 

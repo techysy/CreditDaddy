@@ -2898,6 +2898,8 @@ document.getElementById('cfg-ac-invite-default')?.addEventListener('keydown', (e
 // 由 renderThemeMode() 反映到菜单里的分段控件（主题只有那一个入口）。
 function applyTheme(t) {
   document.documentElement.dataset.theme = t;
+  // 桌面壳里的小窗（验证码窗等）拿不到面板 localStorage，靠这条通道跟面板同主题
+  try { if (window.creditdaddy && typeof window.creditdaddy.setUiTheme === 'function') window.creditdaddy.setUiTheme(t); } catch {}
   // meta theme-color 跟随（移动端浏览器地址栏/系统 UI 配色；经验迁移自 10R 918a6f76）
   try {
     let meta = document.querySelector('meta[name="theme-color"]');

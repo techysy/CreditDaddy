@@ -73,4 +73,6 @@ contextBridge.exposeInMainWorld('creditdaddy', {
   onCookieCaptured: (cb) => { const l = (_e, p) => cb(p); ipcRenderer.on('cookie-site:captured', l); return () => ipcRenderer.removeListener('cookie-site:captured', l); },
   /** Qoder 网页会话收割绑定完成（cb({bound})）：面板「缺网页会话」徽章即时消失 */
   onQoderWebSessionBound: (cb) => { const l = (_e, p) => cb(p); ipcRenderer.on('qoder-web-session:bound', l); return () => ipcRenderer.removeListener('qoder-web-session:bound', l); },
+  /** 把面板当前生效的主题推给桌面壳（验证码窗等壳内小窗按它渲染，和面板同一套视觉） */
+  setUiTheme: (theme) => ipcRenderer.send('ui:theme', String(theme || '')),
 });
