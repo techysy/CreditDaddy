@@ -453,10 +453,12 @@ async function runTickInner(opts) {
       // LobsterAI 不按当天已签跳过：开屏登录礼（one_time_credit_reward）可能当天才挂出，
       // 跳过整个入口就永远探不到；每日签到自身有 claimedToday 门控，不会重复领取。
       // 小浣熊（2026-12-24 用户反馈「本日已领，点签到还是重复去签到」）：手动单领/领取全部
-      // 都会跳过 state.json 的已签判断，上游 prepare 返回 1000007 才算 already；这里补一层
-      // 本地业务日记忆——同一天已领直接返回「今日已领」，不再打 prepare/弹滑块。
-      if (memo[account.id] === todayFor && account.provider !== 'lobsterai'
-          && (opts.skipIfCheckedToday || opts.manual === true || opts.onlyAccountId || account.provider === 'xiaohuanxiong')) {
+      // 原本会跳过 state.json 的已签判断，而上游 prepare 在已领当天照样返回 code 0（12-25 实测），
+      // 于是每次都白弹一次滑块——改由 checkinXiaohuanxiong 的 setting_info 预检判已领（上游权威，
+      // 且能看见用户在官网手动领的那次）。本地记忆对小浣熊反而有害：1.9.0-test 期间
+      // 「滑块没过」也被记成已领（见下方 limited 分支），会把当天真实的可领状态挡死。
+      if (memo[account.id] === todayFor && account.provider !== 'lobsterai' && account.provider !== 'xiaohuanxiong'
+          && (opts.skipIfCheckedToday || opts.manual === true || opts.onlyAccountId)) {
         results.push({ accountId: account.id, account: label, provider: account.provider, status: 'already', memoized: true });
         continue;
       }
@@ -481,6 +483,16 @@ async function runTickInner(opts) {
         account.meta = {
           ...(account.meta || {}),
           quotaSnapshot: { used: 0, total: outcome.balanceAfter, isCreditBalance: true, at: new Date().toISOString() },
+        };
+      }
+      // 小浣熊上游资格状态（setting_info / claim 结果）落 meta.xhxClaim：面板徽章与下次签到的
+      // 本地快路径都读它——「在官网领过」「滑块没过仍待领」两种情形由此区分（2026-12-25 反馈）。
+      if (outcome.claimState && typeof outcome.claimState === 'object') {
+        // 注意不能要求 account.meta 已存在：扫码/手动添加的账号 meta 为空，
+        // 加了守卫就等于这份状态永远落不了库（回归用例实测）
+        account.meta = {
+          ...(account.meta || {}),
+          xhxClaim: { ...outcome.claimState, at: new Date().toISOString() },
         };
       }
       account.lastResult = {
@@ -509,7 +521,13 @@ async function runTickInner(opts) {
         account.lastCheckin = account.lastCheckin || new Date().toISOString();
         logger.info('CHECKIN', '{label}:{msg}', { label, msg: outcome.message || '今日已领' });
       } else if (outcome.status === 'limited') {
-        memo[account.id] = todayFor;
+        // ⚠️ 「limited」在不同产品语义相反，绝不能一律记成「今天已办完」：
+        //  - Qoder / 小浣熊以外的本机限领：额度已被同机别的号领走 → 今天确实无事可做，记账；
+        //  - 办公小浣熊：limited = 阿里云滑块没过 / 需要人工，**积分根本没领到**。
+        //    1.9.0-test 把这里也记了账，配上「小浣熊同一天直接吃本地记忆」的跳过分支，
+        //    结果是滑块没过的那次点击之后，整天再点「立即签到」都直接回「今日已领」，
+        //    用户既领不到也看不出为什么（2026-12-25 用户实测反馈）。
+        if (account.provider !== 'xiaohuanxiong') memo[account.id] = todayFor;
         logger.info('CHECKIN', '{label}:{msg}', { label, msg: outcome.message });
       } else if (outcome.status === 'no-activity') {
         logger.debug('CHECKIN', '{label}:{msg}', { label, msg: outcome.message || '当前无可领取的活动' });
@@ -535,6 +553,9 @@ async function runTickInner(opts) {
         // 字段，不整份覆盖 meta（本轮开头读到的其余字段可能已被 withAccounts 改新）
         if (updated.meta?.quotaSnapshot) {
           current.meta = { ...(current.meta || {}), quotaSnapshot: updated.meta.quotaSnapshot };
+        }
+        if (updated.meta?.xhxClaim) {
+          current.meta = { ...(current.meta || {}), xhxClaim: updated.meta.xhxClaim };
         }
       }
     });

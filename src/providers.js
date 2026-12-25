@@ -401,6 +401,21 @@ const PRODUCTS = {
     quota: async (account, ctx) => {
       const bal = await fetchRaccoonBalance(account.token, { fetchImpl: ctx?.fetchImpl });
       if (!bal.ok) throw new Error(bal.error || '办公小浣熊余额读取失败');
+      // 顺带把上游「今日已领」权威状态落库（扫码线账号不走 reprobe，这条是它唯一的落库口）：
+      // 面板徽章与签到快路径都读 meta.xhxClaim，缺了它就只能等 10R 推送那一路才更新。
+      try {
+        const q = await fetchRaccoonClaimQualification(account.token, { fetchImpl: ctx?.fetchImpl });
+        if (q && !q.authExpired && q.status) {
+          const { withAccounts } = await import('./store.js');
+          const at = new Date().toISOString();
+          const claim = { status: q.status, businessDate: q.businessDate || null, points: q.points ?? null, at };
+          await withAccounts((list) => {
+            const cur = list.find((x) => x.id === account.id);
+            if (cur) cur.meta = { ...(cur.meta || {}), xhxClaim: claim };
+          });
+          if (account.meta && typeof account.meta === 'object') account.meta.xhxClaim = claim;
+        }
+      } catch { /* 资格端点异常不影响额度读数 */ }
       return { total: bal.balance, used: 0, remaining: bal.balance, parts: [] };
     },
     verify: async (account) => {

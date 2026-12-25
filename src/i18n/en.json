@@ -3132,5 +3132,16 @@
   "预设配色": "Presets",
   "毛玻璃": "Frosted glass",
   "开启后：默认配色按系统浅/深切亮色/暗色，毛玻璃按系统浅/深切玻璃浅/玻璃深": "When on: default palette follows system light/dark, and frosted glass follows system glass light/glass dark",
-  "外观与主题（点击打开主题选择）": "Appearance & theme (click to choose)"
+  "外观与主题（点击打开主题选择）": "Appearance & theme (click to choose)",
+  "验证码组件不可用": "CAPTCHA widget unavailable",
+  "上游处理中，请稍后查看是否已到账": "Upstream is still processing — please check the balance again shortly",
+  "验证码组件不可用，请稍后在面板「立即签到」重试": "CAPTCHA widget unavailable; please retry later via \"Check in now\" in the panel",
+  "上游正在处理本次领取，请稍后刷新查看是否已到账": "Upstream is processing this claim; please refresh later to see whether it landed",
+  "上游已确认今日积分领取完成": "Upstream confirms today's points have been claimed",
+  "待人工验证": "Manual verification needed",
+  "验证码未通过，点「立即签到」拖一次滑块即可领取": "CAPTCHA not passed — click \"Check in now\" and drag the slider once to claim",
+  "上游显示今日 {n} 积分可领": "Upstream shows {n} points claimable today",
+  "待确认": "To confirm",
+  "本地记录与上游状态不一致，点「立即签到」或刷新积分即可校正": "Local record disagrees with upstream — click \"Check in now\" or refresh credits to correct it",
+  "办公小浣熊网页会话登录：在内置窗口登录 xiaohuanxiong.com，关闭窗口后自动捕获登录凭据（站点 2026-12 起把这枚凭据改名为 xhx_token，由 API 异步写回，窗口会多等几秒）。扫码登录更稳，推荐优先用扫码。": "Xiaohuanxiong web-session login: sign in to xiaohuanxiong.com in the built-in window; the login credential is captured automatically when the window closes (since 2026-12 the site renamed it to xhx_token, written back asynchronously by the API, so the window waits a few extra seconds). QR-code login is more reliable — prefer it."
 }

@@ -322,6 +322,12 @@ export function publicAccount(a) {
     lastProbe: meta.lastProbe && typeof meta.lastProbe === 'object'
       ? { ok: Boolean(meta.lastProbe.ok), status: meta.lastProbe.status, error: meta.lastProbe.error || null, at: meta.lastProbe.at || null }
       : null,
+    // 办公小浣熊上游「今日已领」权威状态（setting_info.daily_point_claim，额度轮顺带落库）：
+    // 只回状态/业务日/积分数三个标量，绝不回凭据。面板徽章优先按它判定——本地签到记忆
+    // 看不到用户在官网手动领的那次（2026-12-25 反馈「已登录状态没有识别、立即签到不说已签到」）。
+    xhxClaim: a.provider === 'xiaohuanxiong' && meta.xhxClaim && typeof meta.xhxClaim === 'object'
+      ? { status: meta.xhxClaim.status || null, businessDate: meta.xhxClaim.businessDate || null, points: Number.isFinite(Number(meta.xhxClaim.points)) ? Number(meta.xhxClaim.points) : null, at: meta.xhxClaim.at || null }
+      : null,
     canSwitch: Boolean(
       meta.session?.account ||
       meta.credentials ||

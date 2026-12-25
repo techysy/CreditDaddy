@@ -410,10 +410,14 @@ async function reprobeCookieAccount(site, a) {
       return finish({ id: a.id, name: a.name, ok: true, identity: lcSession?.email || lcSession?.userId || null, balance: lcTotal, quotaSnapshot: { used: 0, total: lcTotal, isCreditBalance: true, at: now } });
     }
     if (site.id === 'xiaohuanxiong') {
-      const { fetchRaccoonBalance, fetchRaccoonIdentity, raccoonSnapshot } = await import('./xiaohuanxiongClient.js');
+      const { fetchRaccoonBalance, fetchRaccoonIdentity, fetchRaccoonClaimQualification, raccoonSnapshot } = await import('./xiaohuanxiongClient.js');
       const bal = await fetchRaccoonBalance(cookie);
       if (!bal.ok) return finish({ id: a.id, name: a.name, ok: false, error: bal.error || '余额探测失败' });
       const ident = await fetchRaccoonIdentity(cookie).catch(() => null);
+      // 上游「今日已领」权威状态一并读回（面板徽章 + 签到本地快路径都吃它）：
+      // 用户在官网/客户端手动领的那次，本地记忆永远看不见，只有 setting_info 知道
+      // （2026-12-25 反馈「已登录状态没有识别导致立即签到不是说已签到」）。读失败保留旧值。
+      const qual = await fetchRaccoonClaimQualification(cookie).catch(() => null);
       await withAccounts((list) => {
         const hit = list.find((x) => x.id === a.id);
         if (!hit) return;
@@ -423,6 +427,7 @@ async function reprobeCookieAccount(site, a) {
           ...(ident ? { raccoonSession: ident } : {}),
           raccoonBalance: raccoonSnapshot(bal),
           quotaSnapshot: { used: 0, total: bal.balance, isCreditBalance: true, at: now },
+          ...(qual && qual.status ? { xhxClaim: { status: qual.status, businessDate: qual.businessDate || null, points: qual.points ?? null, at: now } } : {}),
         };
         if (ident?.id) hit.uid = String(ident.id);
         const nameStr = ident?.email || ident?.name || ident?.id || null;
@@ -1947,22 +1952,23 @@ async function handleApi(req, res, url) {
       }
     }
 
-    // 办公小浣熊（issue #27）：积分余额 API 即探测；Bearer raccoon_token（JWT），裸域 xiaohuanxiong.com。
-    // ⚠ 401 时区分两病因：收割里根本没 raccoon_token（SSO 异步写回没等到）vs token 无效。
+    // 办公小浣熊（issue #27）：积分余额 API 即探测；Bearer（JWT），裸域 xiaohuanxiong.com。
+    // ⚠ 401 时区分两病因：收割里根本没鉴权 cookie（SSO 异步写回没等到 / 站点改名）vs token 无效。
     let xhxSession = null;
     let xhxBalance = null;
     if (site.id === 'xiaohuanxiong') {
       try {
-        const { fetchRaccoonBalance, fetchRaccoonIdentity, raccoonSnapshot } = await import('./xiaohuanxiongClient.js');
+        const { fetchRaccoonBalance, fetchRaccoonIdentity, raccoonSnapshot, raccoonTokenOf, XHX_TOKEN_COOKIE_NAMES } = await import('./xiaohuanxiongClient.js');
         if (!cookie) {
           logger.warn('COOKIE-SITE', '{name} 未读到会话 cookie', { name: site.name });
           return json(res, 400, { error: '未读到办公小浣熊登录会话，请在登录窗完成登录后再关闭' });
         }
         const bal = await fetchRaccoonBalance(cookie);
         if (!bal.ok) {
-          const hasToken = /(?:^|;\s*)raccoon_token=/.test(cookie);
+          // 名字表来自客户端（raccoon_token → xhx_token 改名，2026-12-25 实测），别在这儿写死
+          const hasToken = Boolean(raccoonTokenOf(cookie)) || XHX_TOKEN_COOKIE_NAMES.some((n) => new RegExp(`(?:^|;\\s*)${n}=`).test(cookie));
           const reason = (bal.authExpired || bal.status === 401 || bal.status === 403) && !hasToken
-            ? '收割的 cookie 里没有 raccoon_token（站点尚未写回登录凭据——请在站点内重新触发一次登录再关窗）'
+            ? `收割的 cookie 里没有登录凭据（${XHX_TOKEN_COOKIE_NAMES.join(' / ')}）——站点尚未写回或已改名，请在站点内重新触发一次登录再关窗`
             : bal.error;
           logger.warn('COOKIE-SITE', '{name} 积分余额探测被拒:{reason}', { name: site.name, reason });
           return json(res, (bal.authExpired || bal.status === 401 || bal.status === 403) ? 401 : 502, {

@@ -136,21 +136,86 @@ test('到点动作：已过时刻未跑 → 触发一次并记账；同日再调
   zc.markXhxDailyRan('');
 });
 
+// 2026-12-25 用户拍板：定时到点「自动领，被拦就弹一次滑块让人工过」——一次，不是两次。
+// 旧逻辑在验证码被拒后还会再要一轮（且把上游 1000204=今日已领 误当「需验证码」），
+// 于是到点弹完一次没拖过又弹第二次，人在旁边也被吵两次。
+test('定时轮到点被滑块拦下 → 只弹一次，不再要第二次验证码', async () => {
+  let capCount = 0, claimCount = 0;
+  xhx.setXhxCaptchaProvider(async () => { capCount++; return { captchaParam: 'CAP-' + capCount }; });
+  globalThis.fetch = async (url, init) => {
+    const u = String(url);
+    if (u.includes('setting_info')) return okRes({ code: 0, data: { daily_point_claim: { enabled: true, status: 'claimable' } } });
+    if (u.includes('prepare')) return okRes({ code: 0, data: { claim_token: 'CT1', points: 300 } });
+    claimCount++;
+    return okRes({ code: 1000201, message: 'captcha_invalid' });
+  };
+  const r = await runCheckinTick({ product: 'xiaohuanxiong', skipIfCheckedToday: false, includeZcode: false, scheduled: true });
+  assert.equal(r.results[0].status, 'limited', '被拦下如实给「待人工」，不谎报已领也不报失败');
+  assert.equal(capCount, 1, '定时轮只弹一次滑块');
+  assert.equal(claimCount, 1, '只发一次 claim');
+  installProvider(true);
+});
+
+test('手动轮被拦下仍可重试一轮（与定时轮不同口径，用户在面板前等着）', async () => {
+  let capCount = 0, claimCount = 0;
+  xhx.setXhxCaptchaProvider(async () => { capCount++; return { captchaParam: 'CAP-' + capCount }; });
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (u.includes('setting_info')) return okRes({ code: 0, data: { daily_point_claim: { enabled: true, status: 'claimable' } } });
+    if (u.includes('prepare')) return okRes({ code: 0, data: { claim_token: 'CT1', points: 300 } });
+    claimCount++;
+    return okRes({ code: claimCount === 1 ? 1000201 : 0, ...(claimCount === 1 ? { message: 'captcha_invalid' } : { data: { status: 'claimed', granted_points: 300, available_points: 9279 } }) });
+  };
+  const r = await runCheckinTick({ onlyAccountId: 'xhx-1', skipIfCheckedToday: false });
+  assert.equal(r.results[0].status, 'checked-in');
+  assert.equal(capCount, 2, '手动轮被拒后换一张验证码再试一轮');
+  installProvider(true);
+});
+
 test('本日已领后，点「立即领取」/「领取全部」不重复打上游 prepare/弹滑块', async () => {
-  // 先领一次，state.json 记下当日已领
+  // 先领一次：成功状态随本轮落 meta.xhxClaim（上游权威口径，面板徽章读同一份）
   const r1 = await runCheckinTick({ onlyAccountId: 'xhx-1', skipIfCheckedToday: false });
   assert.equal(r1.results[0].status, 'checked-in');
-  const callsAfterFirst = calls.length;
-  assert.ok(callsAfterFirst > 0);
-  // 再点单领 / 手动领取全部：本地业务日记忆直接短路，零上游请求
+  assert.ok(calls.length > 0, '首轮应真打上游');
+  // 再点单领 / 手动领取全部：本地 xhxClaim 快路径直接短路，零上游请求、零滑块
   for (const opts of [{ onlyAccountId: 'xhx-1', skipIfCheckedToday: false }, { manual: true, skipIfCheckedToday: false }]) {
     calls = [];
     const r = await runCheckinTick(opts);
     assert.equal(r.results.length, 1);
     assert.equal(r.results[0].status, 'already', '本日已领应直接返回 already');
-    assert.equal(r.results[0].memoized, true);
-    assert.equal(calls.length, 0, '不应再打 prepare/claim，也不弹滑块');
+    assert.equal(calls.length, 0, '不应再打 setting_info/prepare/claim，也不弹滑块');
   }
+});
+
+// 1.9.0-test 期间「滑块没过」也被写进 state.json 的当日已签记忆（limited 记账），
+// 于是当天真正可领的号被本地记忆挡死、点「立即签到」直接回「今日已领」——
+// 小浣熊的已领判定改走上游 setting_info / meta.xhxClaim 后，这份记忆必须不再参与。
+test('旧污染记忆（state.json 记了今日已签）不得挡住真正可领的号', async () => {
+  const { loadState, saveState } = await import('../src/store.js');
+  const st = await loadState();
+  st.qoderDailyDone = { ...(st.qoderDailyDone || {}), 'xhx-1': new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10) };
+  await saveState(st);
+  calls = [];
+  const r = await runCheckinTick({ onlyAccountId: 'xhx-1', skipIfCheckedToday: true });
+  assert.equal(r.results[0].status, 'checked-in', '上游说可领就必须真去领，不能被本地记忆短路');
+  assert.ok(calls.some((u) => u.includes('/daily-claim')), '应真打到领取端点');
+});
+
+test('滑块没过 → 不再写当日已签记忆（明天/稍后还能继续领）', async () => {
+  xhx.setXhxCaptchaProvider(async () => ({ captchaParam: 'BAD' }));
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (u.includes('setting_info')) return okRes({ code: 0, data: { daily_point_claim: { enabled: true, status: 'claimable' } } });
+    if (u.includes('prepare')) return okRes({ code: 0, data: { claim_token: 'CT1', points: 300 } });
+    return okRes({ code: 1000201, message: 'captcha_invalid' });
+  };
+  const r = await runCheckinTick({ onlyAccountId: 'xhx-1', skipIfCheckedToday: false });
+  assert.equal(r.results[0].status, 'limited');
+  const { loadState } = await import('../src/store.js');
+  const st = await loadState();
+  const today = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
+  assert.notEqual(st.qoderDailyDone && st.qoderDailyDone['xhx-1'], today, '验证码没过不得记成今日已领');
+  installProvider(true);
 });
 
 test('daemon /api/xiaohuanxiong/plan：GET 读 / PUT 存并回 dailyPlan', async () => {

@@ -3208,7 +3208,34 @@ function statusOf(a) {
   const done = state.status && state.status.todayDone && state.status.todayDone[a.id] === today;
   const r = a.lastResult;
   const fresh = r && r.at && state.status && (Date.now() - new Date(r.at).getTime() < 26 * 3600e3);
-  if (r && fresh && r.status === 'limited' && done) return { cls: 'limited', text: T('本机已领'), msg: r.message };
+  // 办公小浣熊：上游 setting_info 的 daily_point_claim 才是「今天领过没有」的权威口径——
+  // 本地记忆只记 CD 自己领的那次，用户在官网/客户端手动领的看不见，于是徽章挂着「未领取」、
+  // 点「立即签到」又白弹一次滑块（2026-12-25 用户反馈「已登录状态没有识别导致立即签到不是说已签到」）。
+  // 上游说已领（且业务日就是今天）→ 直接出「今日已领」；说可领 → 本地那条假「已领」记忆不作数。
+  if (a.product === 'xiaohuanxiong' && a.xhxClaim && a.xhxClaim.status) {
+    const bizToday = today || (state.status && state.status.today);
+    const sameDay = !a.xhxClaim.businessDate || !bizToday || a.xhxClaim.businessDate === bizToday;
+    const seen = a.xhxClaim.at ? ' · ' + fmtTime(a.xhxClaim.at).slice(5, 16) : '';
+    if (a.xhxClaim.status === 'claimed' && sameDay) {
+      return { cls: 'ok', text: T('今日已领') + (r && r.status === 'checked-in' && fresh && r.amount ? ' +' + fmtNum(r.amount) : ''), msg: T('上游已确认今日积分领取完成') + seen };
+    }
+    if (a.xhxClaim.status === 'claimable') {
+      if (r && fresh && r.status === 'limited') {
+        // 滑块没过＝没领到，措辞必须和「已领」区分开，否则用户以为领了（12-25 反馈根因之一）
+        return { cls: 'pending', text: T('待人工验证'), msg: r.message || T('验证码未通过，点「立即签到」拖一次滑块即可领取') };
+      }
+      return { cls: 'pending', text: T('未领取'), msg: T('上游显示今日 {n} 积分可领', { n: a.xhxClaim.points ?? '—' }) + seen };
+    }
+  }
+  if (r && fresh && r.status === 'limited' && done && a.product !== 'xiaohuanxiong') return { cls: 'limited', text: T('本机已领'), msg: r.message };
+  // 小浣熊的本地「今日已签」记忆不可单独采信：1.9.0-test 期间「滑块没过」也被记成已签，
+  // 升级后第一轮还没读到上游状态时，若只凭这份记忆出徽章就会继续挂着假的「今日已领」
+  // （正是本次用户投诉的现象）。要求有佐证：上游说已领，或本轮真领成功/上游回了已领。
+  if (a.product === 'xiaohuanxiong' && done) {
+    const corroborated = (a.xhxClaim && a.xhxClaim.status === 'claimed')
+      || (r && fresh && ['checked-in', 'already'].includes(r.status));
+    if (!corroborated) return { cls: 'pending', text: T('待确认'), msg: T('本地记录与上游状态不一致，点「立即签到」或刷新积分即可校正') };
+  }
   if (done) {
     const amt = r && r.status === 'checked-in' && fresh && r.amount ? ' +' + fmtNum(r.amount) : '';
     const streak = r && r.streakDays > 1 ? T(' · 连续 ') + r.streakDays + T(' 天') : '';
@@ -6234,9 +6261,13 @@ async function loadCurrentLogs() {
 // ── 账号操作 ──
 async function checkinOne(id) {
   state.busy[id] = true; render();
+  // ⚠️ r 必须声明在 try **外面**：此前 try 内的 const r 在块外的
+  // 「if (r && r.status === 'checked-in') loadQuotas(...)」里是自由变量，
+  // 每次签到收尾都抛 ReferenceError（静默、只进 console），那条实时刷新余额从未生效。
+  let r = null;
   try {
     const d = await api('/api/accounts/' + encodeURIComponent(id) + '/checkin', { method: 'POST' });
-    const r = d.results && d.results[0];
+    r = d.results && d.results[0];
     const accObj = state.accounts.find((x) => x.id === id);
     const accLabel = (r && r.account) || (accObj && (accObj.name || accObj.id)) || T('该账号');
     toast(r ? (accLabel + T('：') + (r.status === 'checked-in' ? (r.claimedAmount ? T('领取成功 +') + r.claimedAmount + ' Credits' : (r.message || T('领取成功'))) : (r.error || r.message || r.status))) : d.summary, !(r && r.status === 'failed'));
@@ -7887,7 +7918,7 @@ function switchTab(name) {
   if (name === 'web') {
     const isXhx = state.addProduct === 'xiaohuanxiong';
     $('web-pane-hint').textContent = isXhx
-      ? T('办公小浣熊网页会话登录：在内置窗口登录 office.xiaohuanxiong.com，关闭窗口后自动捕获 raccoon_token（SSO 回调后异步写回，窗口会多等几秒）。扫码登录更稳，推荐优先用扫码。')
+      ? T('办公小浣熊网页会话登录：在内置窗口登录 xiaohuanxiong.com，关闭窗口后自动捕获登录凭据（站点 2026-12 起把这枚凭据改名为 xhx_token，由 API 异步写回，窗口会多等几秒）。扫码登录更稳，推荐优先用扫码。')
       : T('百度搭子网页版登录：在内置无痕窗口完成个人版登录（login.bce.baidu.com），关闭窗口后自动捕获会话——免装客户端，也无需百度 App 扫码。换号请先在账号卡上「清除已存会话」。');
     const bx = $('btn-xhx-web'), bd = $('btn-dumate-web');
     if (bx && bd) { bx.style.display = isXhx ? '' : 'none'; bd.style.display = isXhx ? 'none' : ''; }

@@ -572,7 +572,7 @@ export async function runQuotaPush({ endpoint, key, accounts, fetchImpl, onlySou
   //     四桶构成（每日/每月/奖励/加油包）detailOnly，会话失效（401/code 200001）降级 message 卡。
   const xhxAccounts = (accounts || []).filter((a) => (a.provider === 'xiaohuanxiong' || a.meta?.cookieSiteId === 'xiaohuanxiong') && a.token);
   if (xhxAccounts.length) {
-    const { fetchRaccoonBalance, raccoonSnapshot, buildXhxQuotaPayload } = await import('./xiaohuanxiongClient.js');
+    const { fetchRaccoonBalance, fetchRaccoonClaimQualification, raccoonSnapshot, buildXhxQuotaPayload } = await import('./xiaohuanxiongClient.js');
     for (const a of xhxAccounts) {
       const { source } = buildXhxQuotaPayload(a);
       if (only && !only.includes(source)) continue;
@@ -595,6 +595,16 @@ export async function runQuotaPush({ endpoint, key, accounts, fetchImpl, onlySou
           liveData = { error: err.message };
           probeMark(a, false, err.message);
         }
+        // 顺带读上游「今日已领」权威状态（setting_info.daily_point_claim）落库：
+        // 本地签到记忆只知道「CD 领过」，用户在官网/客户端手动领的那次一律看不见——
+        // 于是面板挂着「未领取」、点「立即签到」又去弹滑块（2026-12-25 用户反馈）。
+        // 额度轮每轮都跑，徽章最迟一轮内翻正；读失败保留旧值（null 不覆盖）。
+        try {
+          const q = await fetchRaccoonClaimQualification(a.token, { fetchImpl });
+          if (q && !q.authExpired && q.status) {
+            persistLive(a, { xhxClaim: { status: q.status, businessDate: q.businessDate || null, points: q.points ?? null, at: new Date().toISOString() } });
+          }
+        } catch { /* 资格端点异常不影响额度卡推送 */ }
       }
       const { payload } = buildXhxQuotaPayload(a, liveData);
       try {

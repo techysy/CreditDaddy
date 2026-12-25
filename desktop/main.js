@@ -775,6 +775,18 @@ function openUpdateUiAndCheck() {
 
 
 /**
+ * 验证码窗口的会话分区：同一验证码场景（prefix+sceneId）固定复用一份持久分区。
+ * 阿里云前端 SDK 会在自己域下留匿名 cookie，那批 cookie 就是它的设备画像来源——
+ * 每轮换一次性分区等于每轮都当「全新设备」，静默验证必被降级成人工滑块。
+ * 分区名只含站点侧公开常量（sceneId/prefix 都写在前端 bundle 里），不含账号信息。
+ */
+function captchaPartition(cfg, tag = '') {
+  const key = String((cfg && (cfg.prefix || '')) + '-' + ((cfg && cfg.sceneId) || 'default'))
+    .replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40);
+  return 'persist:cd-captcha' + (tag ? '-' + tag : '') + '-' + (key || 'default');
+}
+
+/**
  * ZCode 领取用的验证码：隐藏窗口里跑阿里云验证码 SDK。
  * 静默验证（startTracelessVerification）直接通过则全程无感；8 秒未完成或触发风控时把窗口
  * 显示出来让人工完成（最长 2 分钟）。返回 { captchaParam, region }。
@@ -811,7 +823,12 @@ window.initAliyunCaptcha({
     capWin = new BrowserWindow({
       show: false, width: 420, height: 560, title: cfg.title ? Tt(cfg.title) : Tt('完成验证码（ZCode 活动领取）'),
       icon: iconPath(), autoHideMenuBar: true,
-      webPreferences: { session: session.fromPartition('zcap-' + crypto.randomUUID()), contextIsolation: true, sandbox: true },
+      // 会话分区按「验证码场景」固定且持久（persist:）——原先每次 crypto.randomUUID() 开全新
+      // 一次性分区，阿里云侧的匿名 cookie（SDK 请求自己域下的那批）永远攒不起来，设备画像每轮
+      // 都是「全新设备」→ 静默验证必失败、每次都弹人工滑块（官网同账号常能无感通过，
+      // 2026-12-25 用户反馈「网页和客户端都不会安全验证」而 CD 每次都弹）。
+      // 分区键取 prefix+sceneId：不同产品线互不串味，同产品线跨轮次延续。
+      webPreferences: { session: session.fromPartition(captchaPartition(cfg), { cache: false }), contextIsolation: true, sandbox: true },
     });
     capWin.webContents.on('console-message', (e, level, message) => {
       const msg = typeof message === 'string' ? message : (e && e.message) || '';
@@ -1353,20 +1370,24 @@ async function harvestCookieSiteSession(ses, site, slot = 1) {
   // 站点要求特定鉴权 cookie（site.authCookieName：SSO 回调后由 API 异步 set-cookie，
   // 关窗早一拍它还没落地——收割就是空的，daemon 打过去必 401「会话失效」）：
   // 轮询等它最多 8s（每 400ms 一查），等不到就按现状收割（daemon 侧会归为 401 + 日志点名）。
-  const authCookieName = String(site.authCookieName || '');
-  if (authCookieName && !all.some((c) => c.name === authCookieName)) {
+  // authCookieName 支持数组（小浣熊 2026-12-25 把 raccoon_token 改名为 xhx_token）：任一命中即算拿到。
+  const authNames = Array.isArray(site.authCookieName)
+    ? site.authCookieName.map(String).filter(Boolean)
+    : [String(site.authCookieName || '')].filter(Boolean);
+  const hasAuth = (list) => authNames.length === 0 || list.some((c) => authNames.includes(c.name));
+  if (authNames.length && !hasAuth(all)) {
     const deadline = Date.now() + 8000;
     let polled = all;
     while (Date.now() < deadline) {
       await new Promise((r) => setTimeout(r, 400));
       polled = await ses.cookies.get({}).catch(() => []);
-      if (polled.some((c) => c.name === authCookieName)) break;
+      if (hasAuth(polled)) break;
     }
-    if (polled.some((c) => c.name === authCookieName)) {
+    if (hasAuth(polled)) {
       all.length = 0;
       all.push(...polled);
     } else {
-      notify(site.name, Tt('登录凭据（{name}）尚未由站点写回——捕获可能不完整，如卡片显示会话失效请稍后在站点内重新触发一次登录', { name: authCookieName }));
+      notify(site.name, Tt('登录凭据（{name}）尚未由站点写回——捕获可能不完整，如卡片显示会话失效请稍后在站点内重新触发一次登录', { name: authNames.join(' / ') }));
     }
   }
   const cookie = cookieSitesLib.serializeCookies(all);

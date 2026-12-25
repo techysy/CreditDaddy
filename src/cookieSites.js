@@ -179,15 +179,19 @@ export const COOKIE_SITES = [
     name: '办公小浣熊',
     provider: 'xiaohuanxiong',
     label: '办公小浣熊积分余额',
-    loginUrl: 'https://office.xiaohuanxiong.com/home',
-    homeUrl: 'https://office.xiaohuanxiong.com',
+    // 2026-12-25 实测：office 子域已 308 永久跳到主域 /work/home（整站迁到裸域），
+    // 登录窗直接开主域，少一跳；老 URL 仍在 cookieUrls 里兼容历史会话。
+    loginUrl: 'https://xiaohuanxiong.com/work/home',
+    homeUrl: 'https://xiaohuanxiong.com/work/home',
     // ⚠ API 在裸域 xiaohuanxiong.com（office 子域只负责页面，拼错 307 跳登录像会话失效）；
     // token cookie 挂 .xiaohuanxiong.com 父域——cookieUrls 必须两个源都覆盖（issue #27 考古）。
     cookieUrls: ['https://office.xiaohuanxiong.com', 'https://xiaohuanxiong.com'],
     // 余额/签到 API 即探测：带对 cookie 返 200 JSON，错/缺返 401 code 200001
     verify: 'api',
-    // 鉴权主 cookie：SSO 回调后由 API 异步写回，收割时若还没落地则桌面壳轮询等它（8s 上限）
-    authCookieName: 'raccoon_token',
+    // 鉴权主 cookie：SSO 回调后由 API 异步写回，收割时若还没落地则桌面壳轮询等它（8s 上限）。
+    // ⚠️ 2026-12-25 真机实测：站点已把这枚 IAM JWT 改名为 `xhx_token`（老名 raccoon_token 不再写），
+    // 只等老名字会让新号「网页会话」捕获判成未登录——数组形式 = 任一命中即算拿到凭据。
+    authCookieName: ['xhx_token', 'raccoon_token'],
     accountName: '办公小浣熊网页会话',
     hint: '登录 office.xiaohuanxiong.com 后自动抓取积分余额与四桶构成（每日/每月/奖励/加油包），并自动完成每日积分签到（阿里云滑块需人工时提示手动领取）；推送 10Router 只带积分数字，token 只存本机。',
   },
