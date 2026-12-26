@@ -11,7 +11,6 @@ import { startAutoclawResyncWatch } from './tenrouterAccounts.js';
 import { refreshContext } from './accounts.js';
 import { zcodeAutoClaim } from './zcodeAutoClaim.js';
 import { traePrimaryIds } from './traeClient.js';
-import { clearQuotaMark } from './zcodeGateway.js';
 import {
   autoClaimEnabled, autoClaimUntil, enableAutoClaimFor, setAutoClaimEnabled,
   claimIntervalMin, claimWindowMin,
@@ -348,7 +347,6 @@ function runZcodeTick(accountIds, { force = false, manual = false } = {}) {
           if (!outcome) continue;
           if (outcome.status === 'checked-in' || outcome.status === 'partial') {
             claimedIds.push(account.id);
-            await clearQuotaMark(account.id);
           }
           results.push({ accountId: account.id, account: label, provider: 'zcode', status: outcome.status, message: outcome.message });
           const lastResult = { status: outcome.status, message: outcome.message, amount: 0, at: new Date().toISOString() };
@@ -560,8 +558,8 @@ async function runTickInner(opts) {
       }
     });
     await withState((fresh) => {
-      // 只覆盖签到轮自己负责的两个键：state.json 里还有网关写的 zcodeGatewayExhausted，
-      // 拿本轮开头读到的旧快照整份落盘会把别人刚写的东西抹掉
+      // 只覆盖签到轮自己负责的两个键：state.json 里还有别处（如额度耗尽打标 zcodeGatewayExhausted）
+      // 写的键，拿本轮开头读到的旧快照整份落盘会把别人刚写的东西抹掉
       fresh.qoderDailyDone = memo;
       fresh.deviceClaim = deviceClaim;
     });

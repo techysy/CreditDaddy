@@ -52,7 +52,7 @@ const sha = (p) => crypto.createHash('sha256').update(fs.readFileSync(p)).digest
 
   console.log('[A] 包内容物 == 已验代码（逐字节）');
   const cmp = [
-    ['src/zcodeClient.js'], ['src/zcodeGateway.js'], ['src/autoclawClient.js'], ['src/autoclawLocal.js'],
+    ['src/zcodeClient.js'], ['src/autoclawClient.js'], ['src/autoclawLocal.js'],
     ['src/doubaoClient.js'], ['src/doubaoLocal.js'], ['src/usageSync.js'], ['src/tenrouter.js'],
     ['src/tenrouterAccounts.js'], ['src/panel.html'], ['src/daemon.js'], ['src/constants.js'],
     ['announcements.json'], ['src/i18n/en.json'], ['src/i18n/ja.json'], ['src/i18n/ko.json'], ['src/i18n/zh-TW.json'],
@@ -63,6 +63,15 @@ const sha = (p) => crypto.createHash('sha256').update(fs.readFileSync(p)).digest
   const croliLeft = ['src/croliAuth.js', 'src/croliClient.js', 'src/croliLocal.js', 'src/assets/providers/croli.png']
     .filter((f) => fs.existsSync(path.join(INSIDE, f)));
   croliLeft.length ? bad('包内仍残留 croli 文件: ' + croliLeft.join(', ')) : ok('包内无 croli 实现文件（下架确实进包）');
+  // ZCode 体验包接口（本地补全代理）已下架（1.9.0-test.19）：面板不再有开关/弹窗表单，桌面壳不再有备用整链委托
+  const panelA = fs.readFileSync(path.join(INSIDE, 'src', 'panel.html'), 'utf8');
+  !/id="zt-gw"/.test(panelA) && /id="zt-gw-retired"/.test(panelA) ? ok('包内面板 ZCode 页头无「接口」开关，改为下架徽标') : bad('面板仍残留 ZCode 网关开关或缺少下架徽标');
+  !/id="zgw-on"|\/api\/zcode-gateway/.test(panelA) ? ok('包内面板无 ZCode 网关开关/保存请求（下架确实进包）') : bad('面板仍残留 zcode-gateway 开关或 API 调用');
+  const shellPathA = path.join(PKGROOT, 'app', 'main.js');
+  if (fs.existsSync(shellPathA)) {
+    const sh = fs.readFileSync(shellPathA, 'utf8');
+    !/zcodePlanCompletion|ZGW:RESP|zcodeGatewayLan/.test(sh) ? ok('包内桌面壳无 ZCode 网关备用委托与旧局域网判定') : bad('桌面壳仍残留 ZCode 网关代码');
+  }
   const shellSrc = path.join(PKGROOT, 'app', 'main.js');
   const shellA = fs.existsSync(shellSrc) ? fs.readFileSync(shellSrc, 'utf8') : '';
   if (!shellA) { bad('包内桌面壳 main.js 未找到（路径需核对）'); }
@@ -80,155 +89,31 @@ const sha = (p) => crypto.createHash('sha256').update(fs.readFileSync(p)).digest
   try { treeBranch = execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: TREE }).toString().trim(); } catch { /* 无 git 时跳过比对 */ }
   treeBranch === null || bi.branch === treeBranch ? ok('构建身份 branch=' + bi.branch + (treeBranch ? '（与树一致）' : '')) : bad('branch 与树不一致: 包内 ' + bi.branch + ' / 树 ' + treeBranch);
 
-  console.log('[B] ZCode 反代指纹（包内模块 + 桩上游）');
+  console.log('[B] ZCode 体验包接口已下架（1.9.0-test.19）');
   const zc = await imp(path.join(INSIDE, 'src', 'zcodeClient.js'));
-  typeof zc.zcodePlanVersion === 'function' ? ok('包内 zcodePlanVersion 已导出') : bad('包内缺 zcodePlanVersion');
-  const realVer = await zc.zcodePlanVersion().catch(() => 'THROW');
-  info('本机真实探测: ' + JSON.stringify(realVer));
-  if (realVer === 'THROW') bad('zcodePlanVersion 抛异常（必须归 null）');
-  else if (realVer === null) ok('探不到 → 返回 null（随后整体不发版本头）');
-  else if (/^\d+\.\d+\.\d+\.\d+$/.test(realVer)) ok('探测结果是四段 PE 版本 ' + realVer);
-  else bad('探测结果不是四段: ' + realVer);
-  const cached = await zc.zcodePlanVersion();
-  cached === realVer ? ok('二次调用同值（走缓存）') : bad('缓存不稳定 ' + realVer + '→' + cached);
-
-  // ── 桩上游跑包内网关：空信封换号 / 真 Message 转发 / 不发版本头
-  const gw = await imp(path.join(INSIDE, 'src', 'zcodeGateway.js'));
-  const store = await imp(path.join(INSIDE, 'src', 'store.js'));
-  const zcCrypto = await imp(path.join(INSIDE, 'src', 'zcrypto.js'));
+  !('zcodePlanVersion' in zc) ? ok('包内 zcodeClient 已无 plan 补全指纹探测（只服务网关）') : bad('zcodeClient 仍导出 zcodePlanVersion');
   const zauto = await imp(path.join(INSIDE, 'src', 'zcodeAutoClaim.js'));
-  const { EventEmitter } = require('node:events');
-  const { ReadableStream } = require('node:stream/web');
   zauto.setZcodeCaptchaProvider(null);
-  zc._setPlanVersionProbeForTests(async () => '');   // 探不到 → 不发版本头（与既有测试同口径）
-  zc._resetPlanVersionCache(null);
-
-  const secret = zcCrypto.defaultSecret(os.homedir());
-  const encForStore = (plain) => zcCrypto.encryptWithSecret(plain, secret);
-  let currentAccounts = [];
-  let fetchCalls = [];
-  let upstreamQueue = [];
-  const seedAccount = async (id, name) => {
-    currentAccounts.push({ id, name, provider: 'zcode', uid: id, meta: { credentials: { zcodejwttoken: encForStore('jwt-' + id + '-' + 'x'.repeat(200)) } } });
-    await store.saveAccounts(currentAccounts);
-  };
-  const fakeReq = (method, body) => {
-    const req = new EventEmitter();
-    req.method = method; req.socket = { remoteAddress: '127.0.0.1' }; req.headers = {};
-    let started = false;
-    req.on('newListener', (ev) => {
-      if (ev === 'data' && !started) { started = true; process.nextTick(() => { if (body) req.emit('data', Buffer.from(body)); req.emit('end'); }); }
-    });
-    return req;
-  };
-  const captureRes = () => ({
-    status: 0, body: '', headers: null,
-    writeHead(c, h) { this.status = c; this.headers = h; return this; },
-    end(x) { if (x) this.body += x.toString(); return this; },
-    write(x) { this.body += x.toString(); return true; },
-    once() {}, on() {},
-  });
-  globalThis.fetch = async (url, init = {}) => {
-    fetchCalls.push({ url: String(url), headers: init.headers || {}, body: init.body });
-    const next = upstreamQueue.shift();
-    if (!next) throw new Error('no queued upstream response');
-    return {
-      ok: (next.status || 200) < 400, status: next.status || 200,
-      headers: { get: (k) => (String(k).toLowerCase() === 'content-type' ? (next.sse ? 'text/event-stream' : 'application/json') : null) },
-      text: async () => next.body || '',
-      body: new ReadableStream({ start(c) { if (next.body) c.enqueue(Buffer.from(next.body)); c.close(); } }),
-    };
-  };
-  const planCalls = () => fetchCalls.filter((c) => c.url.includes('zcode-plan/anthropic'));
-
-  // 1) 4.2.1 指纹：UA 固定三段，不发版本头，双段 system 前缀幂等保留调用方 system
-  const prefix = JSON.parse(fs.readFileSync(path.join(INSIDE, 'src', 'zcodeSystemPrefix.json'), 'utf8'));
-  await store.saveSettings({ zcodeGateway: true });
-  await seedAccount('v-a', '账号甲');
-  upstreamQueue.push({ status: 200, sse: true, body: 'event: message_start\ndata: {"type":"message_start"}\n\n' });
-  let res = captureRes();
-  await gw.handleGateway(fakeReq('POST', JSON.stringify({ model: 'glm-5.4', system: 'Keep me', messages: [] })), res);
-  const p1 = planCalls()[0];
-  res.status === 200 && /message_start/.test(res.body) ? ok('包内网关出真流（message_start 透传）') : bad('网关未出真流: status=' + res.status + ' body=' + res.body.slice(0, 80));
-  p1 && !('X-ZCode-App-Version' in p1.headers) ? ok('不发 X-ZCode-App-Version（4.2.1 口径）') : bad('发明了版本头: ' + (p1 && JSON.stringify(p1.headers['X-ZCode-App-Version'])));
-  p1 && p1.headers['User-Agent'] === 'ZCode/4.2.1'
-    ? ok('UA = ZCode/4.2.1（三段固定指纹）') : bad('UA 异常: ' + (p1 && p1.headers['User-Agent']));
-  const p1Body = p1 && JSON.parse(p1.body);
-  p1Body && p1Body.system.length === 3 && p1Body.system[0].text === prefix.system[0].text && p1Body.system[1].text === prefix.system[1].text && p1Body.system[2].text === 'Keep me'
-    ? ok('system[0..1] 为 4.2.1 双段前缀，原 system 追加在后') : bad('system 前缀异常: ' + JSON.stringify(p1Body && p1Body.system.map((b) => b.text.slice(0, 40))));
-
-  // 2) 200 空信封 → 不转发假成功，短冷却换号后拿到真流
-  currentAccounts = []; fetchCalls = []; gw.__resetForTests();
-  await seedAccount('v-b', '账号乙'); await seedAccount('v-c', '账号丙');
-  upstreamQueue.push({ status: 200, body: '{"code":0,"msg":"","logid":"202611280641225a347fa82ad1f1d01b3a"}' });
-  upstreamQueue.push({ status: 200, sse: true, body: 'event: message_start\ndata: {"type":"message_start"}\n\n' });
-  res = captureRes();
-  await gw.handleGateway(fakeReq('POST', '{}'), res);
-  res.status === 200 && /message_start/.test(res.body)
-    ? ok('空信封被识别为软拒：不转发 64 字节空壳，换号后拿到真流')
-    : bad('空信封处理失败：status=' + res.status + ' body=' + res.body.slice(0, 90));
-  planCalls().length >= 2 ? ok('软拒触发换号重试（plan 调用 ' + planCalls().length + ' 次）') : bad('未换号，只打了一次');
-  const gst = await gw.gatewayStatus();
-  gst.coolingDetail.some((c) => c.name === '账号乙') ? ok('软拒号进短冷却（不是拉黑，版本换对还能用）') : bad('未短冷却: ' + JSON.stringify(gst.coolingDetail));
-  (gst.dead || []).length === 0 ? ok('空信封未被误判为 JWT 失效拉黑') : bad('误拉黑了账号: ' + JSON.stringify(gst.dead));
-
-  // 3) 非流式真 Message 不误伤
-  currentAccounts = []; fetchCalls = []; gw.__resetForTests();
-  await seedAccount('v-d', '账号丁');
-  upstreamQueue.push({ status: 200, body: JSON.stringify({ id: 'msg_1', type: 'message', role: 'assistant', content: [{ type: 'text', text: 'PONG' }], stop_reason: 'end_turn' }) });
-  res = captureRes();
-  await gw.handleGateway(fakeReq('POST', '{}'), res);
-  res.status === 200 && /PONG/.test(res.body) ? ok('非流式真 Message 原样转发（未误进软拒分支）') : bad('真 Message 被误伤: ' + res.status + ' ' + res.body.slice(0, 80));
-  const gst2 = await gw.gatewayStatus();
-  (gst2.coolingDetail || []).length === 0 ? ok('真 Message 不计冷却') : bad('真 Message 被记冷却');
-
-  // 4) 即使本机探到四段 PE 版本，网关仍发固定 4.2.1 指纹；3012 不误判验证码、原样透传
-  gw.__resetForTests();
-  zc._setPlanVersionProbeForTests(async () => 'stub');
-  zc._resetPlanVersionCache('4.2.1.11467');
-  currentAccounts = []; fetchCalls = [];
-  await seedAccount('v-e', '账号戊');
-  upstreamQueue.push({ status: 200, sse: true, body: 'event: message_start\ndata: {}\n\n' });
-  res = captureRes();
-  await gw.handleGateway(fakeReq('POST', '{}'), res);
-  const p4 = planCalls().slice(-1)[0];
-  p4 && p4.headers['User-Agent'] === 'ZCode/4.2.1' && !('X-ZCode-App-Version' in p4.headers)
-    ? ok('四段 PE 版本不外发，UA 恒为 ZCode/4.2.1') : bad('四段版本漏进头: ' + JSON.stringify(p4 && p4.headers));
-  currentAccounts = []; fetchCalls = [];
-  await seedAccount('v-f', '账号己');
-  const err3012 = '{"code":3012,"msg":"不支持此客户端，请使用官方 ZCode 客户端。"}';
-  upstreamQueue.push({ status: 405, body: err3012 });
-  res = captureRes();
-  await gw.handleGateway(fakeReq('POST', '{}'), res);
-  res.status === 405 && res.body === err3012 && planCalls().length === 1
-    ? ok('3012 原样透传、不误判验证码、不空跑重试') : bad('3012 分类异常: ' + res.status + ' ' + res.body.slice(0, 80));
-  const gst3012 = await gw.gatewayStatus();
-  (gst3012.suspended || []).length === 0 ? ok('旧 3012「不支持此客户端」未误标账号停用') : bad('旧 3012 误标停用: ' + JSON.stringify(gst3012.suspended));
-  // 5) 新 3012「Start Plan 违规代理被停用」：原文留日志、单独打标退出轮换、凭据更新后复活
-  currentAccounts = []; fetchCalls = [];
-  await seedAccount('v-g', '停用号');
-  await seedAccount('v-h', '健康号');
-  const errSuspended = '{"code":3012,"msg":"你的 Start Plan 因违规使用（例如将其代理到非 ZCode 客户端）已被停用。如认为有误，请联系支持。"}';
-  upstreamQueue.push({ status: 405, body: errSuspended });
-  res = captureRes();
-  await gw.handleGateway(fakeReq('POST', '{}'), res);
-  res.status === 405 && res.body === errSuspended
-    ? ok('账号级 3012 原样透传（含中文原因）') : bad('账号级 3012 透传异常: ' + res.status + ' ' + res.body.slice(0, 80));
-  const gstS = await gw.gatewayStatus();
-  (gstS.suspended || []).length === 1 && /违规使用/.test(gstS.suspended[0].reason || '')
-    ? ok('停用号带原文单独打标（不与指纹/拉黑混用）') : bad('停用打标异常: ' + JSON.stringify(gstS.suspended));
-  currentAccounts = []; fetchCalls = [];
-  upstreamQueue.push({ status: 200, sse: true, body: 'event: message_start\ndata: {}\n\n' });
-  await gw.handleGateway(fakeReq('POST', '{}'), captureRes());
-  planCalls().length === 1
-    ? ok('停用号不再参与轮换，剩余号直接服役') : bad('停用号仍被白打或继续轮换');
-  // 凭据更新（模拟重新登录导入，换新 JWT）：停用号自动复活回到轮换
-  await seedAccount('v-g2', '停用号复活着');
-  const gstRevived = await gw.gatewayStatus();
-  (gstRevived.suspended || []).length === 0
-    ? ok('凭据更新后停用标记自动解除') : bad('凭据更新后仍被停用标记挡住: ' + JSON.stringify(gstRevived.suspended));
-  zc._setPlanVersionProbeForTests(async () => '');
-  globalThis.fetch = realFetchGlobal;   // 还原真 fetch，否则后面起服务端打不了接口
+  const gw = await imp(path.join(INSIDE, 'src', 'zcodeGateway.js'));
+  {
+    const { EventEmitter } = require('node:events');
+    const fakeReq = (method) => { const req = new EventEmitter(); req.method = method; req.socket = { remoteAddress: '127.0.0.1' }; req.headers = {}; return req; };
+    const captureRes = () => ({ status: 0, body: '', writeHead(c, h) { this.status = c; this.headers = h; return this; }, end(x) { if (x) this.body += x.toString(); return this; }, write(x) { this.body += x.toString(); return true; }, once() {}, on() {} });
+    const calls0 = [];
+    const realFetch0 = globalThis.fetch;
+    globalThis.fetch = async (url) => { calls0.push(String(url)); throw new Error('网关已下架，不应打上游'); };
+    try {
+      const r = captureRes();
+      await gw.handleGateway(fakeReq('POST'), r);
+      r.status === 410 && /已下架/.test(r.body) ? ok('包内 handleGateway 恒回 410 + 下架说明') : bad('handleGateway 未下架: ' + r.status + ' ' + r.body.slice(0, 80));
+      calls0.length === 0 ? ok('handleGateway 不再打任何上游') : bad('handleGateway 仍打上游: ' + calls0.join(','));
+      const rm = captureRes();
+      await gw.handleGateway(fakeReq('GET'), rm, { models: true });
+      rm.status === 410 ? ok('GET /v1/models 同样 410（不再给模型清单）') : bad('models 未下架: ' + rm.status);
+      const gs = await gw.gatewayStatus();
+      gs.retired === true && gs.enabled === false && gs.lan === false ? ok('gatewayStatus 只回下架状态（enabled/lan 恒 false）') : bad('gatewayStatus 形状异常: ' + JSON.stringify(gs).slice(0, 120));
+    } finally { globalThis.fetch = realFetch0; }
+  }
 
   console.log('[C] 邀请 / 活动页仅查看窗');
   const ac = await imp(path.join(INSIDE, 'src', 'autoclawClient.js'));
@@ -337,6 +222,7 @@ const sha = (p) => crypto.createHash('sha256').update(fs.readFileSync(p)).digest
 
   console.log('[F] 起包内服务端实测（独立临时 HOME + 系统分配端口）');
   const daemon = await imp(path.join(INSIDE, 'src', 'daemon.js'));
+  const store = await imp(path.join(INSIDE, 'src', 'store.js'));
   await store.withAccounts((list) => {
     list.push({ id: 'legacy-croli-v', provider: 'croli', token: 'legacy-jwt', label: 'V-Croli', createdAt: new Date().toISOString(), meta: {} });
     return list;
@@ -353,6 +239,17 @@ const sha = (p) => crypto.createHash('sha256').update(fs.readFileSync(p)).digest
     cr ? ok('残留 croli 账号仍能列出（不删数据）') : bad('残留 croli 账号丢失');
     cr && cr.product === 'croli' ? ok('面板口径 product = croli（未落兜底）') : bad('product 异常: ' + (cr && cr.product));
     const rq = await fetch(base + '/api/accounts/legacy-croli-v/quota');
+    // ZCode 体验包接口已下架：数据面路由摘除（404，GET/POST 都不再进网关），管理 API 回 410
+    for (const [m, p] of [['POST', '/gateway/zcode/v1/messages'], ['GET', '/gateway/zcode/v1/models'], ['POST', '/gateway/v1/messages'], ['POST', '/v1/messages']]) {
+      const rr = await fetch(base + p, { method: m, body: m === 'POST' ? '{}' : undefined });
+      rr.status === 404 ? ok('数据面 ' + m + ' ' + p + ' 已摘除（404）') : bad(m + ' ' + p + ' 仍可达: ' + rr.status);
+    }
+    const gget = await fetch(base + '/api/zcode-gateway');
+    gget.status === 410 ? ok('GET /api/zcode-gateway 回 410（管理 API 已下架）') : bad('GET /api/zcode-gateway 状态异常: ' + gget.status);
+    const gput = await fetch(base + '/api/zcode-gateway', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ enabled: true }) });
+    gput.status === 410 ? ok('PUT /api/zcode-gateway 回 410（无法再打开网关）') : bad('PUT /api/zcode-gateway 状态异常: ' + gput.status);
+    const mm = await fetch(base + '/gateway/minimax/v1/models');
+    mm.status === 503 || mm.status === 200 ? ok('MiniMax 网关路由不受影响（' + mm.status + '）') : bad('MiniMax 网关路由被误伤: ' + mm.status);
     rq.status === 410 ? ok('额度路由如实回 410（不崩、不装成功）') : bad('额度状态异常: ' + rq.status);
     const rb = await rq.json().catch(() => ({}));
     rb.error ? info('410 文案: ' + rb.error) : null;
@@ -382,11 +279,12 @@ const sha = (p) => crypto.createHash('sha256').update(fs.readFileSync(p)).digest
     const all = items.map((x) => x.title + x.body).join('\n');
     !/Croli.*(下架|退休)/.test(all) ? ok('随包公告不挂「Croli 已下架」') : bad('随包公告仍挂 Croli 下架条');
     /妙手|CatPaw/.test(all) && !/Croli/.test(all) ? ok('10R 用量清单不再提 Croli') : bad('10R 联动条仍列 Croli（下架后属误导）');
+    items.some((x) => x.id === '2026-12-26-zcode-gateway-retired') ? ok('随包公告含 ZCode 体验包接口下架提醒') : bad('随包公告缺 ZCode 网关下架条');
   }
 
   console.log('[H] 四语词典在场');
   const KEYS = ['豆包官方对这个账号做了临时风控（code 710010702）：不是 CreditDaddy 出错，也不是账号失效',
-    '今日被风控', '打开活动页', '{label} 上游 200 空信封（版本指纹被软拒），短冷却:{snippet}',
+    '今日被风控', '打开活动页', 'ZCode 体验包接口已下架', '体验包接口已下架',
     '用我的 AutoClaw 邀请码 {code} 注册，一起领积分：{link}'];
   for (const l of ['en', 'ja', 'ko', 'zh-TW']) {
     const j = JSON.parse(fs.readFileSync(path.join(INSIDE, 'src', 'i18n', l + '.json'), 'utf8'));

@@ -99,7 +99,6 @@ import { detectQwenworkApps, readQwenworkAppAccounts, switchTo as qwenworkSwitch
 import { detectQuwork, quworkLiveAccount, quworkCurrentUid } from './quworkLocal.js';
 import { umidInfo, installUmid } from './qoderUmid.js';
 import * as tenrouter from './tenrouter.js';
-import * as zcodeGateway from './zcodeGateway.js';
 import { startDeviceFlow, pollDeviceFlow, completeLoginFromCallback, submitDeviceCallback, LOGIN_KINDS } from './authDevice.js';
 import { detectInstalls, scanLocalTokens, putCandidate, peekCandidate } from './localDetect.js';
 import { PROVIDER_LABEL, APP_VERSION, PROVIDERS, PROJECT_URL } from './constants.js';
@@ -911,7 +910,6 @@ async function handleApi(req, res, url) {
     });
     if (!removed) return json(res, 404, { error: '账号不存在' });
     // 网关侧的轮换/冷却/粘滞状态同步清掉：账号 id 每次导入都是新 UUID，残留条目永远无人触碰
-    try { zcodeGateway.forgetAccount(removed.id); } catch {}
     try { traeGateway.forgetAccount(removed.id); } catch {}
     try { minimaxGateway.forgetAccount(removed.id); } catch {}
     try { (await import('./zcodeAutoClaim.js')).forgetAccount(removed.id); } catch {}
@@ -1079,7 +1077,6 @@ async function handleApi(req, res, url) {
         region: typeof body.region === 'string' ? body.region : '',
       });
       logger.info('DAEMON', 'ZCode {name} 领取成功:{plan}', { name: account.name || account.id, plan: outcome.planName });
-      await zcodeGateway.clearQuotaMark(account.id);
       await withAccounts((list) => {
         const cur = list.find((a) => a.id === account.id);
         if (cur) cur.lastResult = { status: 'checked-in', message: `已领取：${outcome.planName}`, amount: 0, at: new Date().toISOString() };
@@ -1338,31 +1335,13 @@ async function handleApi(req, res, url) {
   // 网络出口偏好（全局——Qoder/ZCode/cookie 探测等全部出口都走它）：默认「直连优先、代理兜底」，
   // 可切「代理优先、直连兜底」；代理地址可面板配置（存 zcode-net.json，0600；键名 zcode 前缀是历史遗留）
   // 自动领取开启时附带 1 小时时限（autoClaimUntil），到期调度器自动关闭并停止轮询
-  if (p === '/api/zcode-gateway' && method === 'GET') {
-    return json(res, 200, await zcodeGateway.gatewayStatus());
-  }
-  if (p === '/api/zcode-gateway' && method === 'PUT') {
-    const body = await readBody(req).catch(() => ({}));
-    if (body?.enabled !== undefined) await zcodeGateway.setGatewayEnabled(body.enabled === true);
-    if (body?.lan !== undefined || body?.allow !== undefined) {
-      const patch = {};
-      if (body?.lan !== undefined) patch.zcodeGatewayLan = body.lan === true;
-      if (body?.allow !== undefined) {
-        if (!Array.isArray(body.allow)) return json(res, 400, { error: 'allow 需为字符串数组' });
-        const cleaned = [...new Set(body.allow.map((x) => String(x || '').trim()).filter(Boolean))];
-        if (cleaned.some((x) => /[^\w.*:-]/.test(x))) return json(res, 400, { error: '白名单条目只能是 IP / 主机名（支持 192.168.31.* 通配）' });
-        patch.zcodeGatewayAllow = cleaned;
-      }
-      await (await import('./store.js')).saveSettings(patch);
-      const lanNow = patch.zcodeGatewayLan ?? (await (await import('./store.js')).loadSettings()).zcodeGatewayLan === true;
-      const allowText = patch.zcodeGatewayAllow ? patch.zcodeGatewayAllow.join(', ') : '';
-      logger.info('DAEMON', 'ZCode 网关局域网:{state}{allow}(绑定改动重启后生效)', { state: lanNow ? '开' : '关(仅本机)', allow: allowText ? ',白名单:{list}' : '', list: allowText || '' });
-    }
-    return json(res, 200, await zcodeGateway.gatewayStatus());
-  }
   if (p === '/api/i18n' && method === 'GET') {
     const locale = getLocale();
     return json(res, 200, { locale, dict: await loadDict(locale) });
+  }
+  // ZCode 体验包接口已下架（2026-12-26，1.9.0-test.19）：管理 API 摘除，任何方法一律 410 + 下架说明
+  if (p === '/api/zcode-gateway') {
+    return json(res, 410, { error: 'ZCode 体验包接口已下架：上游 Start Plan 禁止代理到非官方客户端，违规会被停用账号。ZCode 的签到、活动领取、额度与用量同步不受影响。', retired: true });
   }
   // MiniMax 本地网关控制
   if (p === '/api/minimax-gateway' && method === 'GET') {
@@ -3474,19 +3453,6 @@ export async function startDaemon(port = DEFAULT_PORT, host = '127.0.0.1') {
       if (denied) {
         logger.warn('DAEMON', '拒绝请求 {method} {path}:{denied}(Host={host} Origin={origin})', { method: req.method, path: url.pathname, denied, host: req.headers.host || '', origin: req.headers.origin || '' });
         return json(res, 403, { error: denied });
-      }
-      // ZCode 免费额度网关（数据面，先于面板路由；仅本机回路，见 zcodeGateway.js）。
-      // 规范路径带品牌段 /gateway/zcode/v1/messages，与 minimax/trae 网关命名一致，也是
-      // gatewayStatus() 展示的 endpoint。/gateway/v1/messages 与 /v1/messages 为旧别名，
-      // 保留向后兼容：/v1/messages 与 zcode-api 端点同形，10router 的 zcode-free 供应商
-      // 只需换 host:port 即可在 CreditDaddy 网关与 zcode-api 之间切换。
-      if (
-        url.pathname === '/gateway/zcode/v1/messages'
-        || url.pathname === '/gateway/v1/messages'
-        || url.pathname === '/v1/messages'
-        || url.pathname === '/gateway/zcode/v1/models'
-      ) {
-        return await zcodeGateway.handleGateway(req, res, { models: url.pathname.endsWith('/v1/models') });
       }
       // MiniMax Code 本地 Anthropic 兼容网关
       if (url.pathname === '/gateway/minimax/v1/messages' || url.pathname === '/gateway/minimax/v1/models') {

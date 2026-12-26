@@ -1355,7 +1355,7 @@
           </span>
           <span id="z-actions" style="display:none">
             <button class="btn" id="zt-ac"></button>
-            <button class="btn" id="zt-gw"></button>
+            <span class="pill" id="zt-gw-retired" title="ZCode 体验包接口（本地补全代理）已下架：上游 Start Plan 禁止代理到非官方客户端，违规会被停用账号">体验包接口已下架</span>
             <button class="btn" id="zt-open" style="display:none"></button>
           </span>
           <span id="t-actions" style="display:none">
@@ -2062,21 +2062,14 @@
   </div>
 </div>
 
-<!-- ZCode 体验包接口 -->
+<!-- ZCode 体验包接口（已下架，仅说明） -->
 <div class="mask" id="m-zgw">
   <div class="modal sm">
-    <div class="modal-title"><span data-i18n="ZCode 体验包接口">ZCode 体验包接口</span><button class="close" data-close>✕</button></div>
+    <div class="modal-title"><span data-i18n="ZCode 体验包接口已下架">ZCode 体验包接口已下架</span><button class="close" data-close>✕</button></div>
     <div class="hint" id="zgw-url" style="margin-bottom:10px"></div>
-    <div class="field">
-      <label class="check"><input type="checkbox" id="zgw-on"> 启用体验包接口（/gateway/zcode/v1/messages）</label>
-    </div>
-    <div class="field" id="zgw-lan-fields">
-      <label class="check"><input type="checkbox" id="zgw-lan"> 对局域网开放（重启后绑定 0.0.0.0）</label>
-      <label>IP 白名单（每行一个，支持 192.168.31.* 通配）</label>
-      <textarea class="input" id="zgw-allow" rows="4" placeholder="192.168.31.101"></textarea>
-    </div>
-    <div class="hint">开启后，领到的体验包额度变成本机的一个补全接口——10Router 建一个 anthropic-compatible 节点指向本机 <code>/gateway/zcode/v1/messages</code> 即可调用（需要桌面版，隐藏窗口过验证码）。白名单内的机器<b>免密直连</b>：10Router 的 zcode-free 本就是免授权供应商，把 10Router 服务地址的 IP 加白即可；白名单外的请求一律拒绝。本机回环（127.0.0.1）始终放行。</div>
-    <div class="modal-actions"><button class="btn" data-close>取消</button><button class="btn primary" id="zgw-ok">保存</button></div>
+    <div class="hint">上游 Start Plan 禁止把额度代理到非 ZCode 客户端，违规代理会被直接停用账号（3012）。本版起 CreditDaddy 不再提供这个本地补全接口：/gateway/zcode/v1/messages 已下线，10Router 的 zcode-free 节点指向本机时会收到 410。</div>
+    <div class="hint" style="margin-top:6px">ZCode 的签到、活动领取、额度查询与用量同步不受影响，照常可用。</div>
+    <div class="modal-actions"><button class="btn primary" data-close>好的</button></div>
   </div>
 </div>
 
@@ -2162,8 +2155,10 @@ const I = {
   eye: svg('<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>'),
   eyeOff: svg('<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/>'),
   plus: svg('<path d="M12 5v14M5 12h14"/>'),
-  upload: svg('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/>'),
-  download: svg('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/>'),
+  // 导入 / 导出：2026-12-26 用户反馈旧图标（托盘 + 箭头）像「上传 / 下载」，且与设置里的备份入口混用。
+  // 重绘为有方向的文档图标——导入 = 箭头指进文档（文件内容进入本机），导出 = 箭头指离文档（本机数据写出）。
+  upload: svg('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M12 18v-7"/><path d="M9 14l3-3 3 3"/>'),
+  download: svg('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M12 11v7"/><path d="M9 15l3 3 3-3"/>'),
   sun: svg('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'),
   moon: svg('<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>'),
   // 调色板：狂野派主题的标识（Lucide palette）
@@ -2963,7 +2958,7 @@ function initTheme() {
   if (hmAp && !hmAp.querySelector('svg')) hmAp.innerHTML = I.palette + hmAp.innerHTML;
   withIcon('hm-google', googleMark);
   withIcon('hm-client-dirs', I.folder);
-  withIcon('hm-backup', I.download);
+  withIcon('hm-backup', svg('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/>'));
   withIcon('hm-update', I.refresh);
   withIcon('changelog-brief-btn', I.book);
   withIcon('hm-home', I.github);      // 由头部独立图标收进「关于」分区
@@ -3643,11 +3638,6 @@ function cardHtml(a) {
     + (isCurrent && !credit.includes('class="pill cur"') ? (a.product === 'workbuddy' && a.codebuddyIdeFlavor
       ? '<span class="pill cur" title="' + esc(T('CodeBuddy IDE 当前账号')) + '">' + esc(T('IDE 当前')) + '</span>'
       : '<span class="pill cur" title="' + esc(CLIENT_LABEL[a.product] ? T(CLIENT_LABEL[a.product]) : '') + T(' 客户端当前登录的账号">客户端当前</span>')) : '')
-    + (a.product === 'zcode' && gatewaySuspendedOf(a)
-      ? '<span class="pill fail" title="' + esc(gatewaySuspendedOf(a).reason || '') + '">' + esc(T('已停用：{reason}', { reason: gatewaySuspendedOf(a).reason || '3012' })) + '</span>' : '')
-    + (a.product === 'zcode' && isGatewayCurrent(a) ? (zgwAccountCount() > 1
-      ? T('<span class="pill gw" title="体验包接口最近 30 分钟内服役过的账号（{n} 个 ZCode 账号按轮转分摊请求，每个请求换一个，与客户端登录无关）">接口使用中</span>', { n: zgwAccountCount() })
-      : T('<span class="pill gw" title="体验包接口最近 30 分钟内服役过的账号（多账号时按轮转自动选择，与客户端登录无关）">接口使用中</span>')) : '')
     + (a.product === 'minimax' && isMiniMaxGatewayCurrent(a) ? T('<span class="pill gw" title="本地接口最近 30 分钟内服役过的账号（多账号时按轮转自动选择，与客户端登录无关）">接口使用中</span>') : '')
     + (a.product === 'trae' && isTraeGatewayCurrent(a) ? T('<span class="pill gw" title="本地接口最近 30 分钟内服役过的账号（多账号时按轮转自动选择，与客户端登录无关）">接口使用中</span>') : '')
     + (a.isPat ? '<span class="badge">PAT</span>' : '')
@@ -3700,20 +3690,6 @@ const currentUidOf = (prod) => state.status && (prod === 'workbuddy' ? state.sta
  * 最新在前、去重、封 4 个）。会话粘滞（sticky）下同一段会话始终打同一个号、新会话轮到下一个号——
  * 「最近服役」往往不止一个账号，只亮 lastAccount 会漏掉仍在粘滞窗口内服役的号（用户实测反馈）。
  */
-/** 网关侧打标的「Start Plan 已停用」账号（3012 账号级封禁），按 id 或展示名对齐 */
-function gatewaySuspendedOf(a) {
-  return (state.zGatewaySuspended || []).find((s) => s && (s.id === a.id || s.name === (a.name || a.uid || a.id))) || null;
-}
-function isGatewayCurrent(a) {
-  const st = state.zGatewayStats;
-  if (!st) return false;
-  const names = Array.isArray(st.recentAccounts) && st.recentAccounts.length ? st.recentAccounts : (st.lastAccount ? [st.lastAccount] : []);
-  return names.some((last) => last && (a.name === last || a.uid === last || a.id === last));
-}
-/** 网关账号总数（多账号时徽标注明「轮转中」，避免用户以为只有一个号在服役） */
-function zgwAccountCount() {
-  return state.accounts.filter((a) => a.product === 'zcode').length;
-}
 /** 「接口使用中」的窗口：只亮近 30 分钟内真正服役过的号（2026-11-07 用户反馈：
  *  无时间衰减时调用过一次的号永远挂着徽章）。ZCode 的 recentAccounts 由网关侧按窗口过滤；
  *  MiniMax / Trae 只有单槽 lastAccount，按 lastAccountAt 在面板侧卡窗口。 */
@@ -3921,7 +3897,6 @@ function renderProd() {
     const acOn = state.zAutoClaim === true;
     const dp = state.zDailyPlan || null;
     const dpOn = dp && dp.enabled === true;
-    const gwOn = state.zGateway === true;
     // 状态灯双源：运行窗口（zAutoClaim）或每日计划已排（dpOn）都点亮——
     // 「保存并启用」后窗口 60 分钟就到期熄灯，但计划还挂着；只有灯不反映它，用户无法分辨
     // 复选框是否生效（2026-11-17 实测反馈）。计划带下次触发时刻进 tooltip。
@@ -3948,8 +3923,6 @@ function renderProd() {
       : dpOn ? T('每日定时已排：') + (zacWeekSummary(dp.week) || T('每天 ') + String(dp.hour).padStart(2, '0') + ':' + String(dp.minute).padStart(2, '0')) + T(' 自动开跑一轮')
         + (dp.nextRunAt ? T('，下次 ') + esc(fmtTime(dp.nextRunAt).slice(5, 16)) : '') + T('（已保存即生效，无需「启用」）') + T('——点我调整')
       : T('自动领取已关闭——点我排每日定时，或立即开跑');
-    $('zt-gw').innerHTML = dot(gwOn) + T('接口') + (gwOn && state.zGatewayLan === true ? T('·局域网') : '');
-    $('zt-gw').title = T('体验包接口：开关、局域网开放与 IP 白名单');
     const zc = (state.status && state.status.zcodeClient) || {};
     const canOpen = zc.installed && window.creditdaddy && typeof window.creditdaddy.openZcodeClient === 'function';
     $('zt-open').style.display = canOpen ? '' : 'none';
@@ -4556,23 +4529,9 @@ document.addEventListener('click', async (e) => {
     openModal('m-zac');
     return;
   }
-  if (e.target.closest('#zt-gw')) {
-    // 体验包接口弹窗：开关 + 局域网 + 白名单一次设置；白名单默认预填 10Router 服务地址的主机
-    $('zgw-on').checked = state.zGateway === true;
-    $('zgw-lan').checked = state.zGatewayLan === true;
-    const allow = Array.isArray(state.zGatewayAllow) ? state.zGatewayAllow : [];
-    $('zgw-allow').value = (allow.length ? allow : (state.zGatewaySuggest ? [state.zGatewaySuggest] : [])).join('\n');
-    const st = state.zGatewayStats;
-    const suspended = Array.isArray(state.zGatewaySuspended) ? state.zGatewaySuspended : [];
-    $('zgw-url').innerHTML = T('接口地址 <code>POST http://127.0.0.1:') + location.port + T('/gateway/zcode/v1/messages</code>（局域网开放时把 127.0.0.1 换成本机 IP）')
-      + (st && st.lastCallAt
-        ? T('<br>最近调用 ') + esc(String(st.lastCallAt).slice(11, 19)) + T(' · 共 ') + st.calls + T(' 次') + (st.lastAccount ? T(' · 最后用号 ') + esc(st.lastAccount) : '')
-        : T('<br>尚未有调用'))
-      + (suspended.length ? T('<br><b>Start Plan 已停用（{n} 个）</b>：', { n: suspended.length })
-        + suspended.map((s) => esc(s.name) + T('：') + esc(s.reason || '')).join('<br>')
-        + '<br>' + T('上游已判定该账号违规代理（3012），改代码无法解封；联系 ZCode 支持申诉或换号，凭据更新后自动解除标记。') : '')
-      + '<br><span class="hint">' + esc(T('开始使用体验包接口前请知悉：ZCode Start Plan 禁止代理到非官方客户端，账号可能被上游停用（3012），只能申诉或换号，改代码无法绕过。降低风险：仅本机使用、关掉局域网开放、减少轮换与并发。')) + '</span>';
-    syncZgwLanFields();
+  if (e.target.closest('#zt-gw-retired')) {
+    // ZCode 体验包接口已下架（2026-12-26）：只给下架说明，不再有开关 / 局域网 / 白名单
+    $('zgw-url').innerHTML = T('体验包接口（本地补全代理）已于 1.9.0-test.19 下架，开关、局域网开放与 IP 白名单一并移除。');
     openModal('m-zgw');
     return;
   }
@@ -4670,18 +4629,8 @@ async function loadZNet() {
   } catch (e) {}
 }
 async function loadZGateway() {
-  try {
-    const d = await api('/api/zcode-gateway');
-    state.zGateway = d.enabled === true;
-    state.zGatewayLan = d.lan === true;
-    state.zGatewayAllow = d.allow || [];
-    state.zGatewaySuggest = d.suggestAllow || '';
-    state.zGatewayHasCaptcha = d.hasCaptcha === true;
-    state.zGatewayStats = d.stats || null;
-    state.zGatewaySuspended = d.suspended || [];
-    if (state.view === 'zcode') { renderStatus(); render(); }
-    applyLogTabs();   // 网关开关变化影响日志标签显隐
-  } catch (e) {}
+  // ZCode 体验包接口已下架（1.9.0-test.19）：不再读网关状态接口，日志标签与运行行都不再出现
+  state.zGateway = false;
 }
 async function loadMGateway() {
   try {
@@ -5869,12 +5818,7 @@ function renderTenrouter() {
       : '<div class="empty">' + T('加载中…') + '</div>';
     return;
   }
-  const gwLine = state.zGateway === true
-    ? T('<div class="gw-line"><span class="dot on pulse"></span> ZCode 体验包接口运行中')
-      + (state.zGatewayStats && state.zGatewayStats.lastCallAt ? T(' · 最近调用 ') + esc(String(state.zGatewayStats.lastCallAt).slice(11, 19)) + ' · ' + state.zGatewayStats.calls + T(' 次 · 最后用号 ') + esc(state.zGatewayStats.lastAccount || '-') : T(' · 尚未有调用'))
-      + T(' · 模型 <code>zcode-free/glm-5.3-flash</code></div>')
-    : '';
-  if (!c.configured) { box.innerHTML = gwLine + trSetupHtml(); return; }
+  if (!c.configured) { box.innerHTML = trSetupHtml(); return; }
   const list = (tr.quotas && tr.quotas.connections) || [];
   const low = list.filter((x) => x.isActive && !x.error && quotaLow(x)).length;
   const failed = list.filter((x) => x.error).length;
@@ -6213,7 +6157,7 @@ function applyLogTabs() {
   document.querySelectorAll('#log-tabs button').forEach((b) => {
     const t = b.dataset.logTab;
     let show = true;
-    if (t === 'zcode') show = Boolean(state.zGateway);
+    if (t === 'zcode') show = false;   // ZCode 体验包接口已下架（1.9.0-test.19），不再有 ZCODE-GW 调用日志
     if (t === 'minimax') show = Boolean(state.mGateway);
     if (t === 'trae') show = Boolean(state.tGateway);
     b.style.display = show ? '' : 'none';
@@ -7801,30 +7745,6 @@ $('zac-off').addEventListener('click', async () => {
     toast((state.zDailyPlan || {}).enabled === true
       ? T('单次窗口已停止；每日定时计划保留（明天到点照常开跑）')
       : T('单次窗口已停止'));
-  } catch (err) { toast(err.message, false); }
-});
-
-// ZCode 体验包接口：开关 + 局域网开放 + 免密 IP 白名单一次保存
-function syncZgwLanFields() {
-  const off = !$('zgw-on').checked;
-  $('zgw-lan-fields').querySelectorAll('input, textarea').forEach((el) => { el.disabled = off; });
-  $('zgw-lan-fields').style.opacity = off ? '.45' : '';
-}
-$('zgw-on').addEventListener('change', syncZgwLanFields);
-$('zgw-ok').addEventListener('click', async () => {
-  const allow = $('zgw-allow').value.split('\n').map((x) => x.trim()).filter(Boolean);
-  const oldLan = state.zGatewayLan;
-  try {
-    const r = await api('/api/zcode-gateway', { method: 'PUT', json: { enabled: $('zgw-on').checked, lan: $('zgw-lan').checked, allow } });
-    state.zGateway = r.enabled === true;
-    state.zGatewayLan = r.lan === true;
-    state.zGatewayAllow = r.allow || [];
-    state.zGatewaySuspended = r.suspended || [];
-    renderStatus(); render();
-    closeModal('m-zgw');
-    if (await maybePromptRestartForLan(oldLan, state.zGatewayLan)) return;
-    toast(T('体验包接口：') + (r.enabled ? T('已开启') : T('已关闭'))
-      + (r.enabled && r.lan ? T('，局域网开放') + (r.allow && r.allow.length ? T('，白名单 ') + r.allow.join(T('、')) : T('，白名单为空——白名单外需虚拟 key')) + T('；绑定改动重启后生效') : ''));
   } catch (err) { toast(err.message, false); }
 });
 

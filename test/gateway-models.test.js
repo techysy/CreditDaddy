@@ -1,5 +1,6 @@
 /**
- * issue #82：三条本地 Anthropic 兼容网关各自的 GET /v1/models。
+ * issue #82：本地 Anthropic 兼容网关各自的 GET /v1/models。
+ * 注：ZCode 体验包接口已于 1.9.0-test.19 下架（数据面路由摘除，见 daemon-listen 用例），这里只验 MiniMax / Trae。
  * 两层验证：
  *   ① daemon 真实路由（起真实 HTTP 服务，钉住 daemon.js 的路径注册与 405/503 语义）；
  *   ② 各网关模块级（fakeReq 的 socket.remoteAddress 模拟局域网来源，钉住 LAN 白名单与回环放行）。
@@ -18,18 +19,15 @@ const { startDaemon } = await import('../src/daemon.js');
 const { saveSettings, loadSettings } = await import('../src/store.js');
 const { closeArchiveStream } = await import('../src/logger.js');
 const minimaxGw = await import('../src/minimaxGateway.js');
-const zcodeGw = await import('../src/zcodeGateway.js');
 const traeGw = await import('../src/traeGateway.js');
 
 const MODULES = {
   minimax: { mod: minimaxGw, setting: 'minimaxGateway' },
-  zcode: { mod: zcodeGw, setting: 'zcodeGateway' },
   trae: { mod: traeGw, setting: 'traeGateway' },
 };
 
 const CASES = [
   { name: 'minimax', expected: minimaxGw.GATEWAY_MODELS },
-  { name: 'zcode', expected: zcodeGw.GATEWAY_MODELS },
   { name: 'trae', expected: traeGw.GATEWAY_MODELS },
 ];
 
