@@ -31,7 +31,6 @@
   " · 最后用号 ": " · last account ",
   " · 最近调用 ": " · recent calls ",
   " · 有效期至 ": " · valid until ",
-  " · 模型 <code>zcode-free/glm-5.3-flash</code></div>": " · Model <code>zcode-free/glm-5.3-flash</code></div>",
   " · 现金 ¥ ": " · Cash ¥ ",
   " · 赠送 ¥ ": " · Gift ¥ ",
   " · 连续 ": " · streak ",
@@ -233,7 +232,6 @@
   "<div class=\"empty\">10Router 里还没有可查额度的供应商连接（OAuth 或支持额度查询的 API Key）。</div>": "<div class=\"empty\">No quota-readable vendor connections in 10Router yet (OAuth or a quota-capable API Key).</div>",
   "<div class=\"empty\">正在读取 10Router 供应商额度…</div>": "<div class=\"empty\">Loading 10Router vendor quotas…</div>",
   "<div class=\"empty\">没有可显示的供应商（可在「设置」里关掉隐藏）</div>": "<div class=\"empty\">No vendors to display (you can disable hiding in \"Settings\")</div>",
-  "<div class=\"gw-line\"><span class=\"dot on pulse\"></span> ZCode 体验包接口运行中": "<div class=\"gw-line\"><span class=\"dot on pulse\"></span> ZCode trial-pack endpoint running",
   "<div class=\"hint\" style=\"color:var(--err)\">扫描失败：": "<div class=\"hint\" style=\"color:var(--err)\">Scan failed:",
   "<div class=\"hint\" style=\"color:var(--err)\">检查更新失败：": "<div class=\"hint\" style=\"color:var(--err)\">Update check failed:",
   "<div class=\"hint\" style=\"color:var(--err)\">读取失败：": "<div class=\"hint\" style=\"color:var(--err)\">Read failed:",
@@ -697,7 +695,6 @@
   "ZCode 活动领取默认关闭，可在 ZCode 页「自动领取计划」里开启并配置轮询周期": "ZCode activity claim is off by default; enable it and set the polling interval in the ZCode page's \"Auto-claim schedule\"",
   "ZCode 登录初始化失败：": "ZCode login init failed: ",
   "ZCode 登录初始化返回了非 https 授权地址": "ZCode login init returned a non-HTTPS authorization URL",
-  "ZCode 网关": "ZCode gateway",
   "ZCode 自动领取:已关闭": "ZCode auto-claim: off",
   "ZCode 自动领取已关闭": "ZCode auto-claim is off",
   "ZCode 自动领取计划": "ZCode auto-claim schedule",
@@ -889,7 +886,6 @@
   "{n} 个账号": "{n} account(s)",
   "{reason}（上游 code {code}）": "{reason} (upstream code {code})",
   "{used}/{limit} 名额": "{used}/{limit} slots",
-  "· 「10Router 本机」= 本机 10Router 实例自己记的账（如 zcode-free 经它中转的行）同步到聚合端；地址指向本机时自动跳过，避免自己导自己</div>": "· \"10Router local\" = syncs the ledger recorded by the local 10Router instance itself (e.g. zcode-free rows relayed through it) to the aggregator; automatically skipped when the address points to this machine, to avoid importing itself</div>",
   "· 把本机 ZCode / OpenCode / mirasim / 小米 MiMo / 千问办公 / 10Router 的用量同步进 10Router 的用量统计（同 10router-sync 插件，自动每小时一次）<br>": "· Sync usage from this machine's ZCode / OpenCode / mirasim / Xiaomi MiMo / QwenWork / 10Router into 10Router's usage stats (like the 10router-sync plugin, automatically once an hour)<br>",
   "· 「千问办公」= 本机 QwenWork 双线各一份逐轮账本（国际版 ~/.qwenwork、国内版 ~/.qwenworkcn），按 assistant 消息逐次调用入账，行上按 qwenwork- / qwenwork-cn- 前缀区分归属，刚完成的调用等定型再入账<br>": "· \"QwenWork\" = the per-turn ledger each local QwenWork line keeps (international ~/.qwenwork, China ~/.qwenworkcn); each assistant message is booked as one call, rows carry a qwenwork- / qwenwork-cn- prefix to tell the two lines apart, and freshly finished calls are booked only once they settle<br>",
   "·局域网": "·LAN",
@@ -2641,7 +2637,6 @@
   "，跳过 ": ", skipped ",
   "，运行 ": ", run ",
   "：": ": ",
-  "：10Router 的 zcode-free 本就是免授权供应商，把 10Router 服务地址的 IP 加白即可；白名单外的请求一律拒绝。本机回环（127.0.0.1）始终放行。": ": 10Router's zcode-free is already a no-auth provider, so just add the 10Router server IP to the allowlist. Requests from outside the allowlist are always rejected. Loopback (127.0.0.1) is always allowed.",
   "：剩余 ": ": remaining ",
   "；": ";",
   "；另有每日定时：": "; plus a daily schedule: ",
@@ -3148,5 +3143,6 @@
   "体验包接口（本地补全代理）已于 1.9.0-test.19 下架，开关、局域网开放与 IP 白名单一并移除。": "The trial-pack endpoint (local completion proxy) was retired in 1.9.0-test.19; its switch, LAN access and IP allowlist have been removed.",
   "上游 Start Plan 禁止把额度代理到非 ZCode 客户端，违规代理会被直接停用账号（3012）。本版起 CreditDaddy 不再提供这个本地补全接口：/gateway/zcode/v1/messages 已下线，10Router 的 zcode-free 节点指向本机时会收到 410。": "The upstream Start Plan forbids proxying its quota to non-ZCode clients, and proxying gets the account suspended outright (3012). CreditDaddy no longer offers this local completion endpoint: /gateway/zcode/v1/messages is gone, and 10Router's zcode-free node pointing at this machine now receives 410.",
   "ZCode 的签到、活动领取、额度查询与用量同步不受影响，照常可用。": "ZCode check-in, activity claims, quota queries and usage sync are unaffected and keep working as before.",
-  "ZCode 体验包接口已下架：上游 Start Plan 禁止代理到非官方客户端，违规会被停用账号。ZCode 的签到、活动领取、额度与用量同步不受影响。": "ZCode trial-pack endpoint retired: the upstream Start Plan forbids proxying to non-official clients, and doing so gets the account suspended. ZCode check-in, activity claims, quota and usage sync are unaffected."
+  "ZCode 体验包接口已下架：上游 Start Plan 禁止代理到非官方客户端，违规会被停用账号。ZCode 的签到、活动领取、额度与用量同步不受影响。": "ZCode trial-pack endpoint retired: the upstream Start Plan forbids proxying to non-official clients, and doing so gets the account suspended. ZCode check-in, activity claims, quota and usage sync are unaffected.",
+  "· 「10Router 本机」= 本机 10Router 实例自己记的账（如经它中转的免费网关行）同步到聚合端；地址指向本机时自动跳过，避免自己导自己</div>": "· \"10Router local\" = syncs the rows recorded by the local 10Router instance itself (such as free gateway rows proxied through it) to the aggregator; when the address points to this machine it is skipped to avoid importing into itself</div>"
 }

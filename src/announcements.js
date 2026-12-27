@@ -5,6 +5,10 @@
  *   - 传 ?check=1 时同步阻塞刷新后返回；
  *   - 按顺序从 GitHub raw → fastly.jsdelivr → cdn.jsdelivr → Gitee raw 拉取，
  *     全部失败时兜底返回随包根目录 announcements.json（始终返回合法结构）。
+ *   - 在线源成功时也要与随包 announcements.json 并集（按 id 去重，在线源优先）：
+ *     只推到测试线 / 还没推到 main 的公告条，在在线源里不存在，不能被在线源整份覆盖掉
+ *     （2026-12-27 实锤：ZCode 体验包接口下架条随 1.9.0-test.19 进包，但 main 的在线源只有 8 条，
+ *     面板公告里看不到下架说明）。
  */
 
 import { readFileSync } from 'node:fs';
@@ -39,6 +43,20 @@ export function normalizeFeed(data) {
   };
 }
 
+/**
+ * 在线源 + 随包兜底的并集：按 id 去重，在线源优先（同 id 用在线源的版本，方便在线源订正文案）；
+ * 随包里独有的条（还没推到 main 的新公告）保留，排在在线源之后。
+ */
+export function mergeFeeds(remoteFeed, bundledFeed) {
+  const remote = normalizeFeed(remoteFeed) || { items: [] };
+  const bundled = normalizeFeed(bundledFeed) || { items: [] };
+  if (!bundled.items.length) return remote;
+  const seen = new Set(remote.items.map((it) => it && it.id).filter(Boolean));
+  const extra = bundled.items.filter((it) => it && it.id && !seen.has(it.id));
+  if (!extra.length) return remote;
+  return { ...remote, items: [...remote.items, ...extra] };
+}
+
 export function createAnnouncementsService({
   bundledFeed = BUNDLED_ANNOUNCEMENTS,
   candidateUrls = ANNOUNCEMENTS_CANDIDATE_URLS,
@@ -70,7 +88,7 @@ export function createAnnouncementsService({
           const json = await res.json();
           const norm = normalizeFeed(json);
           if (norm && norm.items.length > 0) {
-            memoryCache.feed = norm;
+            memoryCache.feed = mergeFeeds(norm, safeFallback);
             memoryCache.fetchedAt = nowFn();
             return { ok: true, source: url, feed: memoryCache.feed };
           }

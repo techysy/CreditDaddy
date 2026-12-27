@@ -31,7 +31,6 @@
   " · 最后用号 ": " · 마지막 사용 계정 ",
   " · 最近调用 ": " · 최근 호출 ",
   " · 有效期至 ": " · 유효 기간 ",
-  " · 模型 <code>zcode-free/glm-5.3-flash</code></div>": " · 모델 <code>zcode-free/glm-5.3-flash</code></div>",
   " · 现金 ¥ ": " · 현금 ¥ ",
   " · 赠送 ¥ ": " · 증정 ¥ ",
   " · 连续 ": " · 연속 ",
@@ -233,7 +232,6 @@
   "<div class=\"empty\">10Router 里还没有可查额度的供应商连接（OAuth 或支持额度查询的 API Key）。</div>": "<div class=\"empty\">10Router에 할당량을 조회할 수 있는 공급업체 연결이 아직 없습니다(OAuth 또는 할당량 조회 지원 API Key).</div>",
   "<div class=\"empty\">正在读取 10Router 供应商额度…</div>": "<div class=\"empty\">10Router 공급업체 할당량을 불러오는 중…</div>",
   "<div class=\"empty\">没有可显示的供应商（可在「设置」里关掉隐藏）</div>": "<div class=\"empty\">표시할 공급업체가 없습니다(「설정」에서 숨기기를 해제할 수 있음)</div>",
-  "<div class=\"gw-line\"><span class=\"dot on pulse\"></span> ZCode 体验包接口运行中": "<div class=\"gw-line\"><span class=\"dot on pulse\"></span> ZCode 체험 패키지 인터페이스 실행 중",
   "<div class=\"hint\" style=\"color:var(--err)\">扫描失败：": "<div class=\"hint\" style=\"color:var(--err)\">스캔 실패:",
   "<div class=\"hint\" style=\"color:var(--err)\">检查更新失败：": "<div class=\"hint\" style=\"color:var(--err)\">업데이트 확인 실패:",
   "<div class=\"hint\" style=\"color:var(--err)\">读取失败：": "<div class=\"hint\" style=\"color:var(--err)\">읽기 실패:",
@@ -697,7 +695,6 @@
   "ZCode 活动领取默认关闭，可在 ZCode 页「自动领取计划」里开启并配置轮询周期": "ZCode 활동 수령은 기본적으로 꺼져 있습니다. ZCode 페이지의 \"자동 수령 일정\"에서 켜고 폴링 주기를 설정하세요",
   "ZCode 登录初始化失败：": "ZCode 로그인 초기화 실패: ",
   "ZCode 登录初始化返回了非 https 授权地址": "ZCode 로그인 초기화가 https가 아닌 인증 주소를 반환했습니다",
-  "ZCode 网关": "ZCode 게이트웨이",
   "ZCode 自动领取:已关闭": "ZCode 자동 수령: 꺼짐",
   "ZCode 自动领取已关闭": "ZCode 자동 수령이 꺼져 있습니다",
   "ZCode 自动领取计划": "ZCode 자동 수령 일정",
@@ -889,7 +886,6 @@
   "{n} 个账号": "계정 {n}개",
   "{reason}（上游 code {code}）": "{reason}(상류 code {code})",
   "{used}/{limit} 名额": "{used}/{limit} 명액",
-  "· 「10Router 本机」= 本机 10Router 实例自己记的账（如 zcode-free 经它中转的行）同步到聚合端；地址指向本机时自动跳过，避免自己导自己</div>": "· 「10Router 로컬」= 로컬 10Router 인스턴스가 기록한 장부(예: zcode-free 경유 행)를 집계 쪽으로 동기화. 주소가 로컬을 가리키면 자동으로 건너뛰어 자기 자신 가져오기 방지</div>",
   "· 把本机 ZCode / OpenCode / mirasim / 小米 MiMo / 千问办公 / 10Router 的用量同步进 10Router 的用量统计（同 10router-sync 插件，自动每小时一次）<br>": "· 이 기기의 ZCode / OpenCode / mirasim / 샤오미 MiMo / QwenWork / 10Router 사용량을 10Router 사용량 통계에 동기화(10router-sync 플러그인과 같이 매시간 자동 실행)<br>",
   "· 「千问办公」= 本机 QwenWork 双线各一份逐轮账本（国际版 ~/.qwenwork、国内版 ~/.qwenworkcn），按 assistant 消息逐次调用入账，行上按 qwenwork- / qwenwork-cn- 前缀区分归属，刚完成的调用等定型再入账<br>": "· 「QwenWork」= 이 기기의 QwenWork 2개 라인이 각각 보유하는 턴별 장부(국제판 ~/.qwenwork, 중국판 ~/.qwenworkcn). assistant 메시지마다 호출 1건으로 집계하며, 행은 qwenwork- / qwenwork-cn- 접두사로 귀속을 구분하고, 막 완료된 호출은 확정 후 집계합니다<br>",
   "·局域网": "·LAN",
@@ -2641,7 +2637,6 @@
   "，跳过 ": ", 건너뜀 ",
   "，运行 ": ", 실행 ",
   "：": ": ",
-  "：10Router 的 zcode-free 本就是免授权供应商，把 10Router 服务地址的 IP 加白即可；白名单外的请求一律拒绝。本机回环（127.0.0.1）始终放行。": ": 10Router의 zcode-free는 인증이 필요 없는 공급자이므로 10Router 서버 IP만 허용 목록에 추가하면 됩니다. 허용 목록 밖의 요청은 모두 거부됩니다. 루프백(127.0.0.1)은 항상 허용됩니다.",
   "：剩余 ": ": 남음 ",
   "；": ";",
   "；另有每日定时：": "; 별도 매일 예약: ",
@@ -3148,5 +3143,6 @@
   "体验包接口（本地补全代理）已于 1.9.0-test.19 下架，开关、局域网开放与 IP 白名单一并移除。": "체험팩 API(로컬 완성 프록시)가 1.9.0-test.19에서 종료되었습니다. 스위치, LAN 공개, IP 허용 목록도 함께 제거되었습니다.",
   "上游 Start Plan 禁止把额度代理到非 ZCode 客户端，违规代理会被直接停用账号（3012）。本版起 CreditDaddy 不再提供这个本地补全接口：/gateway/zcode/v1/messages 已下线，10Router 的 zcode-free 节点指向本机时会收到 410。": "업스트림 Start Plan은 할당량을 비 ZCode 클라이언트로 프록시하는 것을 금지하며, 위반 시 계정이 즉시 정지됩니다(3012). 이 버전부터 CreditDaddy는 이 로컬 완성 API를 더 이상 제공하지 않습니다: /gateway/zcode/v1/messages가 폐지되어, 이 컴퓨터를 가리키는 10Router의 zcode-free 노드는 410을 받습니다.",
   "ZCode 的签到、活动领取、额度查询与用量同步不受影响，照常可用。": "ZCode의 출석, 활동 수령, 할당량 조회, 사용량 동기화는 영향 없이 그대로 사용할 수 있습니다.",
-  "ZCode 体验包接口已下架：上游 Start Plan 禁止代理到非官方客户端，违规会被停用账号。ZCode 的签到、活动领取、额度与用量同步不受影响。": "ZCode 체험팩 API가 종료되었습니다: 업스트림 Start Plan은 비공식 클라이언트로의 프록시를 금지하며, 위반 시 계정이 정지됩니다. ZCode의 출석, 활동 수령, 할당량, 사용량 동기화는 영향 없습니다."
+  "ZCode 体验包接口已下架：上游 Start Plan 禁止代理到非官方客户端，违规会被停用账号。ZCode 的签到、活动领取、额度与用量同步不受影响。": "ZCode 체험팩 API가 종료되었습니다: 업스트림 Start Plan은 비공식 클라이언트로의 프록시를 금지하며, 위반 시 계정이 정지됩니다. ZCode의 출석, 활동 수령, 할당량, 사용량 동기화는 영향 없습니다.",
+  "· 「10Router 本机」= 本机 10Router 实例自己记的账（如经它中转的免费网关行）同步到聚合端；地址指向本机时自动跳过，避免自己导自己</div>": "· \"10Router 로컬\" = 로컬 10Router 인스턴스가 직접 기록한 행(它通过免费网关行 등)을 집계 측으로 동기화합니다. 주소가 이 컴퓨터를 가리키면 자기 자신으로 가져오지 않도록 건너뜁니다</div>"
 }

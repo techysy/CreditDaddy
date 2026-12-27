@@ -160,7 +160,7 @@ function isDead(account) {
   dead.delete(account.id);
   cooling.delete(account.id);
   coolingStreak.delete(account.id);
-  logger.info('ZCODE-GW', '{label} 凭据已更新,解除拉黑', { label: account.name || account.uid || account.id });
+  logger.debug('ZCODE-GW', '{label} 凭据已更新,解除拉黑', { label: account.name || account.uid || account.id });
   return false;
 }
 
@@ -173,7 +173,7 @@ function isSuspended(account) {
   if (!rec) return false;
   if (rec.fingerprint === credFingerprint(account)) return true;
   suspended.delete(account.id);
-  logger.info('ZCODE-GW', '{label} 凭据已更新,解除停用标记', { label: account.name || account.uid || account.id });
+  logger.debug('ZCODE-GW', '{label} 凭据已更新,解除停用标记', { label: account.name || account.uid || account.id });
   return false;
 }
 

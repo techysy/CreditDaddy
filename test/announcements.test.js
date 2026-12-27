@@ -90,6 +90,12 @@ test('announcements.json：数据结构与首期公告字段完备', async () =>
   const allText = raw.items.map((x) => `${x.title} ${x.body}`).join('\n');
   assert.match(allText, /GitHub Releases/, '应包含 GitHub Releases 官方渠道声明');
   assert.match(allText, /豆包.*个人|飞书企业/, '应包含豆包仅限个人账号/飞书企业号不支持说明');
+  // ZCode 体验包接口（本地补全代理）下架条必须在随包公告里（1.9.0-test.19 起）
+  const zcRetired = raw.items.find((x) => x.id === '2026-12-26-zcode-gateway-retired');
+  assert.ok(zcRetired, '随包公告必须含 ZCode 体验包接口下架条');
+  assert.match(zcRetired.title + zcRetired.body, /下架/);
+  assert.ok(zcRetired.body.includes('/gateway/zcode/v1/messages'), '下架条应写明接口路径');
+  assert.match(zcRetired.bodyEn, /retired/i);
   // Croli 2026-11-28 再次下架——公告文案本轮不动线上（挂「已下架」条由用户另行拍板），
   // 这里不再反向钉「不得出现下架」。
 });
@@ -124,6 +130,28 @@ test('10Router 联动公告的用量来源清单必须与代码事实一致（�
   // 现役来源要点到（否则公告落后于功能）
   assert.match(item.body, /千问办公/, '公告应提及千问办公用量来源');
   assert.match(item.body, /AutoClaw/, '公告应提及 AutoClaw 用量来源');
+});
+
+test('announcements 服务：在线源成功也要与随包公告并集（随包独有的新条不能被在线源覆盖掉）', async () => {
+  const { mergeFeeds } = await import('../src/announcements.js');
+  // 1) 在线源 8 条 + 随包多一条下架说明（id 不在在线源里）→ 并集保留，且随包独有条排在在线源之后
+  const merged = mergeFeeds(
+    { updatedAt: '2026-12-24', items: [{ id: 'a', date: '2026-12-24', level: 'info', title: '在线公告' }] },
+    { items: [{ id: 'zcode-retired', date: '2026-12-26', level: 'warning', title: '下架条' }, { id: 'a', date: '2026-12-20', level: 'info', title: '旧版本' }] },
+  );
+  assert.deepEqual(merged.items.map((x) => x.id), ['a', 'zcode-retired'], '随包独有的条必须保留');
+  assert.equal(merged.items[0].title, '在线公告', '同 id 在线源优先');
+  // 2) 随包没有独有条时与在线源完全一致
+  const same = mergeFeeds({ items: [{ id: 'a', title: '在线公告' }] }, { items: [{ id: 'a', title: '随包' }] });
+  assert.deepEqual(same.items.map((x) => x.id), ['a']);
+  // 3) 服务层：远端成功 → 返回并集
+  const svc = createAnnouncementsService({
+    bundledFeed: { updatedAt: '2026-12-26', items: [{ id: 'bundled-only', date: '2026-12-26', level: 'warning', title: '随包独有' }] },
+    candidateUrls: ['https://primary.test/announcements.json'],
+    fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ updatedAt: '2026-12-24', items: [{ id: 'remote-1', date: '2026-12-24', level: 'info', title: '远程公告' }] }) }),
+  });
+  const feed = await svc.getAnnouncements({ check: true });
+  assert.deepEqual(feed.items.map((x) => x.id), ['remote-1', 'bundled-only'], '在线源 + 随包独有条都应返回');
 });
 
 test('announcements 服务：候选源顺序正确（GitHub raw → fastly → cdn → Gitee）', () => {

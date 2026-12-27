@@ -2914,7 +2914,7 @@ async function handleApi(req, res, url) {
     } catch (e) { return json(res, 500, { error: e.message }); }
   }
 
-  // 日志（tag 过滤：?tag=MINIMAX-GW / ZCODE-GW 取网关调用日志，与运行日志分开展示）
+  // 日志（tag 过滤：?tag=MINIMAX-GW / TRAE-GW 取网关调用日志，与运行日志分开展示；ZCode 体验包接口已下架）
   if (p === '/api/logs' && method === 'GET') {
     const tag = url.searchParams.get('tag') || null;
     // ?history=1：读当日结构化归档（.jsonl），突破环形缓冲 300 条上限，按当前语言重渲染

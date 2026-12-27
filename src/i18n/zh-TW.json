@@ -31,7 +31,6 @@
   " · 最后用号 ": " · 最後用號 ",
   " · 最近调用 ": " · 最近調用 ",
   " · 有效期至 ": " · 有效期至 ",
-  " · 模型 <code>zcode-free/glm-5.3-flash</code></div>": " · 模型 <code>zcode-free/glm-5.3-flash</code></div>",
   " · 现金 ¥ ": " · 現金 ¥ ",
   " · 赠送 ¥ ": " · 贈送 ¥ ",
   " · 连续 ": " · 連續 ",
@@ -233,7 +232,6 @@
   "<div class=\"empty\">10Router 里还没有可查额度的供应商连接（OAuth 或支持额度查询的 API Key）。</div>": "<div class=\"empty\">10Router 裡還沒有可查額度的供應商連接（OAuth 或支持額度查詢的 API Key）。</div>",
   "<div class=\"empty\">正在读取 10Router 供应商额度…</div>": "<div class=\"empty\">正在讀取 10Router 供應商額度…</div>",
   "<div class=\"empty\">没有可显示的供应商（可在「设置」里关掉隐藏）</div>": "<div class=\"empty\">沒有可顯示的供應商（可在「設置」裡關掉隱藏）</div>",
-  "<div class=\"gw-line\"><span class=\"dot on pulse\"></span> ZCode 体验包接口运行中": "<div class=\"gw-line\"><span class=\"dot on pulse\"></span> ZCode 體驗包接口運行中",
   "<div class=\"hint\" style=\"color:var(--err)\">扫描失败：": "<div class=\"hint\" style=\"color:var(--err)\">掃描失敗：",
   "<div class=\"hint\" style=\"color:var(--err)\">检查更新失败：": "<div class=\"hint\" style=\"color:var(--err)\">檢查更新失敗：",
   "<div class=\"hint\" style=\"color:var(--err)\">读取失败：": "<div class=\"hint\" style=\"color:var(--err)\">讀取失敗：",
@@ -697,7 +695,6 @@
   "ZCode 活动领取默认关闭，可在 ZCode 页「自动领取计划」里开启并配置轮询周期": "ZCode 活動領取默認關閉,可在 ZCode 頁「自動領取計劃」裡開啟並配置輪詢週期",
   "ZCode 登录初始化失败：": "ZCode 登錄初始化失敗：",
   "ZCode 登录初始化返回了非 https 授权地址": "ZCode 登錄初始化返回了非 https 授權地址",
-  "ZCode 网关": "ZCode 網關",
   "ZCode 自动领取:已关闭": "ZCode 自動領取:已關閉",
   "ZCode 自动领取已关闭": "ZCode 自動領取已關閉",
   "ZCode 自动领取计划": "ZCode 自動領取計劃",
@@ -889,7 +886,6 @@
   "{n} 个账号": "{n} 個帳號",
   "{reason}（上游 code {code}）": "{reason}（上游 code {code}）",
   "{used}/{limit} 名额": "{used}/{limit} 名額",
-  "· 「10Router 本机」= 本机 10Router 实例自己记的账（如 zcode-free 经它中转的行）同步到聚合端；地址指向本机时自动跳过，避免自己导自己</div>": "· 「10Router 本機」= 本機 10Router 實例自己記的賬（如 zcode-free 經它中轉的行）同步到聚合端；地址指向本機時自動跳過，避免自己導自己</div>",
   "· 把本机 ZCode / OpenCode / mirasim / 小米 MiMo / 千问办公 / 10Router 的用量同步进 10Router 的用量统计（同 10router-sync 插件，自动每小时一次）<br>": "· 把本機 ZCode / OpenCode / mirasim / 小米 MiMo / 千問辦公 / 10Router 的用量同步進 10Router 的用量統計（同 10router-sync 插件，自動每小時一次）<br>",
   "· 「千问办公」= 本机 QwenWork 双线各一份逐轮账本（国际版 ~/.qwenwork、国内版 ~/.qwenworkcn），按 assistant 消息逐次调用入账，行上按 qwenwork- / qwenwork-cn- 前缀区分归属，刚完成的调用等定型再入账<br>": "· 「千問辦公」= 本機 QwenWork 雙線各一份逐輪帳本（國際版 ~/.qwenwork、國內版 ~/.qwenworkcn），按 assistant 訊息逐次呼叫入帳，行上按 qwenwork- / qwenwork-cn- 前綴區分歸屬，剛完成的呼叫等定型再入帳<br>",
   "·局域网": "·局域網",
@@ -2641,7 +2637,6 @@
   "，跳过 ": ",跳過 ",
   "，运行 ": ",運行 ",
   "：": ":",
-  "：10Router 的 zcode-free 本就是免授权供应商，把 10Router 服务地址的 IP 加白即可；白名单外的请求一律拒绝。本机回环（127.0.0.1）始终放行。": "：10Router 的 zcode-free 本就是免授權供應商，把 10Router 服務地址的 IP 加白即可；白名單外的請求一律拒絕。本機迴環（127.0.0.1）始終放行。",
   "：剩余 ": ":剩餘 ",
   "；": ";",
   "；另有每日定时：": "；另有每日定時：",
@@ -3148,5 +3143,6 @@
   "体验包接口（本地补全代理）已于 1.9.0-test.19 下架，开关、局域网开放与 IP 白名单一并移除。": "體驗包介面（本機補全代理）已於 1.9.0-test.19 下架，開關、區域網路開放與 IP 白名單一併移除。",
   "上游 Start Plan 禁止把额度代理到非 ZCode 客户端，违规代理会被直接停用账号（3012）。本版起 CreditDaddy 不再提供这个本地补全接口：/gateway/zcode/v1/messages 已下线，10Router 的 zcode-free 节点指向本机时会收到 410。": "上游 Start Plan 禁止把額度代理到非 ZCode 用戶端，違規代理會被直接停用帳號（3012）。本版起 CreditDaddy 不再提供這個本機補全介面：/gateway/zcode/v1/messages 已下線，10Router 的 zcode-free 節點指向本機時會收到 410。",
   "ZCode 的签到、活动领取、额度查询与用量同步不受影响，照常可用。": "ZCode 的簽到、活動領取、額度查詢與用量同步不受影響，照常可用。",
-  "ZCode 体验包接口已下架：上游 Start Plan 禁止代理到非官方客户端，违规会被停用账号。ZCode 的签到、活动领取、额度与用量同步不受影响。": "ZCode 體驗包介面已下架：上游 Start Plan 禁止代理到非官方用戶端，違規會被停用帳號。ZCode 的簽到、活動領取、額度與用量同步不受影響。"
+  "ZCode 体验包接口已下架：上游 Start Plan 禁止代理到非官方客户端，违规会被停用账号。ZCode 的签到、活动领取、额度与用量同步不受影响。": "ZCode 體驗包介面已下架：上游 Start Plan 禁止代理到非官方用戶端，違規會被停用帳號。ZCode 的簽到、活動領取、額度與用量同步不受影響。",
+  "· 「10Router 本机」= 本机 10Router 实例自己记的账（如经它中转的免费网关行）同步到聚合端；地址指向本机时自动跳过，避免自己导自己</div>": "· 「10Router 本機」= 本機 10Router 實例自己記的帳（如經它中轉的免費閘道行）同步到聚合端；位址指向本機時自動跳過，避免自己匯自己</div>"
 }

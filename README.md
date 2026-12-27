@@ -110,6 +110,7 @@
 - **活动领取**：支持自动轮询可领活动（`billing/preview` → `billing/claim`，含 marketing/touch 投放发现）。支持免验证码直接领取，需验证码时桌面端通过隐藏窗口调度验证码 SDK（静默优先、高风险弹人工）；验证码两轮全拒后**指数退避**（30 分钟 → 6 小时封顶，防高频失败画像触发风控），手动领取不受限。支持**每日定时计划**（每天 HH:MM 到点自动开跑一轮领取窗口，面板开关即保存）。
 - **网络出口与客户端跟随**：接口校验客户端版本（注册表动态读取）。网络层支持配置专属代理（`zcode-net.json` 或 `HTTPS_PROXY`），支持「直连优先 / 代理优先」无缝切换。
 - **账号切换**：写回凭据并自动为各账号分配独立的 `deviceMid` 设备指纹，防止多账号设备关联风控。
+- **体验包接口已下架（2026-12-26）**：ZCode Start Plan 禁止把额度代理到非 ZCode 客户端，违规代理会导致账号被上游停用（3012）。本地补全接口 `/gateway/zcode/v1/messages` 与 `/api/zcode-gateway` 已移除；签到、活动领取、额度查询与用量同步照常可用。
 
 ### Qoder（国际版 / 国内版）
 - **国际版领取与设备风控**：Qoder 国际版服务端严格校验设备风控身份（`Cosy-MachineToken / Cosy-MachineCode / Cosy-MachineType`）。
@@ -145,7 +146,7 @@
 - **账号来源**：两种方式——① 本机导入，读取 MiniMax Code 客户端的 `~/.minimax/auth/prod/cn/mcode-public/auth.json` 当前登录记录（明文文件，token 不出机）；② **浏览器登录**，走官方 OAuth 设备码授权（RFC 8628 + S256 PKCE），桌面版在内置隐私窗口打开 `account.minimax.cn/oauth-authorize` 完成授权，无需本机客户端。
 - **额度与签到**：查询积分余额（按「免费/活动」与「购买」拆分，带套餐名与到期）；每日签到领积分并累计连续天数。
 - **刷新轮换互斥的处理**：MiniMax 的 refreshToken 是一次性轮换的，本机客户端会独立刷新。为避免 CreditDaddy 用陈旧快照刷新触发 `invalid_grant`：本机导入账号在刷新前会从 `auth.json` 重读最新 refreshToken 对齐，刷新成功后再安全回写文件（仅客户端未运行时，运行中回写会作废客户端内存里的 token 故跳过）。浏览器登录拿到的是独立 `loginEpoch` 凭据链，不与本机客户端共用，从根上消除互斥。
-- **本地网关**：内置 Anthropic 兼容端点 `POST /gateway/minimax/v1/messages`，10Router 建 anthropic-compatible 节点指向即可把 MiniMax 当普通供应商调度；多账号轮换、401 自动刷新重试、429 冷却、SSE / JSON 流式透传、局域网 IP 白名单（与 ZCode 体验包接口同机制）。
+- **本地网关**：内置 Anthropic 兼容端点 `POST /gateway/minimax/v1/messages`，10Router 建 anthropic-compatible 节点指向即可把 MiniMax 当普通供应商调度；多账号轮换、401 自动刷新重试、429 冷却、SSE / JSON 流式透传、局域网 IP 白名单（局域网白名单免密直连）。
 
 ### 账号会话免费额度站点（配置驱动捕获框架）
 六家「凭据只存在于浏览器会话」的供应商共用一套配置驱动的账号会话捕获框架（`src/cookieSites.js` 站点表 + `src/externalQuota.js` 推卡 + 各站点 client）：面板「免费额度」页登录窗捕获，凭据只存本机账号库（桌面版下加密落盘），余额数字推 10Router 外部配额出卡。共同纪律：**余额接口即探测**（会话有效返 200 JSON、失效返 401）、就地重探免重登、死会话低频重试、载荷零凭据。
@@ -328,8 +329,8 @@ docker run -d --name creditdaddy \
 | `POST` | `/api/cookie-sites/:id/reprobe` | 用已存会话就地重探（身份 + 余额回填，免重登） |
 | `POST` | `/api/tenrouter/push-quota` | 立即向 10Router 推送一轮外部配额卡 |
 | `POST` | `/api/quota-refresh` | 10Router 卡面「刷新配额」回调（HMAC 签名 + 限流，凭据不出载荷） |
-| `GET` / `PUT` | `/api/{zcode,minimax,trae}-gateway` | 三个本地 Anthropic 兼容网关的配置与状态 |
-| `GET` | `/api/logs` | 查看环形内存日志（`?tag=MINIMAX-GW` / `?tag=ZCODE-GW` 可只看网关调用日志） |
+| `GET` / `PUT` | `/api/{minimax,trae}-gateway` | MiniMax / Trae 两个本地 Anthropic 兼容网关的配置与状态（ZCode 体验包接口已下架，见下方说明） |
+| `GET` | `/api/logs` | 查看环形内存日志（`?tag=MINIMAX-GW` / `?tag=TRAE-GW` 可只看网关调用日志） |
 | `POST` | `/api/export` / `/api/import` | 账号数据安全加密导出与导入 |
 
 ## 状态与记录说明
@@ -407,7 +408,7 @@ CreditDaddy/
 │   ├── zcodeAuth.js            # ZCode 登录授权流程
 │   ├── zcodeAutoClaim.js       # ZCode 自动领活动与验证码处理
 │   ├── zcodeClient.js          # ZCode 权益与配额请求
-│   ├── zcodeGateway.js         # ZCode 本机网关（额度 / 活动代理）
+│   ├── zcodeGateway.js         # ZCode 体验包接口已下架（2026-12-26，仅留下架存根）
 │   ├── zcodeLocal.js           # 本机 ZCode 会话切号（支持数据目录挪盘）
 │   └── zcrypto.js              # ZCode 本地凭据 AES-GCM 加解密
 └── test/                       # 自动化单元测试

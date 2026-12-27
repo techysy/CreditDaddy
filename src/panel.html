@@ -1437,7 +1437,6 @@
     <div class="pcard-title">
       <div class="seg-ctl" id="log-tabs">
         <button data-log-tab="run" class="active" data-i18n="运行日志">运行日志</button>
-        <button data-log-tab="zcode" data-i18n="ZCode 网关">ZCode 网关</button>
         <button data-log-tab="minimax" data-i18n="MiniMax 网关">MiniMax 网关</button>
         <button data-log-tab="trae" data-i18n="Trae 网关">Trae 网关</button>
       </div>
@@ -2436,7 +2435,7 @@ const CLIENT_LABEL = { qoder: 'Qoder', qwenwork: 'QwenWork', workbuddy: 'WorkBud
 // 单独判定——两者曾经共用这一个集合，导致 Loomy（单位确实是「积分」）被顺手排除出合计（issue #45）。
 const CREDIT_VIEWS = new Set(['zcode', 'mirasim', 'catpaw', 'loomy', 'antigravity']);
 // 网关调用日志：tag → 所属产品页（无网关的产品不展示日志卡）
-const GW_LOG_TAG = { zcode: 'ZCODE-GW', minimax: 'MINIMAX-GW', trae: 'TRAE-GW' };
+const GW_LOG_TAG = { minimax: 'MINIMAX-GW', trae: 'TRAE-GW' };
 const provOf = (p) => {
   if (PROV[p]) return PROV[p];
   const prod = String(p || '').startsWith('workbuddy') ? 'workbuddy'
@@ -4640,7 +4639,7 @@ async function loadZNet() {
   } catch (e) {}
 }
 async function loadZGateway() {
-  // ZCode 体验包接口已下架（1.9.0-test.19）：不再读网关状态接口，日志标签与运行行都不再出现
+  // ZCode 体验包接口已下架（1.9.0-test.19）：不再读网关状态接口，日志标签、运行行与 10Router 本机说明里都不再出现 zcode-free
   state.zGateway = false;
 }
 async function loadMGateway() {
@@ -4918,7 +4917,7 @@ function trSetupHtml() {
     + T('<div class="hint" style="margin:6px 0 12px">· 查看 10Router 里其他供应商（Claude / Codex / Kiro / GLM …）的额度卡片（需要 10Router 1.2.1+）<br>')
     + T('· 把本机 ZCode / OpenCode / mirasim / 小米 MiMo / 千问办公 / 10Router 的用量同步进 10Router 的用量统计（同 10router-sync 插件，自动每小时一次）<br>')
     + T('· 「千问办公」= 本机 QwenWork 双线各一份逐轮账本（国际版 ~/.qwenwork、国内版 ~/.qwenworkcn），按 assistant 消息逐次调用入账，行上按 qwenwork- / qwenwork-cn- 前缀区分归属，刚完成的调用等定型再入账<br>')
-    + T('· 「10Router 本机」= 本机 10Router 实例自己记的账（如 zcode-free 经它中转的行）同步到聚合端；地址指向本机时自动跳过，避免自己导自己</div>')
+    + T('· 「10Router 本机」= 本机 10Router 实例自己记的账（如经它中转的免费网关行）同步到聚合端；地址指向本机时自动跳过，避免自己导自己</div>')
     + '<button class="btn primary" data-tr="settings">' + I.plus + T('配置 10Router</button></div>');
 }
 
@@ -6168,7 +6167,6 @@ function applyLogTabs() {
   document.querySelectorAll('#log-tabs button').forEach((b) => {
     const t = b.dataset.logTab;
     let show = true;
-    if (t === 'zcode') show = false;   // ZCode 体验包接口已下架（1.9.0-test.19），不再有 ZCODE-GW 调用日志
     if (t === 'minimax') show = Boolean(state.mGateway);
     if (t === 'trae') show = Boolean(state.tGateway);
     b.style.display = show ? '' : 'none';
