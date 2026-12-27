@@ -436,7 +436,7 @@ test.after(() => closeArchiveStream());
 
 test('panel.html：公告默认只显示窗体放得下的条目，底部「更多」展开/收起', async () => {
   const html = await fs.readFile(path.join(ROOT, 'src/panel.html'), 'utf8');
-  assert.match(html, /#m-announcements \.modal \{[^}]*height:\s*min\(680px, calc\(100vh - 72px\)\)/, '公告窗体高度固定，才能「只显示窗体放得下的」');
+  assert.match(html, /#m-announcements \.modal \{[^}]*max-height:\s*min\(680px, calc\(100vh - 72px\)\)/, '公告窗体随内容自适应、封顶视口可用高度，不留空白');
   assert.match(html, /\.ann-more\s*\{/, '底部「更多」按钮样式在场');
   assert.match(html, /let annExpanded = false;/, '默认折叠');
   assert.match(html, /for \(let i = 0; i < Math\.min\(items\.length, ANN_MAX_DISPLAY\); i\+\+\)[\s\S]{0,300}if \(i > 0 && next \+ moreH > avail\) break;/, '按实测卡片高度 + 窗体可用高度裁切');

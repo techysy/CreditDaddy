@@ -217,3 +217,12 @@ test('公告/捐赠/外观弹窗与虚化主窗体分层：统一 ap-mask 毛玻
   assert.match(panel, /html\[data-theme="glass-light"\] \{\s*--ap-bg: rgba\(255, 255, 255, \.92\)/);
   assert.match(panel, /html\[data-theme="glass-dark"\] \{\s*--ap-bg: rgba\(25, 28, 38, \.94\)/);
 });
+
+test('组合菜单「关于」区：四项统一双列网格 + 重启独占整行', () => {
+  const panel = fs.readFileSync(path.join(ROOT, 'src/panel.html'), 'utf8');
+  const about = panel.slice(panel.indexOf('id="hmenu-pop"'), panel.indexOf('id="hmenu-ver"'));
+  assert.match(about, /<div class="hmenu-links">[\s\S]*?id="hm-home"[\s\S]*?id="hm-feishu"[\s\S]*?id="feedback-btn"[\s\S]*?id="hm-restart"[\s\S]*?<\/div>/,
+    '关于区四项应统一在 .hmenu-links 网格里，不再出现奇数空格');
+  assert.match(panel, /\.hmenu-links \.hmenu-item\.danger \{ grid-column: 1 \/ -1;/, '重启按钮独占整行，危险操作不与普通链接并排');
+  assert.match(panel, /withIcon\('hm-feishu', I\.feishu\)/);
+});

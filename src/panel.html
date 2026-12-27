@@ -197,13 +197,18 @@
     to { opacity: 1; transform: translateY(0) scale(1); }
   }
   .hmenu-pop.show { animation: hmenuPopIn .15s cubic-bezier(.22, 1, .36, 1) forwards; }
+  /* 关于区：2×2 卡片网格 + 重启独占整行（危险动作不与普通链接并排，也不留奇数空格） */
   .hmenu-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding: 2px 2px 4px; }
   .hmenu-links .hmenu-item {
-    justify-content: center; gap: 5px; padding: 7px 8px; font-size: 12px;
+    justify-content: flex-start; gap: 6px; padding: 8px 10px; min-height: 34px; font-size: 12px;
     border: 1px solid var(--border-subtle); background: var(--surface-2); border-radius: 10px;
   }
+  .hmenu-links .hmenu-item svg { width: 15px; height: 15px; flex-shrink: 0; }
+  .hmenu-links .hmenu-item.danger { grid-column: 1 / -1; justify-content: center; border-color: rgba(220,38,38,.28); background: var(--err-soft); color: var(--err); }
   .hmenu-links .hmenu-item:hover { border-color: var(--border-strong); background: var(--hover); }
+  .hmenu-links .hmenu-item.danger:hover { border-color: var(--err); background: rgba(220,38,38,.14); }
   html[data-theme="brutal"] .hmenu-links .hmenu-item { border: 1.5px solid #14131a; border-radius: 7px; }
+  html[data-theme="brutal"] .hmenu-links .hmenu-item.danger { background: #ffe5e5; border-color: #14131a; }
   .hmenu-badge {
     margin-left: auto; padding: 1.5px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 600;
     background: rgba(var(--accent-rgb), .12); color: var(--accent); max-width: 96px;
@@ -785,9 +790,10 @@
   .ann-card-link svg { width: 12px; height: 12px; flex-shrink: 0; }
   .donate-anti-resale { margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: var(--warn-soft); border: 1px solid rgba(245, 158, 11, .35); font-size: 11px; line-height: 1.55; color: var(--text); }
   html[data-theme="brutal"] .donate-anti-resale { background: #fff0d1; border: 1.5px solid #14131a; box-shadow: 2px 2px 0 0 #14131a; }
-  /* 公告弹窗高度固定为视口可用高度：默认按这个窗体裁切可见条目，底部「更多」展开；展开后仅内容区滚动 */
-  #m-announcements .modal { overflow: hidden; display: flex; flex-direction: column; height: min(680px, calc(100vh - 72px)); min-height: min(680px, calc(100vh - 72px)); }
-  #m-announcements #announcements-body { overflow-y: auto; flex: 1 1 auto; min-height: 0; padding: 0 2px; }
+  /* 公告弹窗随内容自适应高度、封顶视口可用高度：默认只显示装得下的条目，底部「更多」展开；
+     展开后弹窗封顶且仅内容区滚动，默认态绝不留下大片空白（2026-12-27）。 */
+  #m-announcements .modal { overflow: hidden; display: flex; flex-direction: column; max-height: min(680px, calc(100vh - 72px)); }
+  #m-announcements #announcements-body { overflow-y: auto; flex: 0 1 auto; min-height: 0; padding: 0 2px; }
   .modal-title { display: flex; align-items: center; justify-content: space-between; font-size: 14px; font-weight: 700; margin-bottom: 12px; }
   /* 公告 / 捐赠弹窗用 ap-modal（底色 = 外观弹窗那套主题 token）：整窗滚动模态，标题拉通到边并加底边，
      和外观弹窗头部同一节奏（2026-12-27）。必须排在 .modal-title 之后才能盖住它的 margin-bottom。 */
@@ -1284,10 +1290,10 @@
             <div class="hmenu-title" data-i18n="关于">关于</div>
             <div class="hmenu-links">
               <a class="hmenu-item" id="hm-home" href="https://github.com/techysy/CreditDaddy" target="_blank" rel="noopener" data-i18n="项目主页">项目主页</a>
-              <a class="hmenu-item" href="https://applink.feishu.cn/client/chat/chatter/add_by_link?link_token=481hbb68-39fd-4568-9dfb-9173be3650e6&qr_code=true" target="_blank" rel="noopener" data-i18n="飞书交流群">飞书交流群</a>
+              <a class="hmenu-item" id="hm-feishu" href="https://applink.feishu.cn/client/chat/chatter/add_by_link?link_token=481hbb68-39fd-4568-9dfb-9173be3650e6&qr_code=true" target="_blank" rel="noopener" data-i18n="飞书交流群">飞书交流群</a>
+              <button class="hmenu-item" id="feedback-btn" data-i18n="提交 Issue">提交 Issue</button>
+              <button class="hmenu-item danger" id="hm-restart" data-i18n="重启 CreditDaddy">重启 CreditDaddy</button>
             </div>
-            <button class="hmenu-item" id="feedback-btn" data-i18n="提交 Issue">提交 Issue</button>
-            <button class="hmenu-item danger" id="hm-restart" data-i18n="重启 CreditDaddy">重启 CreditDaddy</button>
           </div>
           <div class="hmenu-ver"><span id="hmenu-version">CreditDaddy</span><a class="hmenu-ver-link" id="hmenu-channel" href="https://github.com/techysy/CreditDaddy/releases/latest" target="_blank" rel="noopener" hidden>Releases</a></div>
           <div class="hint" style="padding:4px 10px 8px;line-height:1.5">
@@ -2987,9 +2993,7 @@ function initTheme() {
   withIcon('feedback-btn', I.msg);
   if ($('announcements-ico')) $('announcements-ico').innerHTML = I.megaphone;
   if ($('donate-btn')) $('donate-btn').innerHTML = I.heart;
-  // 飞书交流群（<a> 无 id，按 href 定位）——飞书线框 SVG 图标
-  const fsLink = document.querySelector('#hmenu-pop a[href*="applink.feishu.cn"]');
-  if (fsLink) fsLink.innerHTML = I.feishu + fsLink.textContent;
+  withIcon('hm-feishu', I.feishu);   // 飞书交流群（与「关于」区其他三项同款双列网格）
   // 快捷入口：外观弹窗 / 自定义安装目录 / 备份与恢复
   if (hmAp) hmAp.onclick = () => { closeHmenu(); renderThemeMode(); openModal('m-appearance'); };
   if ($('hm-client-dirs')) $('hm-client-dirs').onclick = () => { closeHmenu(); openClientDirsModal({ returnToSettings: false }); };
@@ -9582,7 +9586,9 @@ function renderAnnouncementsBody(items, { loading = false, stale = false, error 
     bannerH = stale ? 36 : 0;
   }
 
-  const avail = Math.max(160, (box.clientHeight || 560) - 46 /* 底部「更多」按钮 + 间距 */);
+  // 自适应高度下不能拿 box.clientHeight 当预算（它会随内容一起缩），改用弹窗封顶高度扣掉标题/操作栏与更多按钮
+  const cap = Math.min(680, (typeof window !== 'undefined' && window.innerHeight ? window.innerHeight : 800) - 72);
+  const avail = Math.max(160, cap - 124 /* 标题 + 操作栏 + padding */ - 46 /* 底部「更多」按钮 + 间距 */);
   const moreH = 34;   // 底部「更多」按钮占位
   let shownCount = items.length;
   if (!annExpanded) {
