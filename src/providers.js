@@ -265,8 +265,8 @@ const PRODUCTS = {
   doubao: {
     label: '豆包',
     // 网页会话捕获线（issue #32）：凭据是 doubao.com 会话 cookie（meta.cookieSiteSession.cookie）。
-    // 每日签到 +200 额度（服务端幂等）；「额度」= 活动累计获得点数（progress.total_amount），
-    // 与其他产品线的套餐/积分口径不同，面板以独立产品页呈现。
+    // 每日签到 +200 额度（服务端幂等）；「额度」= 官方「订阅与额度管理」里的可用额度余额
+    // （quota_balance/detail 的 total_remaining_amount），不是活动累计领取点数（issue #90）。
     checkin: (account, ctx = {}) => checkinDoubao(account, ctx),
     quota: async (account) => {
       const cookie = account.meta?.cookieSiteSession?.cookie || account.token || account.cookie;
@@ -275,6 +275,11 @@ const PRODUCTS = {
       if (!st.auth) {
         const e = new Error('豆包会话已失效，请重新登录捕获');
         e.auth = true;
+        throw e;
+      }
+      if (st.totalAmount === null) {
+        const e = new Error('豆包可用额度读取失败，请稍后重试');
+        e.quotaUnavailable = true;
         throw e;
       }
       return {

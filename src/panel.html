@@ -5194,7 +5194,8 @@ function renderFreePool() {
       if (site.id === 'doubao') {
         const bal = acc.quota?.total;
         if (Number.isFinite(bal)) {
-          return '<span class="pill ok" style="font-weight:600">' + T('体验额度 ') + Number(bal).toLocaleString() + '</span>';
+          // 可用额度余额（issue #90）：与官方「订阅与额度管理」一致，非累计领取点数
+          return '<span class="pill ok" style="font-weight:600" title="' + esc(T('可用体验额度（非累计领取）')) + '">' + T('体验额度 ') + Number(bal).toLocaleString() + '</span>';
         }
       }
       if (site.id === 'tokenharbor') {

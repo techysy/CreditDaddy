@@ -590,7 +590,7 @@ async function reprobeCookieAccount(site, a) {
         hit.meta = {
           ...(hit.meta || {}),
           cookieSiteSession: { cookie, capturedAt: hit.meta?.cookieSiteSession?.capturedAt || now },
-          quotaSnapshot: { used: 0, total: st.totalAmount, isCreditBalance: true, at: now },
+          ...(st.totalAmount !== null ? { quotaSnapshot: { used: 0, total: st.totalAmount, isCreditBalance: true, at: now } } : {}),
         };
         // 上游说今天已签 = 权威事实：把它落进账号状态。此前只写进日志（「签到已签」），
         // 账号行 lastResult 恒 null、todayDone 也不记，面板徽章永远显示「未领取」，
@@ -617,8 +617,8 @@ async function reprobeCookieAccount(site, a) {
           fresh.qoderDailyDone = memo;
         });
       }
-      logger.info('COOKIE-SITE', '{name} 就地重探通过（累计 {amount} 点，签到{signed}）', { name: site.name, amount: st.totalAmount, signed: st.checkin?.checkedIn ? '已签' : '未签' });
-      return finish({ id: a.id, name: a.name, ok: true, identity: null, balance: st.totalAmount, quotaSnapshot: { used: 0, total: st.totalAmount, isCreditBalance: true, at: now } });
+      logger.info('COOKIE-SITE', '{name} 就地重探通过（可用额度 {amount} 点，累计领取 {earned} 点，签到{signed}）', { name: site.name, amount: st.totalAmount ?? '—', earned: st.totalEarned ?? '—', signed: st.checkin?.checkedIn ? '已签' : '未签' });
+      return finish({ id: a.id, name: a.name, ok: true, identity: null, balance: st.totalAmount, quotaSnapshot: st.totalAmount !== null ? { used: 0, total: st.totalAmount, isCreditBalance: true, at: now } : null });
     }
     if (site.verify === 'api' || site.probe) {
       // tokenharbor 等 HTML 探针站点：探测 + 身份 + 读数一并刷新
@@ -2224,8 +2224,8 @@ async function handleApi(req, res, url) {
           doubaoMasked = doubaoUid.length > 8 ? `${doubaoUid.slice(0, 4)}…${doubaoUid.slice(-4)}` : doubaoUid;
         }
         identity = doubaoUid ? `uid:${doubaoUid}` : null;
-        quotaSnapshot = { used: 0, total: st.totalAmount, isCreditBalance: true, at: now };
-        logger.info('COOKIE-SITE', '{name} 探测通过（累计 {balance} 点，身份 {identity}）', { name: site.name, balance: st.totalAmount, identity: identity || '—' });
+        if (st.totalAmount !== null) quotaSnapshot = { used: 0, total: st.totalAmount, isCreditBalance: true, at: now };
+        logger.info('COOKIE-SITE', '{name} 探测通过（可用额度 {balance} 点，累计领取 {earned} 点，身份 {identity}）', { name: site.name, balance: st.totalAmount ?? '—', earned: st.totalEarned ?? '—', identity: identity || '—' });
       } catch (dbErr) {
         logger.warn('COOKIE-SITE', '{name} 探测异常:{err}', { name: site.name, err: dbErr.message });
         return json(res, 502, { error: '探测站点失败：' + (dbErr.message || '') });

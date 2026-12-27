@@ -3148,5 +3148,9 @@
   "ZCode 的签到、活动领取、额度查询与用量同步不受影响，照常可用。": "ZCode check-in, activity claims, quota queries and usage sync are unaffected and keep working as before.",
   "ZCode 体验包接口已下架：上游 Start Plan 禁止代理到非官方客户端，违规会被停用账号。ZCode 的签到、活动领取、额度与用量同步不受影响。": "ZCode trial-pack endpoint retired: the upstream Start Plan forbids proxying to non-official clients, and doing so gets the account suspended. ZCode check-in, activity claims, quota and usage sync are unaffected.",
   "· 「10Router 本机」= 本机 10Router 实例自己记的账（如经它中转的免费网关行）同步到聚合端；地址指向本机时自动跳过，避免自己导自己</div>": "· \"10Router local\" = syncs the rows recorded by the local 10Router instance itself (such as free gateway rows proxied through it) to the aggregator; when the address points to this machine it is skipped to avoid importing into itself</div>",
-  "更多（{n} 条）": "More ({n})"
+  "更多（{n} 条）": "More ({n})",
+  "可用体验额度（非累计领取）": "Available trial quota (not cumulative earned)",
+  "{name} 就地重探通过（可用额度 {amount} 点，累计领取 {earned} 点，签到{signed}）": "{name} reprobe passed (available {amount} pts, cumulative earned {earned} pts, check-in {signed})",
+  "{name} 探测通过（可用额度 {balance} 点，累计领取 {earned} 点，身份 {identity}）": "{name} probe passed (available {balance} pts, cumulative earned {earned} pts, identity {identity})",
+  "豆包可用额度读取失败，请稍后重试": "Failed to read Doubao available quota, please try again later"
 }
