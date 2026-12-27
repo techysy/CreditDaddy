@@ -211,7 +211,7 @@ test('公告/捐赠/外观弹窗与虚化主窗体分层：统一 ap-mask 毛玻
   assert.match(panel, /\.mask\.ap-mask\s*\{[^}]*backdrop-filter:\s*blur\(4px\)/, 'ap-mask 应虚化后面的主窗体');
   // .ap-modal 必须排在 .modal 的 background: var(--surface) 之后，否则被普通弹窗底色覆盖（test.20 曾踩过）
   const modalBg = panel.indexOf('  .modal { width: 560px;');
-  const apBg = panel.indexOf('  .ap-modal {\n    background: var(--ap-bg);');
+  const apBg = panel.search(/  \.ap-modal \{\r?\n    background: var\(--ap-bg\);/);
   assert.ok(modalBg > 0 && apBg > modalBg, '.ap-modal 必须排在 .modal 底色规则之后');
   // 玻璃主题下的弹窗实底必须比主窗体 .panel 更不透明，才能从虚化背景中浮出来
   assert.match(panel, /html\[data-theme="glass-light"\] \{\s*--ap-bg: rgba\(255, 255, 255, \.92\)/);
