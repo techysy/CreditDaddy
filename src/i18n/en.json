@@ -3158,5 +3158,7 @@
   "今日该账号已连续触发豆包风控 {n} 次，自动轮不再重试": "This account has triggered Doubao risk control {n} times today; automatic rounds will not retry it",
   "{label} 本轮风控暂停跳过": "{label} skipped due to risk-control pause in this round",
   "豆包轮签防风控停顿 {ms}ms": "Doubao anti-risk pause between accounts: {ms}ms",
-  "{label} 触发豆包风控，本轮停止后续豆包账号并冷却 15 分钟": "{label} triggered Doubao risk control; stopping remaining Doubao accounts this round and cooling down for 15 minutes"
+  "{label} 触发豆包风控，本轮停止后续豆包账号并冷却 15 分钟": "{label} triggered Doubao risk control; stopping remaining Doubao accounts this round and cooling down for 15 minutes",
+  "签到汇总：成功 {ok}（+{credits} Credits）、已领 {al}、风控暂停 {paused}、无活动 {none}、失败 {fail}": "Check-in summary: {ok} succeeded (+{credits} Credits), {al} already claimed, {paused} paused (risk control), {none} no activity, {fail} failed",
+  "签到汇总：成功 {ok}（+{credits} Credits）、已领 {al}、本机限领 {limited}、风控暂停 {paused}、无活动 {none}、失败 {fail}": "Check-in summary: {ok} succeeded (+{credits} Credits), {al} already claimed, {limited} device-limited, {paused} paused (risk control), {none} no activity, {fail} failed"
 }

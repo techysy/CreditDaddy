@@ -631,17 +631,23 @@ async function runTickInner(opts) {
   const claimed = results.filter((r) => r.status === 'checked-in');
   const failed = results.filter((r) => r.status === 'failed');
   const none = results.filter((r) => r.status === 'no-activity');
-  const limited = results.filter((r) => r.status === 'limited');
-  const already = results.length - claimed.length - failed.length - none.length - limited.length;
+  const paused = results.filter((r) => r.cooldownSkipped === true);
+  const limited = results.filter((r) => r.status === 'limited' && !r.cooldownSkipped);
+  const already = results.length - claimed.length - failed.length - none.length - limited.length - paused.length;
   const totalCredits = claimed.reduce((sum, r) => sum + (r.claimedAmount || 0), 0);
-  const summaryKey = limited.length
-    ? '签到汇总：成功 {ok}（+{credits} Credits）、已领 {al}、本机限领 {limited}、无活动 {none}、失败 {fail}'
-    : '签到汇总：成功 {ok}（+{credits} Credits）、已领 {al}、无活动 {none}、失败 {fail}';
-  const summaryArgs = { ok: claimed.length, credits: totalCredits, al: already, limited: limited.length, none: none.length, fail: failed.length };
+  const summaryKey = limited.length && paused.length
+    ? '签到汇总：成功 {ok}（+{credits} Credits）、已领 {al}、本机限领 {limited}、风控暂停 {paused}、无活动 {none}、失败 {fail}'
+    : limited.length
+      ? '签到汇总：成功 {ok}（+{credits} Credits）、已领 {al}、本机限领 {limited}、无活动 {none}、失败 {fail}'
+      : paused.length
+        ? '签到汇总：成功 {ok}（+{credits} Credits）、已领 {al}、风控暂停 {paused}、无活动 {none}、失败 {fail}'
+        : '签到汇总：成功 {ok}（+{credits} Credits）、已领 {al}、无活动 {none}、失败 {fail}';
+  const summaryArgs = { ok: claimed.length, credits: totalCredits, al: already, limited: limited.length, paused: paused.length, none: none.length, fail: failed.length };
   // 摘要走 i18n 模板（key+args，面板按界面语言 T() 渲染，与日志同源同语）；
   // summary 保留简中拼接兜底旧面板/CLI 直读（不再被面板展示路径使用）
   const summary = `签到汇总：成功 ${claimed.length}（+${totalCredits} Credits）、已领 ${already}`
     + (limited.length ? `、本机限领 ${limited.length}` : '')
+    + (paused.length ? `、风控暂停 ${paused.length}` : '')
     + `、无活动 ${none.length}、失败 ${failed.length}`;
   logger.info('CHECKIN', summaryKey, summaryArgs);
   lastTick = { at: new Date().toISOString(), summary, summaryKey, summaryArgs };

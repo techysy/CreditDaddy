@@ -3158,5 +3158,7 @@
   "今日该账号已连续触发豆包风控 {n} 次，自动轮不再重试": "今日該帳號已連續觸發豆包風控 {n} 次，自動輪不再重試",
   "{label} 本轮风控暂停跳过": "{label} 本輪風控暫停跳過",
   "豆包轮签防风控停顿 {ms}ms": "豆包輪簽防風控停頓 {ms}ms",
-  "{label} 触发豆包风控，本轮停止后续豆包账号并冷却 15 分钟": "{label} 觸發豆包風控，本輪停止後續豆包帳號並冷卻 15 分鐘"
+  "{label} 触发豆包风控，本轮停止后续豆包账号并冷却 15 分钟": "{label} 觸發豆包風控，本輪停止後續豆包帳號並冷卻 15 分鐘",
+  "签到汇总：成功 {ok}（+{credits} Credits）、已领 {al}、风控暂停 {paused}、无活动 {none}、失败 {fail}": "簽到匯總：成功 {ok}(+{credits} Credits)、已領 {al}、風控暫停 {paused}、無活動 {none}、失敗 {fail}",
+  "签到汇总：成功 {ok}（+{credits} Credits）、已领 {al}、本机限领 {limited}、风控暂停 {paused}、无活动 {none}、失败 {fail}": "簽到匯總：成功 {ok}(+{credits} Credits)、已領 {al}、本機限領 {limited}、風控暫停 {paused}、無活動 {none}、失敗 {fail}"
 }

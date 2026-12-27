@@ -841,6 +841,8 @@ test('豆包轮签防风控：命中 710010702 即停剩余豆包账号、落 15
     assert.equal(r1.results[0].riskBlocked, true);
     assert.equal(r1.results[1].cooldownSkipped, true);
     assert.equal(r1.results[1].status, 'limited');
+    assert.match(r1.summary, /风控暂停 1/, `汇总应单独计入风控暂停，实际：${r1.summary}`);
+    assert.ok(!/本机限领/.test(r1.summary), `豆包风控暂停不得误计为本机限领，实际：${r1.summary}`);
 
     // 被跳过的 db_b 不得记入今日已完成 memo，也不得覆盖原本的 lastResult
     const st1 = await loadState();
@@ -853,6 +855,8 @@ test('豆包轮签防风控：命中 710010702 即停剩余豆包账号、落 15
     const r2 = await runCheckinTick({ product: 'doubao', skipIfCheckedToday: true, includeZcode: false });
     assert.equal(checkinCalls, 1, '冷却期内自动轮不得再打豆包签到接口');
     assert.ok(r2.results.every((x) => x.cooldownSkipped === true));
+    assert.match(r2.summary, /风控暂停 2/, `冷却期汇总应计入风控暂停 2，实际：${r2.summary}`);
+    assert.ok(!/本机限领/.test(r2.summary));
 
     // 冷却期内手动单账号（onlyAccountId）：不受自动轮冷却拦截
     const r3 = await runCheckinTick({ onlyAccountId: 'db_b', skipIfCheckedToday: false });

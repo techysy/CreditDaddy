@@ -3158,5 +3158,7 @@
   "今日该账号已连续触发豆包风控 {n} 次，自动轮不再重试": "오늘 이 계정은 Doubao 리스크 제어를 연속 {n}회 감지하여 자동 회차에서는 다시 시도하지 않습니다",
   "{label} 本轮风控暂停跳过": "{label} 이번 회차 리스크 제어 일시 중단으로 건너뜀",
   "豆包轮签防风控停顿 {ms}ms": "Doubao 계정 간 리스크 방지 대기 {ms}ms",
-  "{label} 触发豆包风控，本轮停止后续豆包账号并冷却 15 分钟": "{label}에서 Doubao 리스크 제어가 감지되어 이번 회차의 나머지 Doubao 계정을 중단하고 15분간 쿨다운합니다"
+  "{label} 触发豆包风控，本轮停止后续豆包账号并冷却 15 分钟": "{label}에서 Doubao 리스크 제어가 감지되어 이번 회차의 나머지 Doubao 계정을 중단하고 15분간 쿨다운합니다",
+  "签到汇总：成功 {ok}（+{credits} Credits）、已领 {al}、风控暂停 {paused}、无活动 {none}、失败 {fail}": "체크인 요약: 성공 {ok}(+{credits} Credits), 이미 수령 {al}, 리스크 일시 중단 {paused}, 활동 없음 {none}, 실패 {fail}",
+  "签到汇总：成功 {ok}（+{credits} Credits）、已领 {al}、本机限领 {limited}、风控暂停 {paused}、无活动 {none}、失败 {fail}": "체크인 요약: 성공 {ok}(+{credits} Credits), 이미 수령 {al}, 기기 제한 {limited}, 리스크 일시 중단 {paused}, 활동 없음 {none}, 실패 {fail}"
 }
