@@ -34,11 +34,16 @@ const BILLING_BALANCE_URL = 'https://zcode.z.ai/api/v1/zcode-plan/billing/balanc
 const BILLING_PREVIEW_URL = 'https://zcode.z.ai/api/v1/zcode-plan/billing/preview';
 const BILLING_CLAIM_URL = 'https://zcode.z.ai/api/v1/zcode-plan/billing/claim';
 const CLIENT_CONFIGS_URL = 'https://zcode.z.ai/api/v1/client/configs';
-// 与 zcode-switch 一致：billing 类接口对客户端版本有校验（版本过低直接 3001 parameter error），
-// 所以优先上报本机已安装 ZCode 的版本（注册表读取），没有客户端时退回兜底值。
-const APP_VERSION_FALLBACK = '3.14.3';
+// 与 zcode-switch 一致：billing 类接口对客户端版本有校验（版本过低直接 3001 parameter error）。
+// 优先上报本机已安装 ZCode 的版本（注册表读取）；无客户端时退回兜底值。
+// 依据 T-457 / issue #89（dsh-free-model 2026-12 实测营销门槛 ZCODE_MARKETING_MIN_APP_VERSION = 3.18.2）。
+// 仅用于 billing/preview、billing/balance、zaiHeaders/bigmodelHeaders 等活动与额度链，
+// 切勿复用于推理补全链（zcodeGateway.js 有独立指纹口径，且本地代理已下架）。
+// 后续若服务端继续抬高门槛，直接更新此常量。
+const APP_VERSION_FALLBACK = '3.18.2';
 let appVersionCache = null;
 let appVersionPromise = null;
+let detectAppVersionOverride = null;
 
 /** 读注册表拿本机已安装 ZCode 的版本（单 hive，失败返回空串） */
 function queryUninstallHive(hive) {
@@ -67,7 +72,8 @@ async function detectAppVersion() {
 export function zcodeAppVersion() {
   if (appVersionCache) return Promise.resolve(appVersionCache);
   if (!appVersionPromise) {
-    appVersionPromise = detectAppVersion()
+    const detector = detectAppVersionOverride || detectAppVersion;
+    appVersionPromise = detector()
       .catch(() => null)
       .then((v) => { appVersionCache = v || APP_VERSION_FALLBACK; return appVersionCache; });
   }
@@ -89,6 +95,8 @@ async function ensureOsKeyReady() {
 }
 /** 测试用：重置版本探测缓存 */
 export function _resetAppVersionCache(v) { appVersionCache = v || null; appVersionPromise = null; }
+/** 测试用：覆盖注册表版本探测函数（传 null 恢复默认） */
+export function _setDetectAppVersionForTests(fn) { detectAppVersionOverride = typeof fn === 'function' ? fn : null; appVersionCache = null; appVersionPromise = null; }
 
 // ── HTTP 出口：直连优先 / 代理优先（可切换），任一路成功即返回 ──
 // 代理地址：优先用面板里保存的 proxyUrl（zcode-net.json，0600），没有则退回 HTTPS_PROXY 环境变量

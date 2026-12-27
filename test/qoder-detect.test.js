@@ -9,6 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 const qa = await import('../src/qoderApp.js');
+const { buildQoderHeaders } = await import('../src/constants.js');
 
 function touch(file, content = '') {
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -64,5 +65,19 @@ test('国际版目录不会被当成国内版（Qoder vs Qoder CN）', { skip: p
     const [intl, cn] = ['qoder', 'qoder-cn'].map((p) => qa.detectQoderApps().find((a) => a.provider === p));
     assert.ok(intl.runtimeInfo.includes(`${path.sep}Qoder${path.sep}`));
     assert.ok(cn.runtimeInfo.includes(`${path.sep}Qoder CN${path.sep}`));
+  });
+});
+
+test('无本机 Qoder / Qoder CN 客户端时，clientVersion 兜底 0.3.3 与 constants.js 基础头一致', { skip: process.platform !== 'win32' }, () => {
+  withFakeWindowsDirs(() => {
+    qa._setRegistryCacheForTests([]);
+    try {
+      const baseVer = buildQoderHeaders('tok')['Cosy-Version'];
+      assert.equal(baseVer, '0.3.3', 'constants.js 基础头应为 0.3.3');
+      assert.equal(qa.clientVersion('qoder'), baseVer, '国际版无客户端时应回退 0.3.3');
+      assert.equal(qa.clientVersion('qoder-cn'), baseVer, '国内版无客户端时应回退 0.3.3');
+    } finally {
+      qa._setRegistryCacheForTests(null);
+    }
   });
 });

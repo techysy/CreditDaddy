@@ -766,3 +766,122 @@ test('checkinDoubao：detail 与 claim 均缺 reward_amount 时兜底 400', asyn
     assert.match(r.message, /\+400 额度/);
   } finally { restore(); }
 });
+
+test('豆包轮签防风控：账号间随机停顿 4–12s（注入 sleep），memoized 跳过不停顿', async () => {
+  const { runCheckinTick, _setCheckinSleepForTests, dayKey } = await import('../src/checkin.js');
+  const { saveAccounts, withState } = await import('../src/store.js');
+  const sleeps = [];
+  _setCheckinSleepForTests(async (ms) => { sleeps.push(ms); }, () => 0.5);
+  const savedHome = process.env.CREDITDADDY_HOME;
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'creditdaddy-db-pool-'));
+  process.env.CREDITDADDY_HOME = home;
+  const restore = stubFetch(async (url) => {
+    const u = String(url);
+    if (u.includes('/quota_balance/detail/')) return mkRes(QUOTA_BALANCE);
+    if (u.includes('/detail/')) return mkRes(DETAIL_UNSIGNED);
+    if (u.includes('/landing/checkin')) return mkRes(CLAIM_OK);
+    throw new Error('unexpected url ' + u);
+  });
+  try {
+    const today = dayKey(Date.now(), 'doubao');
+    await saveAccounts([
+      { id: 'db_memo', name: '豆包已签', provider: 'doubao', token: 'sid=M', lastResult: null },
+      { id: 'db_1', name: '豆包1', provider: 'doubao', token: 'sid=1', lastResult: null },
+      { id: 'db_2', name: '豆包2', provider: 'doubao', token: 'sid=2', lastResult: null },
+      { id: 'db_3', name: '豆包3', provider: 'doubao', token: 'sid=3', lastResult: null },
+    ]);
+    await withState((s) => { s.qoderDailyDone = { db_memo: today }; s.doubaoCooldownUntil = 0; s.doubaoRiskBlocked = null; });
+
+    const r = await runCheckinTick({ product: 'doubao', skipIfCheckedToday: true, includeZcode: false });
+    assert.equal(r.results.length, 4);
+    assert.equal(r.results[0].memoized, true, '已签号应走本地记忆跳过');
+    assert.equal(r.results[1].status, 'checked-in');
+    assert.equal(r.results[2].status, 'checked-in');
+    assert.equal(r.results[3].status, 'checked-in');
+    // 只有 db_1→db_2 与 db_2→db_3 之间各停顿一次，memoized 后不停顿
+    assert.equal(sleeps.length, 2, `期望停顿 2 次，实际 ${JSON.stringify(sleeps)}`);
+    for (const ms of sleeps) assert.ok(ms >= 4000 && ms <= 12000, `停顿必须在 4–12s 范围内，实际 ${ms}`);
+  } finally {
+    restore();
+    _setCheckinSleepForTests(null, null);
+    process.env.CREDITDADDY_HOME = savedHome;
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('豆包轮签防风控：命中 710010702 即停剩余豆包账号、落 15 分钟冷却，且手动单账号不被冷却拦截', async () => {
+  const { runCheckinTick, _setCheckinSleepForTests, dayKey } = await import('../src/checkin.js');
+  const { saveAccounts, loadAccounts, loadState, withState } = await import('../src/store.js');
+  const { _setCdpForTests } = await import('../src/doubaoLocal.js');
+  const sleeps = [];
+  let checkinCalls = 0;
+  _setCheckinSleepForTests(async (ms) => { sleeps.push(ms); }, () => 0);
+  _setCdpForTests(async () => ({ status: 'failed', reason: 'result_unconfirmed' }));
+  const savedHome = process.env.CREDITDADDY_HOME;
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'creditdaddy-db-riskstop-'));
+  process.env.CREDITDADDY_HOME = home;
+  const restore = stubFetch(async (url) => {
+    const u = String(url);
+    if (u.includes('/quota_balance/detail/')) return mkRes(QUOTA_BALANCE);
+    if (u.includes('/detail/')) return mkRes(DETAIL_UNSIGNED);
+    if (u.includes('/landing/checkin')) { checkinCalls++; return mkRes(RISK_BODY); }
+    throw new Error('unexpected url ' + u);
+  });
+  try {
+    const prior = { status: 'no-activity', message: '旧状态', amount: 0, at: '2026-12-27T01:00:00.000Z' };
+    await saveAccounts([
+      { id: 'db_a', name: '豆包A', provider: 'doubao', token: 'sid=A', lastResult: null },
+      { id: 'db_b', name: '豆包B', provider: 'doubao', token: 'sid=B', lastResult: prior },
+    ]);
+    await withState((s) => { s.qoderDailyDone = {}; s.doubaoCooldownUntil = 0; s.doubaoRiskBlocked = null; });
+
+    const r1 = await runCheckinTick({ product: 'doubao', skipIfCheckedToday: true, includeZcode: false });
+    assert.equal(checkinCalls, 1, '首号命中风控后不得继续请求第二个豆包账号');
+    assert.equal(sleeps.length, 0, '首号失败即停，后续跳过前不得白等');
+    assert.equal(r1.results[0].riskBlocked, true);
+    assert.equal(r1.results[1].cooldownSkipped, true);
+    assert.equal(r1.results[1].status, 'limited');
+
+    // 被跳过的 db_b 不得记入今日已完成 memo，也不得覆盖原本的 lastResult
+    const st1 = await loadState();
+    assert.equal(st1.qoderDailyDone?.db_b, undefined, '冷却跳过不得写成今日已办完');
+    assert.ok(st1.doubaoCooldownUntil > Date.now() + 10 * 60 * 1000, '必须落盘约 15 分钟冷却截止时间');
+    const accs1 = await loadAccounts();
+    assert.equal(accs1.find((a) => a.id === 'db_b').lastResult?.status, 'no-activity', '被跳过账号的原有 lastResult 必须保留');
+
+    // 冷却期内自动轮：两个账号都直接跳过，0 次上游请求
+    const r2 = await runCheckinTick({ product: 'doubao', skipIfCheckedToday: true, includeZcode: false });
+    assert.equal(checkinCalls, 1, '冷却期内自动轮不得再打豆包签到接口');
+    assert.ok(r2.results.every((x) => x.cooldownSkipped === true));
+
+    // 冷却期内手动单账号（onlyAccountId）：不受自动轮冷却拦截
+    const r3 = await runCheckinTick({ onlyAccountId: 'db_b', skipIfCheckedToday: false });
+    assert.equal(checkinCalls, 2, '手动单账号必须绕过自动轮冷却');
+    assert.equal(r3.results[0].accountId, 'db_b');
+    assert.equal(r3.results[0].cooldownSkipped, undefined);
+
+    // 单账号当天已风控 ≥3 次：自动轮跳过，手动单账号仍放行（db_b 排首位，单独验证日上限而非本轮停签）
+    const today = dayKey(Date.now(), 'doubao');
+    await saveAccounts([
+      { id: 'db_b', name: '豆包B', provider: 'doubao', token: 'sid=B', lastResult: prior },
+      { id: 'db_a', name: '豆包A', provider: 'doubao', token: 'sid=A', lastResult: null },
+    ]);
+    await withState((s) => {
+      s.doubaoCooldownUntil = 0;
+      s.doubaoRiskBlocked = { day: today, accounts: { db_b: 3 }, at: new Date().toISOString() };
+    });
+    const r4 = await runCheckinTick({ product: 'doubao', skipIfCheckedToday: true, includeZcode: false });
+    const rb4 = r4.results.find((x) => x.accountId === 'db_b');
+    assert.equal(rb4.cooldownSkipped, true, '自动轮单账号风控满 3 次应跳过');
+    assert.match(rb4.message, /3 次/);
+    const r5 = await runCheckinTick({ onlyAccountId: 'db_b', skipIfCheckedToday: false });
+    assert.equal(r5.results[0].cooldownSkipped, undefined, '手动单账号不受自动轮日上限拦截');
+    assert.equal(checkinCalls, 4, 'r4 中 db_a 自动轮一次 + r5 中 db_b 手动一次');
+  } finally {
+    restore();
+    _setCdpForTests(null);
+    _setCheckinSleepForTests(null, null);
+    process.env.CREDITDADDY_HOME = savedHome;
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});

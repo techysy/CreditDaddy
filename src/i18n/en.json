@@ -3152,5 +3152,11 @@
   "可用体验额度（非累计领取）": "Available trial quota (not cumulative earned)",
   "{name} 就地重探通过（可用额度 {amount} 点，累计领取 {earned} 点，签到{signed}）": "{name} reprobe passed (available {amount} pts, cumulative earned {earned} pts, check-in {signed})",
   "{name} 探测通过（可用额度 {balance} 点，累计领取 {earned} 点，身份 {identity}）": "{name} probe passed (available {balance} pts, cumulative earned {earned} pts, identity {identity})",
-  "豆包可用额度读取失败，请稍后重试": "Failed to read Doubao available quota, please try again later"
+  "豆包可用额度读取失败，请稍后重试": "Failed to read Doubao available quota, please try again later",
+  "本轮豆包已触发官方风控，已暂停其余账号以避免连锁拦截": "Doubao triggered official risk control in this round; paused remaining accounts to avoid cascading blocks",
+  "豆包处于风控冷却中，本轮自动签到已跳过（可稍后重试或单账号手动签到）": "Doubao is in risk-control cooldown; skipped this automatic check-in round (retry later or check in a single account manually)",
+  "今日该账号已连续触发豆包风控 {n} 次，自动轮不再重试": "This account has triggered Doubao risk control {n} times today; automatic rounds will not retry it",
+  "{label} 本轮风控暂停跳过": "{label} skipped due to risk-control pause in this round",
+  "豆包轮签防风控停顿 {ms}ms": "Doubao anti-risk pause between accounts: {ms}ms",
+  "{label} 触发豆包风控，本轮停止后续豆包账号并冷却 15 分钟": "{label} triggered Doubao risk control; stopping remaining Doubao accounts this round and cooling down for 15 minutes"
 }

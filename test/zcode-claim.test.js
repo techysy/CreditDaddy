@@ -6,7 +6,7 @@ import path from 'node:path';
 
 process.env.CREDITDADDY_HOME = await fs.mkdtemp(path.join(os.tmpdir(), 'creditdaddy-zclaim-'));
 
-const { normalizeBalance, normalizePlans, claimPlan } = await import('../src/zcodeClient.js');
+const { normalizeBalance, normalizePlans, claimPlan, zcodeAppVersion, _setDetectAppVersionForTests } = await import('../src/zcodeClient.js');
 
 const WEEKEND_BALANCE = {
   code: 0,
@@ -132,5 +132,17 @@ test('claimPlan：失败码映射为中文提示，1005 带 nextAt', async () =>
     );
   } finally {
     globalThis.fetch = realFetch;
+  }
+});
+
+test('zcodeAppVersion：无本机客户端时兜底 3.18.2，有客户端版本时优先真实版本', async () => {
+  try {
+    _setDetectAppVersionForTests(async () => null);
+    assert.equal(await zcodeAppVersion(), '3.18.2', '未安装客户端时应回退 3.18.2');
+
+    _setDetectAppVersionForTests(async () => '4.2.1');
+    assert.equal(await zcodeAppVersion(), '4.2.1', '检测到本机版本时必须优先真实版本');
+  } finally {
+    _setDetectAppVersionForTests(null);
   }
 });

@@ -25,7 +25,10 @@ import { customVariantResourceDirs } from './clientDirs.js';
 
 const RISK_TTL_MS = 50 * 60 * 1000;        // 客户端每 60±5 分钟刷新一次，这里保守取 50 分钟
 const RISK_TIMEOUT_MS = 25_000;             // 与客户端一致
-const DEFAULT_CLIENT_VERSION = '0.2.5';
+// 没有本机 Qoder / Qoder CN 客户端时的 Cosy-Version 兜底：与 src/constants.js 基础头
+// （'Cosy-Version': '0.3.3'）对齐，避免 buildCampaignHeaders() 在无客户端时把 0.3.3 覆盖回 0.2.5。
+// 有本机客户端时 clientVersion(provider) 优先读取真实安装版本（T-457 / issue #89）。
+const DEFAULT_CLIENT_VERSION = '0.3.3';
 
 const VARIANTS = [
   { provider: 'qoder', label: 'Qoder 国际版', installName: 'Qoder', appId: 'com.qoder.app', riskEnv: 3 },
@@ -64,6 +67,10 @@ function resourceDirsIn(installDir) {
  * 不匹配「Qoder IDE」（IDE 不带 runtime-info）。走 PowerShell 以正确读出中文路径；结果缓存 5 分钟。
  */
 let registryCache = { at: 0, entries: null };
+/** 测试用：覆盖卸载注册表缓存（传 [] 可在已安装客户端的开发机上模拟无客户端环境，传 null 恢复默认） */
+export function _setRegistryCacheForTests(entries) {
+  registryCache = entries === null ? { at: 0, entries: null } : { at: Date.now() + 3600_000, entries };
+}
 function registryInstallDirs(v) {
   if (process.platform !== 'win32') return [];
   if (!registryCache.entries || Date.now() - registryCache.at > 5 * 60_000) {

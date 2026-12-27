@@ -34,6 +34,24 @@ const TICK_JITTER_MS = 10 * 60 * 1000;
 const ZCODE_JITTER_MS = 15 * 1000;
 const ZCODE_FIRST_DELAY_MS = 2 * 60 * 1000;
 
+// 豆包多账号轮签防风控（T-457 / issue #89，参考 dsh-connect-doubao-plus）：
+//   1) 同一轮内相邻豆包账号实际请求上游之间随机停顿 4–12s（单账号与 memo 跳过不停顿）；
+//   2) 任一账号命中 710010702（riskBlocked）后立即停签本轮剩余豆包账号，并落盘 15 分钟冷却；
+//   3) 自动轮单账号当天已累计风控 ≥3 次时不再重试（避免加重拦截）。
+// 手动单账号领取（onlyAccountId）不受持久化冷却与日上限拦截（同 zcodeAutoClaim manual 语义）。
+const DOUBAO_ACCOUNT_GAP_MIN_MS = 4000;
+const DOUBAO_ACCOUNT_GAP_MAX_MS = 12000;
+const DOUBAO_RISK_COOLDOWN_MS = 15 * 60 * 1000;
+const DOUBAO_AUTO_DAILY_RISK_LIMIT = 3;
+const defaultSleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let sleepFn = defaultSleep;
+let randFn = () => Math.random();
+/** 测试用：注入轮签停顿 sleep 与随机函数，避免单测等待真实秒数 */
+export function _setCheckinSleepForTests(fn, rand) {
+  sleepFn = typeof fn === 'function' ? fn : defaultSleep;
+  randFn = typeof rand === 'function' ? rand : () => Math.random();
+}
+
 // 各产品「业务日」刷新时点（UTC+8）：Qoder 每日 10:00 放出/重置领取资格，其余产品按 00:00。
 // 签到日 = 对应时点起的日历日：dayKey(now, provider) = (now + (8 - 刷新小时)h) 的 UTC 日期
 const DAY_REFRESH_HOUR_UTC8 = { qoder: 10, 'qoder-cn': 10 };
@@ -439,6 +457,14 @@ async function runTickInner(opts) {
   const today = dayKey();
   const results = [];
   let deviceClaim = state?.deviceClaim?.day === today ? state.deviceClaim : null;
+  const doubaoToday = dayKey(Date.now(), 'doubao');
+  const doubaoRiskCounts = state?.doubaoRiskBlocked?.day === doubaoToday && typeof state.doubaoRiskBlocked.accounts === 'object' && state.doubaoRiskBlocked.accounts
+    ? state.doubaoRiskBlocked.accounts
+    : {};
+  const doubaoCoolActive = autoOnly && Number(state?.doubaoCooldownUntil) > Date.now();
+  let doubaoHitUpstream = false;
+  let doubaoStoppedByRisk = false;
+  let doubaoCooldownUntilToSet = null;
   // Trae 同机多账号：真机 deviceId 只给每个设备的首账号（其余走派生号），按全量账号顺序定
   const traePrimary = traePrimaryIds(allAccounts);
 
@@ -461,9 +487,40 @@ async function runTickInner(opts) {
         continue;
       }
 
+      if (account.provider === 'doubao') {
+        if (doubaoStoppedByRisk) {
+          results.push({ accountId: account.id, account: label, provider: account.provider, status: 'limited', riskBlocked: true, cooldownSkipped: true, message: tr('本轮豆包已触发官方风控，已暂停其余账号以避免连锁拦截') });
+          logger.info('CHECKIN', '{label} 本轮风控暂停跳过', { label });
+          continue;
+        }
+        if (doubaoCoolActive) {
+          results.push({ accountId: account.id, account: label, provider: account.provider, status: 'limited', riskBlocked: true, cooldownSkipped: true, message: tr('豆包处于风控冷却中，本轮自动签到已跳过（可稍后重试或单账号手动签到）') });
+          logger.info('CHECKIN', '{label} 本轮风控暂停跳过', { label });
+          continue;
+        }
+        const riskCount = Number(doubaoRiskCounts[account.id]) || 0;
+        if (autoOnly && riskCount >= DOUBAO_AUTO_DAILY_RISK_LIMIT) {
+          results.push({ accountId: account.id, account: label, provider: account.provider, status: 'limited', riskBlocked: true, cooldownSkipped: true, message: tr('今日该账号已连续触发豆包风控 {n} 次，自动轮不再重试', { n: riskCount }) });
+          logger.info('CHECKIN', '{label} 本轮风控暂停跳过', { label });
+          continue;
+        }
+        if (doubaoHitUpstream && !opts.onlyAccountId) {
+          const span = DOUBAO_ACCOUNT_GAP_MAX_MS - DOUBAO_ACCOUNT_GAP_MIN_MS + 1;
+          const gapMs = DOUBAO_ACCOUNT_GAP_MIN_MS + Math.floor(Math.max(0, Math.min(0.999999, randFn())) * span);
+          logger.debug('CHECKIN', '豆包轮签防风控停顿 {ms}ms', { ms: gapMs });
+          await sleepFn(gapMs);
+        }
+        doubaoHitUpstream = true;
+      }
+
       const ctx = { ...refreshContext(account, (message) => logger.info('CHECKIN', '{label}:{msg}', { label, msg: message })), traePrimaryIds: traePrimary, ...(opts.scheduled ? { scheduled: true } : {}) };
       let outcome = await productImpl(account.provider).checkin(account, ctx);
       outcome = { accountId: account.id, account: label, provider: account.provider, ...outcome };
+      if (account.provider === 'doubao' && outcome.riskBlocked) {
+        doubaoStoppedByRisk = true;
+        doubaoCooldownUntilToSet = Date.now() + DOUBAO_RISK_COOLDOWN_MS;
+        logger.warn('CHECKIN', '{label} 触发豆包风控，本轮停止后续豆包账号并冷却 15 分钟', { label });
+      }
       if (account.provider === 'qoder' && outcome.risk) {
         if (outcome.status === 'checked-in') {
           deviceClaim = { day: today, accountId: account.id, name: label };
@@ -525,7 +582,7 @@ async function runTickInner(opts) {
         //    1.9.0-test 把这里也记了账，配上「小浣熊同一天直接吃本地记忆」的跳过分支，
         //    结果是滑块没过的那次点击之后，整天再点「立即签到」都直接回「今日已领」，
         //    用户既领不到也看不出为什么（2026-12-25 用户实测反馈）。
-        if (account.provider !== 'xiaohuanxiong') memo[account.id] = todayFor;
+        if (account.provider !== 'xiaohuanxiong' && !outcome.cooldownSkipped) memo[account.id] = todayFor;
         logger.info('CHECKIN', '{label}:{msg}', { label, msg: outcome.message });
       } else if (outcome.status === 'no-activity') {
         logger.debug('CHECKIN', '{label}:{msg}', { label, msg: outcome.message || '当前无可领取的活动' });
@@ -562,6 +619,7 @@ async function runTickInner(opts) {
       // 写的键，拿本轮开头读到的旧快照整份落盘会把别人刚写的东西抹掉
       fresh.qoderDailyDone = memo;
       fresh.deviceClaim = deviceClaim;
+      if (doubaoCooldownUntilToSet !== null) fresh.doubaoCooldownUntil = doubaoCooldownUntilToSet;
     });
   }
 
