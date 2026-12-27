@@ -377,3 +377,116 @@ test('ZCode 4.0 回归: 预取失败进入冷却，不在轮询里反复开 Powe
   await zc.prefetchOsKey({});
   assert.equal(psCalls, 1, '失败后冷却期内只重试一次');
 }));
+
+// ── 2026-12-28「切旧版多出账号 + 4.0 标签」回归 ──
+// 真机现象：ZCode 4.0 账号切到旧版凭据后列表从 4 个变 6 个。
+// 实锤根因：同一 Z.ai 登录在 4.0 换登录体系后身份 ID 从数字（11839208）变 UUID
+// （9b5de166-…），导致 token `zcode-creds:<userId>` 与 uid 双双对不上老记录；
+// store.findDuplicate 只按 token/uid 判重 → 同一人导入两次、凭空多一条。
+// 判据：zcodeV4 认 enc:v2:os 凭据指纹；zcodeLoginIdentity 按渠道+身份认人。
+
+function mkZcodeCreds(provider, uid, email, { v4 = false } = {}) {
+  const secret = zc.defaultSecret(ZHOME);
+  const key = crypto.randomBytes(32);
+  const fp = zc.keyFingerprint(key);
+  zc._setOsKeyForTest(fp, key);
+  const enc = (v) => v4 ? zc.encryptWithSecret(v, secret, { format: 'v2:os', osKey: key }) : zc.encryptWithSecret(v, secret);
+  return {
+    'oauth:active_provider': enc(provider),
+    [`oauth:${provider}:access_token`]: enc('at-' + uid + '-' + 'x'.repeat(32)),
+    [`oauth:${provider}:user_info`]: enc(JSON.stringify({ id: uid, user_id: uid, displayName: email, email })),
+    zcodejwttoken: enc('jwt-' + uid + '-' + 'y'.repeat(32)),
+  };
+}
+
+test('ZCode 4.0: zcodeV4 只认 enc:v2:os 凭据，与渠道 flavor 正交', () => {
+  const old = { credentials: mkZcodeCreds('zai', '11922143', 'techysy@gmail.com', { v4: false }) };
+  const v4 = { credentials: mkZcodeCreds('zai_cn', '33841786516987046', '13194973656@phone.local', { v4: true }) };
+  assert.equal(store.zcodeV4(old), false, '3.x 的 enc:v1 凭据不是 4.0');
+  assert.equal(store.zcodeV4(v4), true, 'enc:v2:os 是 4.0 凭据指纹');
+  assert.equal(store.zcodeV4(null), false);
+  assert.equal(store.publicAccount({ provider: 'zcode', token: 'zcode-creds:1', meta: old }).zcodeV4, false);
+  assert.equal(store.publicAccount({ provider: 'zcode', token: 'zcode-creds:2', meta: v4 }).zcodeV4, true);
+  assert.equal(store.publicAccount({ provider: 'qoder', token: 't', meta: v4 }).zcodeV4, false, '非 ZCode 不下发');
+});
+
+test('ZCode 4.0 回归: 同一登录的旧数字 uid 与新 UUID 凭据被判为同一登录（4→6 多账号根因）', () => {
+  const secret = zc.defaultSecret(ZHOME);
+  // 旧版 #github（10-04 导入）：uid=null，token 用数字身份；新版 i@shiyangyu.com（12-27 导入）：UUID
+  const oldAcc = {
+    id: 'old', name: '#github', provider: 'zcode', token: 'zcode-creds:11839208', uid: null,
+    email: 'i@shiyangyu.com', createdAt: '2026-10-04T12:32:44.201Z',
+    meta: { loginProvider: 'zai', credentials: mkZcodeCreds('zai', '11839208', 'i@shiyangyu.com', { v4: false }) },
+  };
+  const newAcc = {
+    id: 'new', name: 'i@shiyangyu.com', provider: 'zcode', token: 'zcode-creds:9b5de166-c54b-469c-8190-ef2787fc8bb4',
+    uid: '9b5de166-c54b-469c-8190-ef2787fc8bb4', email: 'i@shiyangyu.com', createdAt: '2026-12-27T16:41:18.107Z',
+    meta: { loginProvider: 'zai', credentials: mkZcodeCreds('zai', '9b5de166-c54b-469c-8190-ef2787fc8bb4', 'i@shiyangyu.com', { v4: true }) },
+  };
+  // 老逻辑确实漏判（钉死根因不是凭空猜测）
+  assert.equal(store.findDuplicate([oldAcc], newAcc.provider, newAcc.token, newAcc.uid), undefined);
+  assert.equal(zl.isSameZcodeLogin(oldAcc, newAcc, secret), true, '同渠道 + 同 email 必须认成同一登录');
+
+  // 另一条不同渠道 / 不同人绝不能误并
+  const other = {
+    id: 'other', name: '#google', provider: 'zcode', token: 'zcode-creds:11922143',
+    email: 'techysy@gmail.com',
+    meta: { loginProvider: 'zai', credentials: mkZcodeCreds('zai', '11922143', 'techysy@gmail.com', { v4: false }) },
+  };
+  assert.equal(zl.isSameZcodeLogin(oldAcc, other, secret), false);
+  const cn = {
+    id: 'cn', name: '#131', provider: 'zcode', token: 'zcode-creds:33841786516987046',
+    meta: { loginProvider: 'zai_cn', credentials: mkZcodeCreds('zai_cn', '33841786516987046', '13194973656@phone.local', { v4: true }) },
+  };
+  assert.equal(zl.isSameZcodeLogin(oldAcc, cn, secret), false, 'zai 与 zai_cn 是不同渠道，不跨渠道合并');
+});
+
+test('ZCode 4.0 回归: addAccount 身份级去重不新增重复条目，且保留老账号备注名', async () => {
+  const accounts = await import('../src/accounts.js');
+  const secret = zc.defaultSecret(ZHOME);
+  const oldCreds = mkZcodeCreds('zai', '11839208', 'i@shiyangyu.com', { v4: false });
+  const newCreds = mkZcodeCreds('zai', '9b5de166-c54b-469c-8190-ef2787fc8bb4', 'i@shiyangyu.com', { v4: true });
+  const first = await accounts.addAccount({
+    name: '#github', provider: 'zcode', token: 'zcode-creds:11839208', uid: null,
+    email: 'i@shiyangyu.com', source: 'local-app',
+    meta: { credentials: oldCreds, loginProvider: 'zai', canonicalHash: zc.canonicalHash(oldCreds) },
+  }, { trusted: true });
+  assert.equal(first.duplicate, false);
+
+  const second = await accounts.addAccount({
+    name: 'i@shiyangyu.com', provider: 'zcode', token: 'zcode-creds:9b5de166-c54b-469c-8190-ef2787fc8bb4',
+    uid: '9b5de166-c54b-469c-8190-ef2787fc8bb4', email: 'i@shiyangyu.com', source: 'local-app',
+    meta: { credentials: newCreds, loginProvider: 'zai', canonicalHash: zc.canonicalHash(newCreds) },
+  }, { trusted: true });
+  assert.equal(second.duplicate, true, '同一登录二次导入应判重复，绝不多一条');
+  assert.equal(second.account.id, first.account.id);
+  assert.equal(second.account.name, '#github', '备注名不丢');
+
+  const all = (await import('../src/store.js')).loadAccounts ? await (await import('../src/store.js')).loadAccounts() : [];
+  assert.equal(all.filter((a) => a.provider === 'zcode').length, 1);
+  assert.equal(zl.isSameZcodeLogin(all[0], { meta: { credentials: newCreds } }, secret), true);
+});
+
+test('ZCode 4.0 回归: dedupeZcodeAccounts 把存量重复登录合并成一条且幂等', async () => {
+  const accounts = await import('../src/accounts.js');
+  const store = await import('../src/store.js');
+  const c1 = mkZcodeCreds('zai', '11839208', 'i@shiyangyu.com', { v4: false });
+  const c2 = mkZcodeCreds('zai', '9b5de166-c54b-469c-8190-ef2787fc8bb4', 'i@shiyangyu.com', { v4: true });
+  await store.withAccounts((list) => {
+    // 清掉上一个用例留下的账号，保证只测这两条存量记录
+    list.length = 0;
+    list.push(
+      { id: 'a-old', name: '#github', provider: 'zcode', token: 'zcode-creds:11839208', uid: null, email: 'i@shiyangyu.com', createdAt: '2026-10-04T12:32:44.201Z', lastResult: { status: 'checked-in', at: '2026-12-20T00:00:00Z' }, meta: { credentials: c1, loginProvider: 'zai', canonicalHash: zc.canonicalHash(c1) } },
+      { id: 'a-new', name: 'i@shiyangyu.com', provider: 'zcode', token: 'zcode-creds:9b5de166-c54b-469c-8190-ef2787fc8bb4', uid: '9b5de166-c54b-469c-8190-ef2787fc8bb4', email: 'i@shiyangyu.com', createdAt: '2026-12-27T16:41:18.107Z', meta: { credentials: c2, loginProvider: 'zai', canonicalHash: zc.canonicalHash(c2) } },
+    );
+  });
+  const n = await accounts.dedupeZcodeAccounts();
+  assert.equal(n, 1, '应合并掉 1 条重复');
+  const zs = (await store.loadAccounts()).filter((a) => a.provider === 'zcode');
+  assert.equal(zs.length, 1);
+  assert.equal(zs[0].id, 'a-old', '保留老记录 id / 备注名 / 领取记录');
+  assert.equal(zs[0].name, '#github');
+  assert.equal(zs[0].lastResult.status, 'checked-in');
+  assert.equal(zs[0].token, 'zcode-creds:9b5de166-c54b-469c-8190-ef2787fc8bb4', '凭据与 uid 更新为最新');
+  assert.equal(await accounts.dedupeZcodeAccounts(), 0, '二次运行幂等');
+});

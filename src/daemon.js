@@ -57,7 +57,7 @@ import { fileURLToPath } from 'node:url';
 import { logger, getLogs, readArchiveJsonl } from './logger.js';
 import {
   loadAccounts,
-  zcodeFlavor, loadState, withAccounts, withState, publicAccount, dataDir, loadSettings, saveSettings, withSettings, normalizeAccountInput,
+  zcodeFlavor, zcodeV4, loadState, withAccounts, withState, publicAccount, dataDir, loadSettings, saveSettings, withSettings, normalizeAccountInput,
 } from './store.js';
 import { addAccount, importAccounts, refreshContext } from './accounts.js';
 import { productImpl } from './providers.js';
@@ -2598,11 +2598,35 @@ async function handleApi(req, res, url) {
     const existing = await loadAccounts();
     const findExisting = (provider, token, uid) => existing.find((a) => (!provider || a.provider === provider)
       && (a.token === token || (uid && a.uid && String(a.uid) === String(uid))));
+    // ZCode 4.0 换登录体系后同一登录的 token / uid 可能与老记录都不一致（数字 id ↔ UUID），
+    // 候选扫描再用身份级判一次，避免明明已导入却显示「导入」按钮让用户再添一条
+    const findExistingZcode = async (record) => {
+      const byToken = findExisting('zcode', record.token, record.uid);
+      if (byToken) return byToken;
+      try {
+        const { zcodeLoginIdentity } = await import('./zcodeLocal.js');
+        const { prefetchOsKey, defaultSecret } = await import('./zcrypto.js');
+        const os = await import('node:os');
+        await prefetchOsKey({}).catch(() => {});
+        const secret = defaultSecret(process.env.ZCODE_HOME || os.homedir());
+        const live = zcodeLoginIdentity(record, secret);
+        if (!live) return null;
+        return existing.find((a) => {
+          if (a.provider !== 'zcode') return false;
+          const cid = zcodeLoginIdentity(a, secret);
+          return Boolean(cid && cid.channel === live.channel && (
+            (live.userId && cid.userId && live.userId === cid.userId)
+            || (live.email && cid.email && live.email === cid.email)
+            || (live.username && cid.username && live.username === cid.username)
+          ));
+        }) || null;
+      } catch { return null; }
+    };
     const known = (provider, token, uid) => Boolean(findExisting(provider, token, uid));
     const candidates = [];
     const errors = [];
-    const addRecord = (record, extra) => {
-      const matched = findExisting(record.provider, record.token, record.uid);
+    const addRecord = async (record, extra) => {
+      const matched = record.provider === 'zcode' ? await findExistingZcode(record) : findExisting(record.provider, record.token, record.uid);
       const flavor = record.provider === 'zcode'
         ? (zcodeFlavor(record.meta) || matched?.flavor || null)
         : (record.flavor || matched?.flavor || null);
@@ -2617,6 +2641,7 @@ async function handleApi(req, res, url) {
         expiresAt: record.expiresAt, hasRefreshToken: Boolean(record.refreshToken),
         imported: Boolean(matched),
         flavor,
+        zcodeV4: record.provider === 'zcode' ? zcodeV4(record.meta) : false,
         ...extra,
       });
     };
@@ -2624,7 +2649,7 @@ async function handleApi(req, res, url) {
     const app = await readQoderAppAccounts();
     errors.push(...app.errors);
     for (const c of app.accounts) {
-      addRecord({
+      await addRecord({
         provider: c.provider, token: c.token, name: c.user.name || c.user.email, uid: c.user.id, email: c.user.email,
         refreshToken: c.refreshToken, expiresAt: c.expiresAt, source: 'local-app',
         // 存整份解密后的 auth.v1.dat：切换时要原样写回（里面除 token 还有客户端读的其它字段）
@@ -2636,7 +2661,7 @@ async function handleApi(req, res, url) {
       const qw = await readQwenworkAppAccounts();
       errors.push(...qw.errors);
       for (const c of qw.accounts) {
-        addRecord({
+        await addRecord({
           provider: c.provider, token: c.token, name: c.user.name || c.user.email, uid: c.user.id, email: c.user.email,
           refreshToken: c.refreshToken, expiresAt: c.expiresAt, source: 'local-app',
           meta: { qwenworkAuth: c.authJson, qwenworkAuthFile: c.file },
@@ -2648,18 +2673,18 @@ async function handleApi(req, res, url) {
     errors.push(...wb.errors);
     for (const c of wb.accounts) {
       const { file: _f, fileTime: _t, current, ...record } = c;
-      addRecord({ ...record, source: current ? 'workbuddy-current' : 'workbuddy-history' }, { source: c.source, current });
+      await addRecord({ ...record, source: current ? 'workbuddy-current' : 'workbuddy-history' }, { source: c.source, current });
     }
     // 3) ZCode 客户端：解密 ~/.zcode/v2/credentials.json 的当前登录
     try {
       await prefetchOsKey().catch(() => {});
       const z = zcodeLiveAccount();
-      if (z) addRecord(z, { source: 'ZCode 当前登录', current: true });
+      if (z) await addRecord(z, { source: 'ZCode 当前登录', current: true });
     } catch (e) { errors.push({ file: '~/.zcode/v2/credentials.json', error: e.message }); }
     // 4) mirasim 客户端：解密 ~/.mirasim/setting.json 的当前登录
     try {
       const m = await mirasimLiveAccount();
-      if (m) addRecord(m, { source: 'mirasim 当前登录', current: true });
+      if (m) await addRecord(m, { source: 'mirasim 当前登录', current: true });
     } catch (e) {
       // MISSING_SECRET_KEY / DECRYPT_FAILED 的文案已在 mirasimLocal 里写清检查过的位置
       errors.push({ file: '~/.mirasim/setting.json', error: e.message });
@@ -2667,14 +2692,14 @@ async function handleApi(req, res, url) {
     // 5) 妙手客户端：解密 %APPDATA%\catpaw-moon\catx-credential.json 的当前登录
     try {
       const cp = await catpawLiveAccount();
-      if (cp) addRecord(cp, { source: '妙手当前登录', current: true });
+      if (cp) await addRecord(cp, { source: '妙手当前登录', current: true });
     } catch (e) { errors.push({ file: 'catpaw-moon/catx-credential.json', error: e.message }); }
     // 6) Trae 客户端：解密 <userData>\User\globalStorage\storage.json 的 tc 信封当前登录
     try {
       const tr = await traeLiveAccount();
       // 国际版客户端（信封 host 为 *.trae.ai）：CD 的 Trae 线只打 api.trae.cn，导入只会有
       // 一张空额度卡——照常列出让用户可见，但带 intlWarning 由前端明确提示，不静默。
-      if (tr) addRecord(tr, { source: 'Trae 当前登录', current: true, ...(tr.meta?.isIntl ? { intlWarning: '检测到 Trae 国际版客户端（trae.ai）——国际账号可导入并同步 10Router，但额度与签到无 API 口径（Dollar Usage 只在官网 Usage 页可见）' } : {}) });
+      if (tr) await addRecord(tr, { source: 'Trae 当前登录', current: true, ...(tr.meta?.isIntl ? { intlWarning: '检测到 Trae 国际版客户端（trae.ai）——国际账号可导入并同步 10Router，但额度与签到无 API 口径（Dollar Usage 只在官网 Usage 页可见）' } : {}) });
     } catch (e) { errors.push({ file: 'TRAE/User/globalStorage/storage.json', error: e.message }); }
     // 7) MiniMax 客户端：读取 ~/.minimax 凭据当前登录
     // 7) MiniMax 客户端：读取 ~/.minimax 凭据当前登录（国内 cn / 国际 en 两目录独立，#54——
@@ -2684,14 +2709,14 @@ async function handleApi(req, res, url) {
     const mmBuild = detectMiniMaxBuildLang();
     try {
       const mm = await minimaxLiveAccount('cn');
-      if (mm) addRecord(mm, {
+      if (mm) await addRecord(mm, {
         source: 'MiniMax 当前登录', current: true,
         ...(mmBuild === 'en' ? { intlWarning: '当前安装的 MiniMax Code 是国际版构建（更新源 minimax.io），国内版账号在该客户端里无法登录——请到国内站安装中文版客户端（覆盖安装即可，两套凭据互不干扰）' } : {}),
       });
     } catch (e) { errors.push({ file: '~/.minimax/auth/prod/cn/.../auth.json', error: e.message }); }
     try {
       const mmg = await minimaxLiveAccount('global');
-      if (mmg) addRecord(mmg, {
+      if (mmg) await addRecord(mmg, {
         source: 'MiniMax 国际版当前登录', current: true,
         ...(mmBuild === 'cn' ? { intlWarning: '当前安装的 MiniMax Code 是国内版构建（更新源 minimax.chat），国际版账号在该客户端里无法登录——请到国际站 agent.minimax.io 安装英文版客户端（覆盖安装即可，两套凭据互不干扰）' } : {}),
       });
@@ -2699,18 +2724,18 @@ async function handleApi(req, res, url) {
     // 8) 讯飞 Loomy 客户端：优先读取 Loomy 2.0 (~/.loomy/Cache/official-models/session.enc)，回退 1.x Public\Loomy
     try {
       const lm = await loomyLiveAccount();
-      if (lm) addRecord(lm, { source: 'Loomy 当前登录', current: true });
+      if (lm) await addRecord(lm, { source: 'Loomy 当前登录', current: true });
     } catch (e) { errors.push({ file: 'loomy/session.enc', error: e.message }); }
     // 8.5) DuMate 百度搭子客户端：本地解密 qianfan-desktop-app/auth.json（AES-256-GCM，密钥不出本机）
     try {
       const dm = await dumateLiveAccount();
-      if (dm) addRecord(dm, { source: 'DuMate 当前登录', current: true });
+      if (dm) await addRecord(dm, { source: 'DuMate 当前登录', current: true });
     } catch (e) { errors.push({ file: 'qianfan-desktop-app/auth.json', error: e.message }); }
     // 8.65) QuWork 桌面端：读 %APPDATA%\qurwork-desktop\qurwork-desktop.sqlite
     //      的 auth_session 明文快照（node:sqlite readOnly，客户端在跑也允许并发读；被锁走拷贝兜底）
     try {
       const qk = await quworkLiveAccount();
-      if (qk) addRecord(qk, { source: 'QuWork 当前登录', current: true });
+      if (qk) await addRecord(qk, { source: 'QuWork 当前登录', current: true });
     } catch (e) { errors.push({ file: 'qurwork-desktop/qurwork-desktop.sqlite', error: e.message }); }
     // 8.66) AutoClaw（智谱澳龙）桌面客户端：本地解密 %APPDATA%\autoclaw\auth.json
     //      （Electron safeStorage：Local State + DPAPI + v10 AES-256-GCM，复用 qoderApp 的 codec）。
@@ -2718,12 +2743,12 @@ async function handleApi(req, res, url) {
     //      所以面板选「AutoClaw」也能把国内号导进正确的线。只读，不写客户端文件。
     try {
       const ac = await autoclawLiveAccount();
-      if (ac) addRecord(ac, { source: 'AutoClaw 当前登录', current: true });
+      if (ac) await addRecord(ac, { source: 'AutoClaw 当前登录', current: true });
     } catch (e) { errors.push({ file: 'autoclaw/auth.json', error: e.message }); }
     // 8.7) 豆包桌面客户端：本地解密 User Data\Network\Cookies（DPAPI + AES-256-GCM + DuplicateHandle 热提取）
     try {
       const db = await doubaoLiveAccount();
-      if (db) addRecord(db, { source: '豆包 当前登录', current: true });
+      if (db) await addRecord(db, { source: '豆包 当前登录', current: true });
     } catch (e) { errors.push({ file: 'Doubao/User Data', error: e.message }); }
     // 9) CodeBuddy IDE 桌面客户端（issue #51）：state.vscdb + Chromium Safe Storage。
     //    与 WorkBuddy 账号体系同源（token 由同一 realm 签发），provider 由 inspectToken 决定；
@@ -2739,7 +2764,7 @@ async function handleApi(req, res, url) {
           if (!read) continue;
           const rec = codebuddySessionToAccount(flavor, read, inspectToken);
           if (!rec) continue;
-          addRecord(rec, { source: `CodeBuddy IDE（${CODEBUDDY_IDE_FLAVORS[flavor].label}）当前登录`, current: true });
+          await addRecord(rec, { source: `CodeBuddy IDE（${CODEBUDDY_IDE_FLAVORS[flavor].label}）当前登录`, current: true });
           ideImported++;
         } catch (e) {
           ideErrors.push(`${CODEBUDDY_IDE_FLAVORS[flavor].label}: ${e.message}`);

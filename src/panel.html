@@ -2463,7 +2463,7 @@ const provOf = (p) => {
     : String(p || '').split('-')[0] || 'qoder';
   return { prod, prodLabel: p, region: '', cls: '' };
 };
-const provBadges = (p, regionOnly, flavor) => {
+const provBadges = (p, regionOnly, flavor, v4) => {
   const v = provOf(p);
   const zBadge = p === 'zcode' && flavor
     ? (flavor === 'zai_cn_linked' ? '<span class="badge cn" title="' + T('ZCode 4.0 官方国内版（zchat.z.ai）') + '">' + T('Z.ai 国内 4.0') + '</span><span class="badge" title="' + T('已绑定智谱 BigModel 账户，同步套餐与资产') + '">' + T('已绑智谱') + '</span>'
@@ -2472,9 +2472,12 @@ const provBadges = (p, regionOnly, flavor) => {
       : flavor === 'zai' ? '<span class="badge intl">Z.ai</span>'
       : '<span class="badge cn">BigModel</span>')
     : '';
+  // 4.0 凭据（enc:v2:os 加密）打独立「4.0」标签：与渠道徽章正交，
+  // 4.0 上登的国际 / BigModel 号同样标 4.0，旧版 3.x 凭据不标。
+  const v4Badge = p === 'zcode' && v4 ? '<span class="badge cn" title="' + T('凭据来自 ZCode 4.0 客户端（OS 密钥加密）') + '">4.0</span>' : '';
   return (regionOnly ? '' : '<span class="badge prod ' + v.prod + '">' + esc(T(v.prodLabel)) + '</span>')
     + (v.region ? '<span class="badge ' + v.cls + '">' + T(v.region) + '</span>' : '')
-    + zBadge;
+    + zBadge + v4Badge;
 };
 
 function esc(s) {
@@ -3642,7 +3645,7 @@ function cardHtml(a) {
   return '<div class="card" draggable="true" data-id="' + esc(a.id) + '">'
     + '<div class="row1"><div class="name-group">'
     + T('<span class="name" data-act="rename" title="点击修改备注名">') + esc(maskName(a.name) || T('(未命名)')) + '</span>'
-    + provBadges(a.provider, true, a.flavor)
+    + provBadges(a.provider, true, a.flavor, a.zcodeV4)
     // Antigravity 计划档位（Pro/Ultra）：照官方客户端在账号名旁画描边小徽标
     + (a.agTier ? '<span class="ag-tier" title="' + esc(T('账号套餐档位：') + a.agTier) + '">' + esc(String(a.agTier).toUpperCase()) + '</span>' : '')
     + credDot
@@ -4239,7 +4242,7 @@ function renderDash() {
   for (const a of state.accounts) {
     const ex = expiryCell(a);
     const st = statusOf(a);
-    const base = { view: entryView(a.product), name: maskName(a.name || a.email || a.id), badges: provBadges(a.provider, false, a.flavor) };
+    const base = { view: entryView(a.product), name: maskName(a.name || a.email || a.id), badges: provBadges(a.provider, false, a.flavor, a.zcodeV4) };
     if (a.verified === false) att.push(Object.assign({ pill: 'fail', text: T('token 无效') }, base));
     else if (ex.label === '已过期') att.push(Object.assign({ pill: 'fail', text: T('token 已过期') }, base));
     else if (ex.warn) att.push(Object.assign({ pill: 'limited', text: ex.label.slice(5, 10) + T(' 过期') }, base));
@@ -4270,7 +4273,7 @@ function renderDash() {
       const r = a.lastResult;
       let [cls, txt] = RES[r.status] || ['pending', r.status];
       const label = r.status === 'checked-in' && r.amount ? txt + ' +' + fmtNum(r.amount) : txt;
-      return '<div class="item" data-view="' + entryView(a.product) + '" title="' + esc(r.message || '') + '"><span class="item-main"><span class="item-name">' + esc(maskName(a.name || a.email || a.id)) + '</span>' + provBadges(a.provider, false, a.flavor) + '</span>'
+      return '<div class="item" data-view="' + entryView(a.product) + '" title="' + esc(r.message || '') + '"><span class="item-main"><span class="item-name">' + esc(maskName(a.name || a.email || a.id)) + '</span>' + provBadges(a.provider, false, a.flavor, a.zcodeV4) + '</span>'
         + '<span class="item-side"><span class="pill ' + cls + '">' + esc(label) + '</span><span class="item-time">' + fmtTime(r.at).slice(5) + '</span></span></div>';
     }).join('')
     : '<div class="muted-empty">' + T('还没有领取记录') + '</div>';
@@ -7997,7 +8000,7 @@ async function localScan() {
       const title = c.kind === 'app'
         ? esc(maskName(c.name || c.email || maskPhone(c.phone) || (c.uid ? (String(c.uid).length > 8 ? 'UID ' + String(c.uid).slice(0, 4) + '...' + String(c.uid).slice(-4) : 'UID ' + c.uid) : '')) || T('(未命名)'))
         : '<span style="font-family:monospace">' + esc(c.tokenMasked) + '</span>';
-      const prov = (c.provider ? provBadges(c.provider, false, c.flavor) : '<span class="badge">' + esc(c.kind) + '</span>') + (c.current ? T('<span class="pill cur">当前登录</span>') : '');
+      const prov = (c.provider ? provBadges(c.provider, false, c.flavor, c.zcodeV4) : '<span class="badge">' + esc(c.kind) + '</span>') + (c.current ? T('<span class="pill cur">当前登录</span>') : '');
       const sub = c.kind === 'app'
         ? esc(c.source) + (c.email ? ' · ' + esc(mask(c.email)) : c.phone ? ' · ' + esc(maskPhone(c.phone)) : '') + (c.expiresAt ? T(' · 有效期至 ') + esc(fmtTime(c.expiresAt)) : '')
         : esc(c.source) + ' · ' + esc(String(c.file || '').split(/[\\/]/).pop()) + T('（') + c.hits + T(' 处）');

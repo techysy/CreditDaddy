@@ -142,6 +142,51 @@ export function findSameLogin(liveCreds, secret, existingAccounts) {
   });
 }
 
+/**
+ * 解出 ZCode 账号的「登录身份」：{ channel, userId, email, username }。
+ *
+ * 为什么需要它：ZCode 4.0 换登录体系后，**同一个登录**在账号库里可能长得完全不一样——
+ *   - 4.0 之前：provider bigmodel / zai，userId 是数字（如 11839208），
+ *     token = `zcode-creds:11839208`，uid 有时为 null；
+ *   - 4.0 之后：provider zai_cn，userId 变成 UUID（如 9b5de166-…），
+ *     token = `zcode-creds:<uuid>`。
+ * 于是同一账号在旧库里一条、切到新版（或升 4.0）再导入又一条：token 不同、uid 一个
+ * 是 null 一个对不上，`store.findDuplicate`（只认 token/uid）判不出来，账号列表就
+ * 凭空多出一条（用户实测 4 个变 6 个）。这里按**身份**认人：同渠道且 userId 相同，或
+ * 同渠道且 email 相同（大小写不敏感）即同一登录。渠道不同（zai_cn / zai / bigmodel）
+ * 各自是独立登录身份，不跨渠道合并。
+ *
+ * 只吃 meta 快照（meta.credentials / meta.loginProvider / 账号顶层 uid·email），
+ * 不碰磁盘、不做网络；解不开就返回 null（调用方据此跳过，绝不误合并）。
+ */
+export function zcodeLoginIdentity(account, secret) {
+  const meta = account?.meta || {};
+  const creds = meta.credentials;
+  if (!creds || typeof creds !== 'object' || !Object.keys(creds).length) return null;
+  let id = null;
+  try { id = zc.identityWithSecret(creds, secret); } catch { id = null; }
+  if (!id) return null;
+  const channel = id.provider || meta.loginProvider || null;
+  const userId = id.userId != null && String(id.userId).trim() ? String(id.userId).trim() : null;
+  const email = (id.email || account.email || '').trim().toLowerCase() || null;
+  const username = (id.username || '').trim() || null;
+  if (!channel || (!userId && !email && !username)) return null;
+  return { channel, userId, email, username };
+}
+
+/** 两个 ZCode 账号是否为「同一登录」（同渠道 + userId 或 email 或 username 相同）。 */
+export function isSameZcodeLogin(a, b, secret) {
+  const x = zcodeLoginIdentity(a, secret);
+  const y = zcodeLoginIdentity(b, secret);
+  if (!x || !y) return false;
+  if (x.channel !== y.channel) return false;
+  return Boolean(
+    (x.userId && y.userId && x.userId === y.userId)
+    || (x.email && y.email && x.email === y.email)
+    || (x.username && y.username && x.username === y.username),
+  );
+}
+
 const WIN_TASKLIST = () => {
   try {
     return execSync('tasklist /FI "IMAGENAME eq ZCode.exe" /NH', { windowsHide: true, encoding: 'utf8' });

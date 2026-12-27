@@ -8,7 +8,7 @@ import { productImpl } from './providers.js';
 import { productOf, PROVIDER_LABEL } from './constants.js';
 import { loadConfig as loadTenrouterConfig, startUsageSyncScheduler } from './tenrouter.js';
 import { startAutoclawResyncWatch } from './tenrouterAccounts.js';
-import { refreshContext } from './accounts.js';
+import { refreshContext, dedupeZcodeAccounts } from './accounts.js';
 import { zcodeAutoClaim } from './zcodeAutoClaim.js';
 import { traePrimaryIds } from './traeClient.js';
 import {
@@ -622,6 +622,11 @@ export async function startScheduler() {
   // 进程内缓存——各线 detect*/candidateClientPath 是同步的（30s 状态轮询不能 await），
   // 只吃缓存；面板保存走 PUT 即时刷新，这里管重启后的恢复。
   warmClientDirs().catch(() => {});
+  // ZCode 存量身份级去重（4.0 换登录体系后同一登录可能存成数字 uid 与 UUID 两条）——
+  // 只跑一次、幂等，失败不挡调度器启动（下一轮重启还会再试）
+  dedupeZcodeAccounts().then((n) => {
+    if (n > 0) logger.info('CHECKIN', 'ZCode 重复登录已合并 {n} 条（同一登录仅保留一条）', { n });
+  }).catch((e) => logger.warn('CHECKIN', 'ZCode 存量去重跳过:{err}', { err: e.message }));
   if (await autoCheckinEnabled()) {
     scheduleTick();
     setTimeout(() => {

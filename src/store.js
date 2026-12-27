@@ -278,6 +278,17 @@ export function zcodeFlavor(meta) {
   return hasZai && hasBig ? 'both' : hasZai ? 'zai' : hasBig ? 'bigmodel' : null;
 }
 
+/**
+ * ZCode 4.0 凭据指纹：4.0 客户端把凭据改成 OS Keyring 主密钥加密的 `enc:v2:os:<指纹>:…`
+ * （3.x 及更早是 `enc:v1:`）。凭据里出现任何一枚 enc:v2:os 密文 → 这份快照来自 4.0 客户端。
+ * 与 flavor 正交：4.0 上同样能登 Z.ai 国际 / BigModel 渠道，所以单独一个布尔，供面板打「4.0」标签。
+ */
+export function zcodeV4(meta) {
+  const c = meta?.credentials;
+  if (!c || typeof c !== 'object') return false;
+  return Object.values(c).some((v) => typeof v === 'string' && v.startsWith('enc:v2:os:'));
+}
+
 /** 对外输出的脱敏账号视图 */
 export function publicAccount(a) {
   const meta = a.meta || {};
@@ -296,6 +307,8 @@ export function publicAccount(a) {
     phone: maskPhone(meta.phone),
     domain: meta.domain || null,
     flavor: a.provider === 'zcode' ? zcodeFlavor(meta) : null,
+    // ZCode 4.0 凭据（enc:v2:os 加密）→ 面板在渠道徽章旁再打一枚「4.0」标签
+    zcodeV4: a.provider === 'zcode' ? zcodeV4(meta) : false,
     // Qoder 网页会话新鲜度（10Router issue #44）：只回时间戳、绝不回 Cookie。
     // 10Router 的「套餐内 Credits」明细依赖导出的这份会话；面板据此在
     // 导出/同步缺会话或明显过期的 Qoder 账号时给出提示。

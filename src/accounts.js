@@ -83,9 +83,41 @@ function refreshExisting(existing, incoming) {
   return changed;
 }
 
+/**
+ * ZCode 账号的「同一登录」查重（身份级）。
+ * token/uid 判不出来时兜底：ZCode 4.0 换登录体系后同一账号的 userId 从数字变 UUID
+ * （或旧记录 uid 为 null），token `zcode-creds:<userId>` 跟着对不上——只按 token/uid
+ * 查重就会把同一登录再插一条（用户实测 4 个变 6 个）。这里用 zcodeLocal 的身份判定：
+ * 同渠道 + userId 或 email 相同即同一登录。
+ * 需要解密凭据（enc:v2:os 要 OS 主密钥在缓存里），所以只对 ZCode 账号、且只在
+ * token/uid 查重落空时跑一次；解不开就返回 null，宁可多一条也不误并。
+ */
+async function findZcodeSameLogin(accounts, incoming) {
+  if (incoming.provider !== 'zcode') return null;
+  try {
+    const { zcodeLoginIdentity } = await import('./zcodeLocal.js');
+    const { prefetchOsKey, defaultSecret } = await import('./zcrypto.js');
+    const os = await import('node:os');
+    await prefetchOsKey({}).catch(() => {});
+    const secret = defaultSecret(process.env.ZCODE_HOME || os.homedir());
+    const live = zcodeLoginIdentity(incoming, secret);
+    if (!live) return null;
+    for (const a of accounts) {
+      if (a.provider !== 'zcode' || !a.meta?.credentials) continue;
+      const cid = zcodeLoginIdentity(a, secret);
+      if (!cid || cid.channel !== live.channel) continue;
+      if ((live.userId && cid.userId && live.userId === cid.userId)
+        || (live.email && cid.email && live.email === cid.email)
+        || (live.username && cid.username && live.username === cid.username)) return a;
+    }
+  } catch { /* 解密/模块不可用：不做身份级查重 */ }
+  return null;
+}
+
 /** 在锁内合并一条记录：新增 / 续期 / 重复；顺带挂上暂存的 Qoder 网页会话 */
 async function mergeInto(accounts, account) {
-  const dup = findDuplicate(accounts, account.provider, account.token, account.uid);
+  const dup = findDuplicate(accounts, account.provider, account.token, account.uid)
+    || (await findZcodeSameLogin(accounts, account));
   if (!dup) {
     await attachPendingWebSession(account);
     accounts.push(account);
@@ -94,6 +126,50 @@ async function mergeInto(accounts, account) {
   const refreshed = refreshExisting(dup, account);
   const attached = await attachPendingWebSession(dup);
   return { account: dup, duplicate: true, updated: refreshed || attached };
+}
+
+/**
+ * 存量去重（ZCode 身份级）：账号库里已经躺着的「同一登录」多条记录（4.0 升级/切换前后各导入过
+ * 一次）合并成一条——保留最早那条（id / 备注名 / 签到领取记录 / 置顶顺序都不丢），
+ * 把新记录的凭据与元数据并进去（token/uid 取新值，meta 浅合并新覆盖旧），删掉重复行。
+ * 返回被合并掉的条数（0 = 无事可做）。幂等，可在启动时安全重复跑。
+ */
+export async function dedupeZcodeAccounts() {
+  const { zcodeLoginIdentity } = await import('./zcodeLocal.js');
+  const { prefetchOsKey, defaultSecret } = await import('./zcrypto.js');
+  const os = await import('node:os');
+  await prefetchOsKey({}).catch(() => {});
+  const secret = defaultSecret(process.env.ZCODE_HOME || os.homedir());
+  return withAccounts((accounts) => {
+    const zs = accounts.filter((a) => a.provider === 'zcode' && a.meta?.credentials);
+    const drop = new Set();
+    for (const a of zs) {
+      if (drop.has(a)) continue;
+      const x = zcodeLoginIdentity(a, secret);
+      if (!x) continue;
+      for (const b of zs) {
+        if (b === a || drop.has(b) || drop.has(a)) continue;
+        const y = zcodeLoginIdentity(b, secret);
+        if (!y || y.channel !== x.channel) continue;
+        const same = (x.userId && y.userId && x.userId === y.userId)
+          || (x.email && y.email && x.email === y.email)
+          || (x.username && y.username && x.username === y.username);
+        if (!same) continue;
+        // 保留创建更早的那条（通常是老账号，带备注名/领取记录），新记录并进去
+        const keep = String(a.createdAt || '') <= String(b.createdAt || '') ? a : b;
+        const lose = keep === a ? b : a;
+        refreshExisting(keep, lose);
+        if (lose.uid && !keep.uid) keep.uid = lose.uid;
+        if (lose.email && !keep.email) keep.email = lose.email;
+        drop.add(lose);
+      }
+    }
+    if (!drop.size) return 0;
+    const kept = accounts.filter((a) => !drop.has(a));
+    accounts.length = 0;
+    accounts.push(...kept);
+    return drop.size;
+  });
 }
 
 /**
