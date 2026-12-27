@@ -2,7 +2,7 @@
  * 豆包（doubao.com）网页会话 — 每日签到领体验额度（issue #32）。
  *
  *   POST https://www.doubao.com/alice/ug/campaign/v3/detail/   任务面板数据（含签到状态）
- *   POST https://www.doubao.com/alice/ug/campaign/landing/checkin  领取（+200 额度/天）
+ *   POST https://www.doubao.com/alice/ug/campaign/landing/checkin  领取（+400 额度/天）
  *
  * 鉴权：纯 doubao.com 会话 cookie（网页捕获线），无 a_bogus / msToken 请求签名；
  * device_id 空可过；服务端自带幂等（重复领取返回 idempotent:true 不重复发放）。
@@ -325,7 +325,7 @@ export async function checkinDoubao(account, options = {}) {
     if (options?.localFallback !== false) {
       try {
         const { checkinDoubaoViaLocalClient, doubaoCdpFailHint } = await import('./doubaoLocal.js');
-        const localRes = await checkinDoubaoViaLocalClient(options);
+        const localRes = await checkinDoubaoViaLocalClient({ ...options, rewardAmount: st.checkin.rewardAmount || 400 });
         if (localRes?.status === 'checked-in' || localRes?.status === 'already') {
           return { ...base, ...localRes };
         }
@@ -366,7 +366,7 @@ export async function checkinDoubao(account, options = {}) {
   if (d.checked_in === false) {
     return { ...base, status: 'failed', message: body.msg || '豆包未确认签到完成，请稍后重试' };
   }
-  const amount = Number(d.reward_amount) || st.checkin.rewardAmount || 200;
+  const amount = Number(d.reward_amount) || st.checkin.rewardAmount || 400;
   const days = Number(d.continuous_days) || st.checkin.continuousDays + 1;
   return { ...base, status: 'checked-in', claimedAmount: amount, message: `签到成功，+${amount} 额度（连续 ${days} 天）` };
 }

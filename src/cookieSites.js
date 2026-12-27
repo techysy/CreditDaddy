@@ -226,7 +226,7 @@ export const COOKIE_SITES = [
     verify: 'api',
     cookieUrls: ['https://www.doubao.com', 'https://doubao.com'],
     accountName: '豆包',
-    hint: '每日自动签到（+200 额度/天）与体验额度监控。支持直接点击右上角「本机导入」（读取解密本机豆包桌面客户端 Session）。',
+    hint: '每日自动签到（+400 额度/天）与体验额度监控。支持直接点击右上角「本机导入」（读取解密本机豆包桌面客户端 Session）。',
   },
   {
     id: 'lingxi',

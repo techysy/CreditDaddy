@@ -773,7 +773,8 @@ export async function checkinDoubaoViaLocalClient(options = {}) {
     const vVal = verifyRes?.result?.value;
 
     if (vVal?.success) {
-      return { status: 'checked-in', claimedAmount: 200, message: '通过豆包客户端完成签到，+200 额度' };
+      const amount = Number(options.rewardAmount) || 400;
+      return { status: 'checked-in', claimedAmount: amount, message: t('通过豆包客户端完成签到，+{n} 额度', { n: amount }) };
     }
     // 页面自己回了「风控 / 系统错误」：这是豆包官方在拦，跟 CD 无关，跟用户手点撞的是同一道墙
     if (vVal?.error) {
