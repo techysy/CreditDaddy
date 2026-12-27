@@ -183,3 +183,21 @@ test('外观独立弹窗 + 隐藏组件升级后不再复活', () => {
   // 用户手动隐藏后的产品线，装新版本不会再被自动放出
   assert.ok(!/for \(const id of owned\) if \(state\.hidden\.delete\(id\)\)/.test(panel), '隐藏组件不得在 loadAccounts 时自动复活');
 });
+
+test('公告与捐赠弹窗底色跟随外观弹窗同一套主题 token（ap-modal）', () => {
+  const panel = fs.readFileSync(path.join(ROOT, 'src/panel.html'), 'utf8');
+  // 2026-12-27 用户反馈：公告 / 捐赠弹窗原来用 .modal 的 var(--surface)，和外观弹窗的 --ap-bg 两套底色，看起来发灰
+  for (const id of ['m-donate', 'm-announcements']) {
+    const block = panel.slice(panel.indexOf(`id="${id}"`), panel.indexOf('</div>\n</div>', panel.indexOf(`id="${id}"`)));
+    assert.match(block, /<div class="modal ap-modal"[^>]*>/, `${id} 的弹窗必须带 ap-modal 类`);
+  }
+  assert.match(panel, /\.ap-modal\s*\{[^}]*background:\s*var\(--ap-bg\)/, '.ap-modal 用外观弹窗那套 --ap-bg 底色');
+  assert.match(panel, /\.ap-modal\s*\{[^}]*box-shadow:\s*var\(--ap-shadow\)/);
+  // 每个主题都定义了 --ap-bg（外观弹窗用的是什么色，公告/捐赠就是什么色）
+  // 每组主题的 --ap-bg 定义在场（:root 是亮色默认；其余各自覆盖）
+  const defs = panel.match(/--ap-bg:/g) || [];
+  assert.ok(defs.length >= 8, '每个主题都要有 --ap-bg，实得 ' + defs.length);
+  assert.match(panel, /html\[data-theme="glass-light"\] \{[^}]*--ap-bg: rgba\(255, 255, 255, \.82\)/);
+  assert.match(panel, /html\[data-theme="glass-dark"\] \{[^}]*--ap-bg: rgba\(25, 28, 38, \.86\)/);
+  assert.match(panel, /html\[data-theme="brutal"\] \{[^}]*--ap-bg: #fffdf7/);
+});

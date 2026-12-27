@@ -289,19 +289,23 @@
     --ap-blur: blur(22px) saturate(1.7);
   }
 
+  /* 外观 / 公告 / 捐赠弹窗共用 --ap-* token（= 各自主题下的外观弹窗底色）：
+     2026-12-27 用户反馈公告与捐赠窗发灰——它们原来用 .modal 的 var(--surface)，和外观弹窗的两套底色不一。 */
   #m-appearance .ap-modal {
     width: 400px; max-width: calc(100vw - 24px); max-height: calc(100vh - 32px);
     padding: 0; display: flex; flex-direction: column; overflow: hidden;
+  }
+  .ap-modal {
     background: var(--ap-bg); border: 1px solid var(--ap-border);
     border-radius: 20px; box-shadow: var(--ap-shadow);
     backdrop-filter: var(--ap-blur); -webkit-backdrop-filter: var(--ap-blur);
   }
-  html[data-theme="brutal"] #m-appearance .ap-modal { border: 2px solid #14131a; border-radius: 12px; }
+  html[data-theme="brutal"] .ap-modal { border: 2px solid #14131a; border-radius: 12px; }
   @keyframes apPopIn {
     from { opacity: 0; transform: translateY(8px) scale(.97); }
     to { opacity: 1; transform: translateY(0) scale(1); }
   }
-  #m-appearance.show .ap-modal { animation: apPopIn .18s cubic-bezier(.22, 1, .36, 1) forwards; }
+  .mask.show .ap-modal { animation: apPopIn .18s cubic-bezier(.22, 1, .36, 1) forwards; }
 
   .ap-head {
     display: flex; align-items: center; justify-content: space-between; gap: 10px;
@@ -775,6 +779,13 @@
   .donate-anti-resale { margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: var(--warn-soft); border: 1px solid rgba(245, 158, 11, .35); font-size: 11px; line-height: 1.55; color: var(--text); }
   html[data-theme="brutal"] .donate-anti-resale { background: #fff0d1; border: 1.5px solid #14131a; box-shadow: 2px 2px 0 0 #14131a; }
   .modal-title { display: flex; align-items: center; justify-content: space-between; font-size: 14px; font-weight: 700; margin-bottom: 12px; }
+  /* 公告 / 捐赠弹窗用 ap-modal（底色 = 外观弹窗那套主题 token）：整窗滚动模态，标题拉通到边并加底边，
+     和外观弹窗头部同一节奏（2026-12-27）。必须排在 .modal-title 之后才能盖住它的 margin-bottom。 */
+  #m-donate .modal-title, #m-announcements .modal-title {
+    margin: -16px -18px 12px; padding: 13px 14px 12px 18px;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  html[data-theme="brutal"] #m-donate .modal-title, html[data-theme="brutal"] #m-announcements .modal-title { border-bottom: 1.5px solid #14131a; }
   .modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
   .close { border: none; background: none; color: var(--text-3); font-size: 16px; cursor: pointer; padding: 2px 6px; border-radius: 6px; }
   .close:hover { background: var(--hover); color: var(--text); }
@@ -1652,7 +1663,7 @@
 
 <!-- 捐赠支持（面向国内用户：爱发电 / 支付宝 / 微信；渠道与 10Router 一致，UI 照 CD 设计语言） -->
 <div class="mask" id="m-donate">
-  <div class="modal">
+  <div class="modal ap-modal">
     <div class="modal-title"><span data-i18n="捐赠支持">捐赠支持</span><button class="close" data-close>✕</button></div>
     <div class="hint" data-i18n="如果 CreditDaddy 对你有帮助，欢迎支持一下开发——免费渠道的每一行代码都是咖啡驱动的。">如果 CreditDaddy 对你有帮助，欢迎支持一下开发——免费渠道的每一行代码都是咖啡驱动的。</div>
     <div class="donate-anti-resale">
@@ -1689,7 +1700,7 @@
 
 <!-- 公告弹窗（对齐 10Router AnnouncementsModal：等级色卡、90 天自动隐藏、最多展示 10 条、未读角标与本地持久化） -->
 <div class="mask" id="m-announcements">
-  <div class="modal" style="width:480px;max-width:calc(100vw - 32px)">
+  <div class="modal ap-modal" style="width:480px;max-width:calc(100vw - 32px)">
     <div class="modal-title">
       <span data-i18n="公告">公告</span>
       <div class="row" style="gap:6px">
