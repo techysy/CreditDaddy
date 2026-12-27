@@ -215,15 +215,17 @@
     border: 1px solid var(--border-subtle); background: var(--surface-2);
   }
   .hmenu-ver-link:hover { border-color: var(--border-strong); }
-  /* ── 独立外观弹窗（对齐 10Router ThemePicker：微型仪表盘样张 + 清晰层级 + 通透毛玻璃）── */
-  #m-appearance { background: rgba(15, 23, 42, .34); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
-  html[data-theme="dark"] #m-appearance,
-  html[data-theme="gruvbox"] #m-appearance,
-  html[data-theme="nord"] #m-appearance,
-  html[data-theme="dracula"] #m-appearance,
-  html[data-theme="glass-dark"] #m-appearance { background: rgba(0, 0, 0, .54); }
-  html[data-theme="glass-light"] #m-appearance { background: rgba(30, 41, 59, .22); }
-  html[data-theme="brutal"] #m-appearance { background: rgba(20, 19, 26, .42); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  /* ── 外观 / 公告 / 捐赠弹窗统一遮罩：毛玻璃虚化后面的主窗体，让弹窗与背景分层 ──
+     2026-12-27 用户反馈：公告/捐赠弹窗底色和虚化后的主窗体几乎一样，看不出层次；
+     这里把外观弹窗的遮罩推广到所有 ap-modal 弹窗（含轻毛玻璃），与弹窗实底形成明确层级。 */
+  .mask.ap-mask { background: rgba(15, 23, 42, .34); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+  html[data-theme="dark"] .mask.ap-mask,
+  html[data-theme="gruvbox"] .mask.ap-mask,
+  html[data-theme="nord"] .mask.ap-mask,
+  html[data-theme="dracula"] .mask.ap-mask,
+  html[data-theme="glass-dark"] .mask.ap-mask { background: rgba(0, 0, 0, .54); }
+  html[data-theme="glass-light"] .mask.ap-mask { background: rgba(30, 41, 59, .22); }
+  html[data-theme="brutal"] .mask.ap-mask { background: rgba(20, 19, 26, .42); backdrop-filter: none; -webkit-backdrop-filter: none; }
 
   :root {
     --ap-bg: #ffffff;
@@ -273,7 +275,7 @@
     --ap-card-hover-bg: #3d4059; --ap-card-hover-border: #6272a4;
   }
   html[data-theme="glass-light"] {
-    --ap-bg: rgba(255, 255, 255, .82); --ap-border: rgba(255, 255, 255, .88);
+    --ap-bg: rgba(255, 255, 255, .92); --ap-border: rgba(255, 255, 255, .95);
     --ap-shadow: inset 0 1px 0 rgba(255, 255, 255, .95), 0 24px 60px -12px rgba(31, 38, 135, .20);
     --ap-follow-bg: rgba(255, 255, 255, .58); --ap-follow-border: rgba(15, 23, 42, .07);
     --ap-card-bg: rgba(255, 255, 255, .62); --ap-card-border: rgba(15, 23, 42, .09);
@@ -281,7 +283,7 @@
     --ap-blur: blur(22px) saturate(1.7);
   }
   html[data-theme="glass-dark"] {
-    --ap-bg: rgba(25, 28, 38, .86); --ap-border: rgba(255, 255, 255, .15);
+    --ap-bg: rgba(25, 28, 38, .94); --ap-border: rgba(255, 255, 255, .18);
     --ap-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), 0 26px 68px -12px rgba(0, 0, 0, .64);
     --ap-follow-bg: rgba(255, 255, 255, .05); --ap-follow-border: rgba(255, 255, 255, .10);
     --ap-card-bg: rgba(255, 255, 255, .05); --ap-card-border: rgba(255, 255, 255, .11);
@@ -294,11 +296,6 @@
   #m-appearance .ap-modal {
     width: 400px; max-width: calc(100vw - 24px); max-height: calc(100vh - 32px);
     padding: 0; display: flex; flex-direction: column; overflow: hidden;
-  }
-  .ap-modal {
-    background: var(--ap-bg); border: 1px solid var(--ap-border);
-    border-radius: 20px; box-shadow: var(--ap-shadow);
-    backdrop-filter: var(--ap-blur); -webkit-backdrop-filter: var(--ap-blur);
   }
   html[data-theme="brutal"] .ap-modal { border: 2px solid #14131a; border-radius: 12px; }
   @keyframes apPopIn {
@@ -745,6 +742,11 @@
   .mask { position: fixed; inset: 0; z-index: 96; background: var(--mask); display: none; align-items: center; justify-content: center; padding: 16px; }
   .mask.show { display: flex; }
   .modal { width: 560px; max-width: 100%; max-height: 90vh; overflow-y: auto; background: var(--surface); border-radius: 14px; padding: 16px 18px; box-shadow: var(--shadow); }
+  .ap-modal {
+    background: var(--ap-bg); border: 1px solid var(--ap-border);
+    border-radius: 20px; box-shadow: var(--ap-shadow);
+    backdrop-filter: var(--ap-blur); -webkit-backdrop-filter: var(--ap-blur);
+  }
   .modal.sm { width: 360px; }
   #m-dialog .modal.sm { width: 440px; }
   .changelog-sec + .changelog-sec { border-top: 1px dashed var(--border-subtle); margin-top: 10px; padding-top: 10px; }
@@ -754,6 +756,9 @@
   .ann-badge { position: absolute; top: -4px; right: -4px; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 999px; background: #ef4444; color: #fff; font-size: 9.5px; font-weight: 700; line-height: 15px; text-align: center; pointer-events: none; box-sizing: border-box; font-variant-numeric: tabular-nums; }
   .ann-badge[hidden] { display: none; }
   .ann-grid { display: grid; grid-template-columns: 1fr; gap: 8px; }
+  .ann-more { display: block; width: 100%; margin-top: 10px; padding: 7px 10px; border: 1px solid var(--border-subtle); border-radius: 10px; background: var(--ap-card-bg); color: var(--text-2); font-size: 12px; font-weight: 600; cursor: pointer; text-align: center; }
+  .ann-more:hover { background: var(--hover); color: var(--text); }
+  html[data-theme="brutal"] .ann-more { border: 1.5px solid #14131a; }
   .ann-banner { grid-column: 1 / -1; padding: 7px 10px; border-radius: 9px; font-size: 11px; line-height: 1.45; background: var(--tertiary); color: var(--text-2); }
   .ann-banner.warn { background: var(--warn-soft); color: var(--warn); }
   .ann-card { border-radius: 10px; border: 1px solid var(--border); background: var(--surface-2); padding: 9px 10px; display: flex; flex-direction: column; gap: 5px; min-width: 0; }
@@ -762,6 +767,8 @@
   .ann-card.lvl-promo    { border-color: rgba(34, 197, 94, .42); background: rgba(34, 197, 94, .09); }
   .ann-card.lvl-feature  { border-color: rgba(59, 130, 246, .42); background: rgba(59, 130, 246, .09); }
   .ann-card.lvl-info     { border-color: var(--border); background: var(--surface-2); }
+  html[data-theme="glass-light"] .ann-card.lvl-info { background: var(--ap-card-bg); }
+  html[data-theme="glass-dark"] .ann-card.lvl-info  { background: var(--ap-card-bg); }
   html[data-theme="brutal"] .ann-badge { border: 1.5px solid #14131a; line-height: 12px; }
   html[data-theme="brutal"] .ann-card { border: 1.5px solid #14131a; box-shadow: 2px 2px 0 0 #14131a; }
   html[data-theme="brutal"] .ann-card.lvl-critical { background: #ffe5e5; }
@@ -778,6 +785,9 @@
   .ann-card-link svg { width: 12px; height: 12px; flex-shrink: 0; }
   .donate-anti-resale { margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: var(--warn-soft); border: 1px solid rgba(245, 158, 11, .35); font-size: 11px; line-height: 1.55; color: var(--text); }
   html[data-theme="brutal"] .donate-anti-resale { background: #fff0d1; border: 1.5px solid #14131a; box-shadow: 2px 2px 0 0 #14131a; }
+  /* 公告弹窗高度固定为视口可用高度：默认按这个窗体裁切可见条目，底部「更多」展开；展开后仅内容区滚动 */
+  #m-announcements .modal { overflow: hidden; display: flex; flex-direction: column; height: min(680px, calc(100vh - 72px)); min-height: min(680px, calc(100vh - 72px)); }
+  #m-announcements #announcements-body { overflow-y: auto; flex: 1 1 auto; min-height: 0; padding: 0 2px; }
   .modal-title { display: flex; align-items: center; justify-content: space-between; font-size: 14px; font-weight: 700; margin-bottom: 12px; }
   /* 公告 / 捐赠弹窗用 ap-modal（底色 = 外观弹窗那套主题 token）：整窗滚动模态，标题拉通到边并加底边，
      和外观弹窗头部同一节奏（2026-12-27）。必须排在 .modal-title 之后才能盖住它的 margin-bottom。 */
@@ -1079,6 +1089,7 @@
   .pcard { border-radius: var(--radius-card); }
   /* 弹窗：胶囊圆角 + 浮起投影 */
   .modal { border-radius: var(--radius-panel); box-shadow: var(--shadow-float); }
+  .ap-modal { border-radius: 20px; box-shadow: var(--ap-shadow); }
   /* 药丸按钮与圆形图标按钮 */
   .btn { border-radius: var(--radius-btn); padding: 6px 12px; }
   .icon-btn { border-radius: 50%; width: 30px; height: 30px; }
@@ -1661,7 +1672,7 @@
 </div>
 
 <!-- 捐赠支持（面向国内用户：爱发电 / 支付宝 / 微信；渠道与 10Router 一致，UI 照 CD 设计语言） -->
-<div class="mask" id="m-donate">
+<div class="mask ap-mask" id="m-donate">
   <div class="modal ap-modal">
     <div class="modal-title"><span data-i18n="捐赠支持">捐赠支持</span><button class="close" data-close>✕</button></div>
     <div class="hint" data-i18n="如果 CreditDaddy 对你有帮助，欢迎支持一下开发——免费渠道的每一行代码都是咖啡驱动的。">如果 CreditDaddy 对你有帮助，欢迎支持一下开发——免费渠道的每一行代码都是咖啡驱动的。</div>
@@ -1698,7 +1709,7 @@
 </div>
 
 <!-- 公告弹窗（对齐 10Router AnnouncementsModal：等级色卡、90 天自动隐藏、最多展示 10 条、未读角标与本地持久化） -->
-<div class="mask" id="m-announcements">
+<div class="mask ap-mask" id="m-announcements">
   <div class="modal ap-modal" style="width:480px;max-width:calc(100vw - 32px)">
     <div class="modal-title">
       <span data-i18n="公告">公告</span>
@@ -1727,7 +1738,7 @@
 
 <!-- 独立外观弹窗（对齐 10Router ThemePicker）：主题选择不再塞在聚合菜单里，
      头部调色板按钮一键打开；顶部跟随系统小开关 + 默认/预设配色/毛玻璃三组微型界面样张。 -->
-<div class="mask" id="m-appearance">
+<div class="mask ap-mask" id="m-appearance">
   <div class="modal ap-modal" role="dialog" aria-labelledby="ap-modal-title">
     <div class="ap-head">
       <div class="ap-head-title">
@@ -9428,6 +9439,9 @@ const ANN_LEVEL_RANK = { critical: 0, warning: 1, promo: 2, feature: 3, info: 4 
 let annSyncInFlight = false;
 let annCurrentIds = [];
 let annLoadSeq = 0;
+let annExpanded = false;   // 公告弹窗「更多」：默认只显示窗体放得下的条目，点更多才展开全部
+let annLastItems = [];
+let annStale = false;
 
 function annReadJson(key, fallback) {
   try {
@@ -9516,6 +9530,8 @@ async function syncAnnouncementsCache() {
 function renderAnnouncementsBody(items, { loading = false, stale = false, error = '' } = {}) {
   const box = $('announcements-body');
   if (!box) return;
+  annLastItems = items;
+  annStale = stale;
   if (loading && items.length === 0) {
     box.innerHTML = '<div class="hint" style="padding:18px 0;text-align:center">' + esc(T('加载中…')) + '</div>';
     return;
@@ -9528,36 +9544,78 @@ function renderAnnouncementsBody(items, { loading = false, stale = false, error 
     box.innerHTML = '<div class="hint" style="padding:18px 0;text-align:center">' + esc(T('暂无公告')) + '</div>';
     return;
   }
-  const shown = items.slice(0, ANN_MAX_DISPLAY);
-  const hiddenCount = items.length - shown.length;
   const isEn = state.locale === 'en';
-  const parts = ['<div class="ann-grid">'];
-  if (stale) {
-    parts.push('<div class="ann-banner warn">' + esc(T('当前显示最近缓存，暂无法连接公告源。')) + '</div>');
-  }
-  if (hiddenCount > 0) {
-    parts.push('<div class="ann-banner">' + esc(T('仅展示最新 10 条公告，更早条目已自动隐藏。')) + '</div>');
-  }
-  for (const it of shown) {
+  // 先按全量渲染一遍量出每条卡片的实际高度（不同正文长度高度不同），再按弹窗可用高度裁切：
+  // 默认只露出窗体放得下的条目，更旧的折叠隐藏，底部一个「更多」按钮展开剩余条目。
+  const cardHtml = (it) => {
     const title = (isEn && it.titleEn) ? it.titleEn : it.title;
     const body = (isEn && it.bodyEn) ? it.bodyEn : it.body;
-    parts.push('<article class="ann-card lvl-' + esc(it.level) + '">');
-    parts.push('<div class="ann-card-head"><div class="ann-card-title">' + esc(title) + '</div>'
-      + (it.date ? '<time class="ann-card-date">' + esc(it.date) + '</time>' : '') + '</div>');
-    if (body) parts.push('<p class="ann-card-body">' + esc(body) + '</p>');
+    let h = '<article class="ann-card lvl-' + esc(it.level) + '">';
+    h += '<div class="ann-card-head"><div class="ann-card-title">' + esc(title) + '</div>'
+      + (it.date ? '<time class="ann-card-date">' + esc(it.date) + '</time>' : '') + '</div>';
+    if (body) h += '<p class="ann-card-body">' + esc(body) + '</p>';
     if (it.link) {
-      parts.push('<a class="ann-card-link" href="' + esc(it.link) + '" target="_blank" rel="noopener">'
-        + esc(T('了解更多')) + I.extLink + '</a>');
+      h += '<a class="ann-card-link" href="' + esc(it.link) + '" target="_blank" rel="noopener">'
+        + esc(T('了解更多')) + I.extLink + '</a>';
     }
-    parts.push('</article>');
+    return h + '</article>';
+  };
+  const bannerHtml = stale ? '<div class="ann-banner warn">' + esc(T('当前显示最近缓存，暂无法连接公告源。')) + '</div>' : '';
+  // 量高度：真实 DOM 下用离线节点量每条卡片的实际高度；vm 测试桩无 DOM 方法时退回逐条估算
+  const gap = 8;
+  let heights = [];
+  let bannerH = 0;
+  if (typeof box.appendChild === 'function' && typeof document.createElement === 'function') {
+    const wrap = document.createElement('div');
+    wrap.className = 'ann-grid';
+    wrap.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none;left:0;top:0;width:' + Math.max(240, (box.clientWidth || 440)) + 'px';
+    wrap.innerHTML = bannerHtml + items.slice(0, ANN_MAX_DISPLAY).map(cardHtml).join('');
+    box.appendChild(wrap);
+    heights = Array.from(wrap.querySelectorAll('.ann-card')).map((el) => el.getBoundingClientRect().height || 0);
+    bannerH = wrap.querySelector('.ann-banner') ? (wrap.querySelector('.ann-banner').getBoundingClientRect().height + gap) : 0;
+    wrap.remove();
+  } else {
+    heights = items.slice(0, ANN_MAX_DISPLAY).map((it) => {
+      const body = (isEn && it.bodyEn) ? it.bodyEn : it.body;
+      return 64 + Math.max(0, Math.ceil((body || '').length / 46)) * 17;
+    });
+    bannerH = stale ? 36 : 0;
   }
+
+  const avail = Math.max(160, (box.clientHeight || 560) - 46 /* 底部「更多」按钮 + 间距 */);
+  const moreH = 34;   // 底部「更多」按钮占位
+  let shownCount = items.length;
+  if (!annExpanded) {
+    let used = bannerH;
+    shownCount = 0;
+    for (let i = 0; i < Math.min(items.length, ANN_MAX_DISPLAY); i++) {
+      const next = used + (i ? gap : 0) + (heights[i] || 0);
+      if (i > 0 && next + moreH > avail) break;   // 至少留 1 条
+      used = next;
+      shownCount = i + 1;
+    }
+  }
+  const shown = items.slice(0, shownCount);
+  const hiddenCount = items.length - shown.length;
+  const parts = ['<div class="ann-grid">'];
+  if (stale) parts.push('<div class="ann-banner warn">' + esc(T('当前显示最近缓存，暂无法连接公告源。')) + '</div>');
+  for (const it of shown) parts.push(cardHtml(it));
   parts.push('</div>');
+  if (hiddenCount > 0) {
+    parts.push('<button class="ann-more" id="ann-more-btn" type="button">'
+      + esc(T('更多（{n} 条）', { n: hiddenCount })) + '</button>');
+  } else if (annExpanded && items.length > 3) {
+    parts.push('<button class="ann-more" id="ann-more-btn" type="button">' + esc(T('收起')) + '</button>');
+  }
   box.innerHTML = parts.join('');
+  const moreBtn = $('ann-more-btn');
+  if (moreBtn) moreBtn.addEventListener('click', () => { annExpanded = !annExpanded; renderAnnouncementsBody(annLastItems, { stale: annStale }); });
 }
 async function openAnnouncementsModal(forceCheck = false) {
   const seq = ++annLoadSeq;
   const cached = normalizeAnnouncementsFeed(annReadJson(ANN_CACHE_KEY, null));
   annCurrentIds = cached.map((it) => it.id);
+  annExpanded = false;
   openModal('m-announcements');
   renderAnnouncementsBody(cached, { loading: cached.length === 0 });
   const refreshBtn = $('ann-refresh-btn');

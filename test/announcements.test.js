@@ -433,3 +433,15 @@ test('panel.html：空结果不得覆盖非空公告缓存（源临时故障不�
 });
 
 test.after(() => closeArchiveStream());
+
+test('panel.html：公告默认只显示窗体放得下的条目，底部「更多」展开/收起', async () => {
+  const html = await fs.readFile(path.join(ROOT, 'src/panel.html'), 'utf8');
+  assert.match(html, /#m-announcements \.modal \{[^}]*height:\s*min\(680px, calc\(100vh - 72px\)\)/, '公告窗体高度固定，才能「只显示窗体放得下的」');
+  assert.match(html, /\.ann-more\s*\{/, '底部「更多」按钮样式在场');
+  assert.match(html, /let annExpanded = false;/, '默认折叠');
+  assert.match(html, /for \(let i = 0; i < Math\.min\(items\.length, ANN_MAX_DISPLAY\); i\+\+\)[\s\S]{0,300}if \(i > 0 && next \+ moreH > avail\) break;/, '按实测卡片高度 + 窗体可用高度裁切');
+  assert.match(html, /ann-more-btn[\s\S]{0,160}annExpanded = !annExpanded;/, '更多/收起可切换');
+  assert.match(html, /'更多（\{n\} 条）'/, '更多按钮显示剩余条数');
+  assert.match(html, /'收起'/, '展开后可收起');
+  assert.match(html, /annExpanded = false;\s*\n\s*openModal\('m-announcements'\)/, '每次打开弹窗重置为默认折叠');
+});

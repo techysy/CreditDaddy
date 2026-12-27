@@ -197,7 +197,23 @@ test('公告与捐赠弹窗底色跟随外观弹窗同一套主题 token（ap-mo
   // 每组主题的 --ap-bg 定义在场（:root 是亮色默认；其余各自覆盖）
   const defs = panel.match(/--ap-bg:/g) || [];
   assert.ok(defs.length >= 8, '每个主题都要有 --ap-bg，实得 ' + defs.length);
-  assert.match(panel, /html\[data-theme="glass-light"\] \{[^}]*--ap-bg: rgba\(255, 255, 255, \.82\)/);
-  assert.match(panel, /html\[data-theme="glass-dark"\] \{[^}]*--ap-bg: rgba\(25, 28, 38, \.86\)/);
+  assert.match(panel, /html\[data-theme="glass-light"\] \{[^}]*--ap-bg: rgba\(255, 255, 255, \.92\)/);
+  assert.match(panel, /html\[data-theme="glass-dark"\] \{[^}]*--ap-bg: rgba\(25, 28, 38, \.94\)/);
   assert.match(panel, /html\[data-theme="brutal"\] \{[^}]*--ap-bg: #fffdf7/);
+});
+
+test('公告/捐赠/外观弹窗与虚化主窗体分层：统一 ap-mask 毛玻璃遮罩 + 实底更高的 ap-modal', () => {
+  const panel = fs.readFileSync(path.join(ROOT, 'src/panel.html'), 'utf8');
+  for (const id of ['m-donate', 'm-announcements', 'm-appearance']) {
+    assert.ok(panel.includes(`<div class="mask ap-mask" id="${id}">`), `${id} 必须带 ap-mask（毛玻璃遮罩）`);
+    assert.ok(panel.slice(panel.indexOf(`id="${id}"`)).includes('class="modal ap-modal"'), `${id} 弹窗必须带 ap-modal`);
+  }
+  assert.match(panel, /\.mask\.ap-mask\s*\{[^}]*backdrop-filter:\s*blur\(4px\)/, 'ap-mask 应虚化后面的主窗体');
+  // .ap-modal 必须排在 .modal 的 background: var(--surface) 之后，否则被普通弹窗底色覆盖（test.20 曾踩过）
+  const modalBg = panel.indexOf('  .modal { width: 560px;');
+  const apBg = panel.indexOf('  .ap-modal {\n    background: var(--ap-bg);');
+  assert.ok(modalBg > 0 && apBg > modalBg, '.ap-modal 必须排在 .modal 底色规则之后');
+  // 玻璃主题下的弹窗实底必须比主窗体 .panel 更不透明，才能从虚化背景中浮出来
+  assert.match(panel, /html\[data-theme="glass-light"\] \{\s*--ap-bg: rgba\(255, 255, 255, \.92\)/);
+  assert.match(panel, /html\[data-theme="glass-dark"\] \{\s*--ap-bg: rgba\(25, 28, 38, \.94\)/);
 });
