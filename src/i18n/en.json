@@ -3201,6 +3201,7 @@
   "会话失效：未存 DeepSeek userToken，请重新登录捕获": "Session expired: no DeepSeek userToken stored. Please sign in and capture again.",
   "充值余额 ": "Top-up ",
   "充值余额 ({currency})": "Top-up Balance ({currency})",
+  "充值余额：{normal}": "Top-up: {normal}",
   "充值余额：{normal} · 赠送余额：{bonus}": "Top-up: {normal} · Bonus: {bonus}",
   "可用余额 ": "Balance ",
   "在浏览器登录 platform.deepseek.com 后：F12 → Application（应用）→ Local Storage → https://platform.deepseek.com → 复制 userToken 的值粘贴到这里。支持裸 token 或整段 JSON，令牌只存本机。": "Sign in at platform.deepseek.com, then press F12 → Application → Local Storage → https://platform.deepseek.com → copy the userToken value and paste it here. Supports raw token or full JSON; stored locally only.",

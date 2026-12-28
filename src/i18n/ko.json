@@ -3201,6 +3201,7 @@
   "会话失效：未存 DeepSeek userToken，请重新登录捕获": "세션 만료: 저장된 DeepSeek userToken이 없습니다. 다시 로그인하여 캡처하세요.",
   "充值余额 ": "충전 잔액 ",
   "充值余额 ({currency})": "충전 잔액 ({currency})",
+  "充值余额：{normal}": "충전 잔액: {normal}",
   "充值余额：{normal} · 赠送余额：{bonus}": "충전 잔액: {normal} · 보너스 잔액: {bonus}",
   "可用余额 ": "사용 가능 잔액 ",
   "在浏览器登录 platform.deepseek.com 后：F12 → Application（应用）→ Local Storage → https://platform.deepseek.com → 复制 userToken 的值粘贴到这里。支持裸 token 或整段 JSON，令牌只存本机。": "브라우저에서 platform.deepseek.com에 로그인 후 F12 → Application → Local Storage → https://platform.deepseek.com → userToken 값을 복사해 붙여넣으세요. 순수 토큰 또는 전체 JSON을 지원하며 로컬에만 저장됩니다.",

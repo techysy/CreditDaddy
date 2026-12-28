@@ -112,19 +112,29 @@ test('buildDeepseekQuotaPayload：正余额推储值卡，负余额按 0 推储�
     meta: { deepseekUser: { id: 'u_99', email: 'dev@example.com' } },
   };
 
-  // 正余额
+  // 正余额（含赠送）→ 展示并推送 Bonus 明细与副标题
   const pos = ds.buildDeepseekQuotaPayload(acc, { currency: 'CNY', normalBalance: 10.5, bonusBalance: 2, totalBalance: 12.5 });
   assert.equal(pos.source, 'deepseek-u99');
   assert.equal(pos.payload.provider, 'deepseek');
   assert.equal(pos.payload.quotas.Balance.total, 12.5);
   assert.equal(pos.payload.quotas.Balance.summarizesDetail, true);
+  assert.match(pos.payload.quotas.Balance.name, /赠送余额：¥2\.00/);
   assert.equal(pos.payload.quotas.Recharge.total, 10.5);
   assert.equal(pos.payload.quotas.Recharge.detailOnly, true);
   assert.equal(pos.payload.quotas.Bonus.total, 2);
+  assert.equal(pos.payload.quotas.Bonus.remainingPercentage, 100);
   assert.equal(pos.payload.quotas.Bonus.detailOnly, true);
   assert.ok(!JSON.stringify(pos.payload).includes(secret));
 
-  // 负余额（截图同款 - ¥0.53 CNY）→ 按 0 推储值卡，plan/副标题保留真实欠费金额
+  // 正余额（无赠送 / bonus = 0）→ 不推送 Bonus 行，副标题也不带「赠送余额：¥0.00」
+  const posNoBonus = ds.buildDeepseekQuotaPayload(acc, { currency: 'CNY', normalBalance: 10.5, bonusBalance: 0, totalBalance: 10.5 });
+  assert.equal(posNoBonus.payload.quotas.Balance.total, 10.5);
+  assert.equal(posNoBonus.payload.quotas.Recharge.total, 10.5);
+  assert.equal(posNoBonus.payload.quotas.Bonus, undefined);
+  assert.equal(posNoBonus.payload.quotas.Balance.name, '充值余额：¥10.50 (CNY)');
+  assert.doesNotMatch(posNoBonus.payload.quotas.Balance.name, /赠送余额/);
+
+  // 负余额（截图同款 - ¥0.53 CNY，无赠送）→ 按 0 推储值卡，plan/副标题保留真实欠费金额，不推送 Bonus
   const neg = ds.buildDeepseekQuotaPayload(acc, { currency: 'CNY', normalBalance: -0.53, bonusBalance: 0, totalBalance: -0.53 });
   assert.equal(neg.source, 'deepseek-u99');
   assert.equal(neg.payload.message, undefined);
@@ -132,8 +142,9 @@ test('buildDeepseekQuotaPayload：正余额推储值卡，负余额按 0 推储�
   assert.equal(neg.payload.quotas.Balance.total, 0.000001);
   assert.equal(neg.payload.quotas.Balance.remainingPercentage, 0);
   assert.equal(neg.payload.quotas.Recharge.total, 0);
-  assert.equal(neg.payload.quotas.Bonus.total, 0);
-  assert.match(neg.payload.quotas.Balance.name, /- ¥0\.53/);
+  assert.equal(neg.payload.quotas.Bonus, undefined);
+  assert.equal(neg.payload.quotas.Balance.name, '充值余额：- ¥0.53 (CNY)');
+  assert.doesNotMatch(neg.payload.quotas.Balance.name, /赠送余额/);
   assert.ok(!JSON.stringify(neg.payload).includes(secret));
 });
 
@@ -180,7 +191,8 @@ test('runQuotaPush：能正确推送 DeepSeek 负余额储值卡（按 0）且�
   assert.match(pushed[0].url, /\/api\/external-quota\/deepseek-u99$/);
   assert.equal(pushed[0].body.quotas.Balance.total, 0.000001);
   assert.equal(pushed[0].body.quotas.Balance.remainingPercentage, 0);
-  assert.match(pushed[0].body.quotas.Balance.name, /- ¥0\.53/);
+  assert.equal(pushed[0].body.quotas.Bonus, undefined);
+  assert.equal(pushed[0].body.quotas.Balance.name, '充值余额：- ¥0.53 (CNY)');
   assert.ok(!JSON.stringify(pushed[0].body).includes('tok_abcdefghijklmnop'));
 });
 

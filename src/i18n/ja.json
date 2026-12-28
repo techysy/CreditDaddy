@@ -3201,6 +3201,7 @@
   "会话失效：未存 DeepSeek userToken，请重新登录捕获": "セッション期限切れ：DeepSeek userToken が保存されていません。再ログインして取得してください。",
   "充值余额 ": "チャージ残高 ",
   "充值余额 ({currency})": "チャージ残高 ({currency})",
+  "充值余额：{normal}": "チャージ残高：{normal}",
   "充值余额：{normal} · 赠送余额：{bonus}": "チャージ残高：{normal} · ボーナス残高：{bonus}",
   "可用余额 ": "利用可能残高 ",
   "在浏览器登录 platform.deepseek.com 后：F12 → Application（应用）→ Local Storage → https://platform.deepseek.com → 复制 userToken 的值粘贴到这里。支持裸 token 或整段 JSON，令牌只存本机。": "ブラウザで platform.deepseek.com にログイン後、F12 → Application → Local Storage → https://platform.deepseek.com → userToken の値をコピーして貼り付けてください。生トークンまたは JSON 全体に対応し、ローカルにのみ保存されます。",

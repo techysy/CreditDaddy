@@ -633,7 +633,13 @@
   .free-grid { padding: 10px 12px 12px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-items: stretch; }
   .free-hidden-bar { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 5px 10px; border-radius: 9px; background: var(--tertiary); border: 1px solid var(--border-subtle); font-size: 11.5px; color: var(--text-2); }
   .free-hidden-bar .btn { padding: 2px 9px; font-size: 11.5px; line-height: 1.3; }
-  .fs-btn-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px; font-size: 10px; font-weight: 700; line-height: 1; background: var(--warn-soft); color: var(--warn); font-variant-numeric: tabular-nums; }
+  .fs-btn-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 16px; height: 16px; padding: 0 5px; border-radius: 999px; font-size: 10px; font-weight: 600; line-height: 1; background: rgba(0, 0, 0, .08); color: var(--text-2); font-variant-numeric: tabular-nums; }
+  html[data-theme="dark"] .fs-btn-badge,
+  html[data-theme="gruvbox"] .fs-btn-badge,
+  html[data-theme="nord"] .fs-btn-badge,
+  html[data-theme="dracula"] .fs-btn-badge,
+  html[data-theme="glass-dark"] .fs-btn-badge { background: rgba(255, 255, 255, .14); color: var(--text-2); }
+  html[data-theme="brutal"] .fs-btn-badge { background: rgba(20, 19, 26, .1); color: var(--text-2); }
   .free-card { display: flex; flex-direction: column; justify-content: flex-start; gap: 5px; padding: 9px 11px 10px; min-width: 0; }
   .free-card-top { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
   .free-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 25px; min-width: 0; }
@@ -672,7 +678,8 @@
   .free-acc-list.is-multi .free-acc-risk { margin-left: 0; font-size: 10.5px; }
   .free-acc-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 24px; min-width: 0; }
   .free-acc-id { min-width: 0; display: flex; align-items: center; gap: 6px; flex: 1 1 auto; }
-  .free-acc-name { font-weight: 600; font-size: 12.5px; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+  .free-acc-name { font-weight: 600; font-size: 12.5px; line-height: 1.25; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; transition: color .15s; }
+  .free-acc-name:hover { color: var(--text); }
   .free-acc-actions { display: flex; align-items: center; gap: 4px; flex: none; }
   .free-acc-time { font-size: 10.5px; color: var(--text-3); font-variant-numeric: tabular-nums; white-space: nowrap; margin-right: 2px; }
   .free-acc-actions .icon-btn { width: 24px; height: 24px; }
@@ -682,6 +689,16 @@
   .free-acc-detail { font-size: 10.5px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
   .free-acc-badges { display: inline-flex; align-items: center; gap: 4px; flex: none; margin-left: auto; }
   .free-acc-meta .pill { height: 19px; padding: 0 6px; font-size: 10.5px; line-height: 17px; flex: none; }
+  .free-acc-meta .pill.ok { color: var(--text-2); border-color: var(--border-strong); }
+  html[data-theme="brutal"] .free-acc-meta .pill.ok { border-color: rgba(20, 19, 26, .45); }
+  .free-acc-badges .pill:not(.ok):not(.limited):not(.fail):not(.cur):not(.gw) { color: var(--text-3); }
+  .badge.fs-hid { background: rgba(0, 0, 0, .08); color: var(--text-2); }
+  html[data-theme="dark"] .badge.fs-hid,
+  html[data-theme="gruvbox"] .badge.fs-hid,
+  html[data-theme="nord"] .badge.fs-hid,
+  html[data-theme="dracula"] .badge.fs-hid,
+  html[data-theme="glass-dark"] .badge.fs-hid { background: rgba(255, 255, 255, .14); color: var(--text-2); }
+  html[data-theme="brutal"] .badge.fs-hid { background: rgba(20, 19, 26, .1); color: var(--text-2); }
   .free-acc-risk { margin: 1px 0 0 13px; padding: 4px 7px; border-radius: 7px; background: color-mix(in srgb, var(--err) 7%, transparent); border: 1px solid color-mix(in srgb, var(--err) 22%, transparent); font-size: 11px; line-height: 1.38; color: var(--err); cursor: help; }
   .free-acc-risk-txt { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; word-break: break-word; }
   .free-acc-empty { padding: 8px 0 2px; font-size: 11.5px; }
@@ -5202,7 +5219,7 @@ function renderFreeSitesModal() {
     const accTxt = count
       ? T('<span class="badge ok">已捕获 ') + count + T(' 个会话</span>')
       : T('<span class="badge limited">未捕获</span>');
-    const hidBadge = visible ? '' : '<span class="badge limited">' + T('已隐藏') + '</span>';
+    const hidBadge = visible ? '' : '<span class="badge fs-hid">' + T('已隐藏') + '</span>';
     return '<label class="fs-row' + (visible ? '' : ' is-hidden') + '">'
       + '<div class="fs-main">'
       + freeSiteIconHtml(site)

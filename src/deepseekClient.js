@@ -293,9 +293,8 @@ export function deepseekSnapshot(summary, at = new Date().toISOString()) {
  * 兼容性说明（已对照 10Router `src/lib/externalQuota.js` 源码）：
  * - `quotas.*.total` 校验为 `positiveNumber`（`> 0`），直接传负数会被 10R 丢弃变 0。
  * - 因此：
- *   - 当 `balance >= 0` 时，推标准储值余额卡（与小米 MiMo 同形：`Balance` 汇总 + `Recharge` / `Bonus` 明细）。
- *   - 当 `balance < 0`（如 `- ¥0.53 CNY`）时，降级为文字状态卡（`message`），保留完整负余额数值与单位，
- *     避免在 10R 卡面上被错误显示为 `0.00` 或 `0.000001`。
+ *   - 正余额与负余额统一推标准储值卡（负余额按 0 推，`remainingPercentage: 0`，plan/副标题保留真实欠费金额）。
+ *   - `Bonus` 明细行与副标题里的「赠送余额」仅在真实 `bonus > 0` 时才附带，避免无赠送时推送 0。
  * - 安全纪律：载荷只含标量数字/文本，token 与 cookie 绝不进入载荷。
  */
 export function buildDeepseekQuotaPayload(account, liveData = null) {
@@ -355,10 +354,16 @@ export function buildDeepseekQuotaPayload(account, liveData = null) {
 
   // 负余额兼容（已与用户确认）：10R 当前 schema 的 total 为 positiveNumber，
   // 负数按 0 推标准储值卡（remainingPercentage: 0）；副标题与 plan 仍保留真实欠费金额。
-  const subText = t('充值余额：{normal} · 赠送余额：{bonus}', {
-    normal: normalText,
-    bonus: bonusText,
-  });
+  // 赠送余额为 0 或缺失时不再塞入副标题和 Bonus 明细行，与面板显示口径一致。
+  const hasBonus = bonusVal > 0;
+  const subText = hasBonus
+    ? t('充值余额：{normal} · 赠送余额：{bonus}', {
+        normal: normalText,
+        bonus: bonusText,
+      })
+    : t('充值余额：{normal}', {
+        normal: normalText,
+      });
   const quotas = {
     Balance: {
       name: `${subText} (${currency})`,
@@ -376,14 +381,18 @@ export function buildDeepseekQuotaPayload(account, liveData = null) {
       displayRemaining: true,
       detailOnly: true,
     },
-    Bonus: {
-      name: t('赠送余额 ({currency})', { currency }),
-      used: 0,
-      total: Math.max(0, bonusVal),
-      remainingPercentage: bonusVal > 0 ? 100 : 0,
-      displayRemaining: true,
-      detailOnly: true,
-    },
+    ...(hasBonus
+      ? {
+          Bonus: {
+            name: t('赠送余额 ({currency})', { currency }),
+            used: 0,
+            total: Math.max(0, bonusVal),
+            remainingPercentage: 100,
+            displayRemaining: true,
+            detailOnly: true,
+          },
+        }
+      : {}),
   };
 
   return {
