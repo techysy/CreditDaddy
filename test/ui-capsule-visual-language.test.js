@@ -271,12 +271,14 @@ test('网页会话紧凑卡片与站点显隐管理弹窗（m-free-sites）：�
   const mIcons = panel.match(/const PROD_ICONS = (\{.*?\});/);
   assert.ok(mIcons, '未找到 PROD_ICONS');
   const icons = JSON.parse(mIcons[1]);
-  for (const id of ['tokenharbor', 'xiaomi-mimo', 'crowllm', 'modelscope', 'river', 'xiaohuanxiong', 'longcat', 'doubao', 'lingxi', 'meoo']) {
+  for (const id of ['tokenharbor', 'xiaomi-mimo', 'deepseek', 'crowllm', 'modelscope', 'river', 'longcat', 'doubao', 'lingxi', 'meoo']) {
     const file = path.join(ROOT, 'src/assets/providers', `${id}.png`);
     assert.ok(fs.existsSync(file), `缺少网页会话站点图标文件: ${id}.png`);
     const expected = 'data:image/png;base64,' + fs.readFileSync(file).toString('base64');
     assert.equal(icons[id], expected, `PROD_ICONS.${id} 与 src/assets/providers/${id}.png 不一致`);
   }
+  // 小浣熊独立产品线图标仍须在场（自身导航/卡片使用）
+  assert.ok(icons.xiaohuanxiong, 'PROD_ICONS.xiaohuanxiong 仍需保留供独立产品线使用');
   assert.match(panel, /prodIconImg\(site\.provider \|\| site\.id, 'free-card-ico'\)/, '网页会话卡片标题应渲染站点图标');
   assert.match(panel, /\.free-grid\s*\{[^}]*align-items:\s*stretch/, '网页会话同行卡片应按最高高度对齐');
   assert.match(panel, /\.free-acc-list\.is-multi\s*\{[^}]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/, '超过 2 个账号时应切为 2×2 紧凑网格');

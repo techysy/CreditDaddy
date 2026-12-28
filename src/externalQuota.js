@@ -460,6 +460,48 @@ export async function runQuotaPush({ endpoint, key, accounts, fetchImpl, onlySou
     }
   }
 
+  // 2b. deepseek（DeepSeek 开放平台网页会话余额卡；支持负余额以欠费文案卡推给 10R）
+  const dsAccounts = (accounts || []).filter((a) => (a.provider === 'deepseek' || a.meta?.cookieSiteId === 'deepseek') && (a.meta?.deepseekSession?.token || a.token));
+  if (dsAccounts.length) {
+    const { fetchDeepseekSummary, deepseekSnapshot, buildDeepseekQuotaPayload } = await import('./deepseekClient.js');
+    for (const a of dsAccounts) {
+      const { source } = buildDeepseekQuotaPayload(a);
+      if (only && !only.includes(source)) continue;
+      const skipDead = !only && deadSkip(a);
+      let liveData = null;
+      if (skipDead) {
+        liveData = { error: '会话已失效（后台低频重试等待中，跳过本轮 live 拉取）', authInvalid: true };
+      } else {
+        const tok = a.meta?.deepseekSession?.token || a.token;
+        try {
+          const s = await fetchDeepseekSummary(tok, { fetchImpl });
+          if (s.ok) {
+            liveData = s;
+            const at = new Date().toISOString();
+            persistLive(a, {
+              deepseekBalance: deepseekSnapshot(s, at),
+              quotaSnapshot: { used: 0, total: s.totalBalance, currency: s.currency, isCreditBalance: true, allowNegative: true, at },
+            });
+          } else liveData = liveError(s);
+          probeMark(a, s.ok, s.error);
+        } catch (err) {
+          liveData = { error: err.message };
+          probeMark(a, false, err.message);
+        }
+      }
+      const { payload } = buildDeepseekQuotaPayload(a, liveData);
+      try {
+        assertScalarOnly(payload, source);
+        const r = await pushOne({ endpoint, key, source, payload, fetchImpl, refreshUrl: await rurl(source) });
+        results.push({ source, status: 'ok', entries: r.entries });
+        logger.info('10R', '额度卡已推送：{source}（{n} 行）', { source, n: r.entries ?? (Object.keys(payload.quotas || {}).length || 0) });
+      } catch (e) {
+        results.push({ source, status: 'failed', error: e.message });
+        logger.warn('10R', '额度卡推送失败 {source}:{err}', { source, err: e.message });
+      }
+    }
+  }
+
   // 3. river（River AI 免费额度余额卡）——WorkOS 会话线，live 拉 /api/billing/account；
   //    过期自动刷新（单次轮换由 riverClient 内置落盘兜底），会话失效降级 message 状态卡。
   const riverAccounts = (accounts || []).filter((a) => (a.provider === 'river' || a.meta?.cookieSiteId === 'river') && (a.meta?.workosSession || a.token));

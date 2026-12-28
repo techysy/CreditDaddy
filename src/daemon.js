@@ -404,8 +404,42 @@ async function reprobeCookieAccount(site, a) {
     }
     return row;
   };
-  if (!cookie) return finish({ id: a.id, name: a.name, ok: false, error: '未存会话 cookie，请重新登录捕获' });
+  if (!cookie && site.id !== 'deepseek') return finish({ id: a.id, name: a.name, ok: false, error: '未存会话 cookie，请重新登录捕获' });
   try {
+    if (site.id === 'deepseek') {
+      const { extractDeepseekToken, fetchDeepseekSummary, fetchDeepseekProfile, deepseekSnapshot, maskDeepseekIdentity } = await import('./deepseekClient.js');
+      const dsToken = extractDeepseekToken(a.meta?.deepseekSession?.token || a.token);
+      if (!dsToken) return finish({ id: a.id, name: a.name, ok: false, error: '会话失效：未存 DeepSeek userToken，请重新登录捕获' });
+      const sum = await fetchDeepseekSummary(dsToken);
+      if (!sum.ok) return finish({ id: a.id, name: a.name, ok: false, error: sum.error || '余额探测失败' });
+      let dsUser = a.meta?.deepseekUser || null;
+      if (!dsUser?.id && !dsUser?.email && !dsUser?.mobile) {
+        const prof = await fetchDeepseekProfile(dsToken).catch(() => null);
+        if (prof?.ok && prof.user) dsUser = prof.user;
+      }
+      const dsMasked = maskDeepseekIdentity(dsUser);
+      const dsSnap = deepseekSnapshot(sum, now);
+      const accName = `DeepSeek (${dsMasked || '会话'})`;
+      const qSnap = { used: 0, total: sum.totalBalance, currency: sum.currency, isCreditBalance: true, allowNegative: true, at: now };
+      await withAccounts((list) => {
+        const hit = list.find((x) => x.id === a.id);
+        if (!hit) return;
+        hit.token = dsToken;
+        if (dsUser?.id) hit.uid = String(dsUser.id);
+        if (canAutoRename(site, hit) && dsMasked) hit.name = accName;
+        hit.meta = {
+          ...(hit.meta || {}),
+          cookieSiteSession: { cookie: cookie || '', capturedAt: hit.meta?.cookieSiteSession?.capturedAt || now },
+          deepseekSession: { token: dsToken, capturedAt: hit.meta?.deepseekSession?.capturedAt || now },
+          ...(dsUser ? { deepseekUser: dsUser } : {}),
+          deepseekBalance: dsSnap,
+          quotaSnapshot: qSnap,
+        };
+        hit.updatedAt = now;
+      });
+      logger.info('COOKIE-SITE', '{name} 就地重探通过（余额 {balance} {currency}）', { name: site.name, balance: sum.totalBalance, currency: sum.currency });
+      return finish({ id: a.id, name: a.name, ok: true, identity: dsMasked, balance: sum.totalBalance, quotaSnapshot: qSnap });
+    }
     if (site.id === 'modelscope') {
       const { probeMagicubeSession } = await import('./modelscopeClient.js');
       const probe = await probeMagicubeSession(cookie);
@@ -1116,18 +1150,18 @@ async function handleApi(req, res, url) {
       // used=已用百分比——统一结构按各自语义归一（HTML 站 remaining=100-used）。
       const total = Number(snap.total);
       const used = Number(snap.used) || 0;
-      const hasTotal = Number.isFinite(total) && total > 0;
+      const hasTotal = Number.isFinite(total) && (total > 0 || snap.allowNegative === true || site.id === 'deepseek');
       // 单位标注：各家余额单位互异（Token / USD / CNY / 魔粒 / 积分）且都不是「积分」
       // 口径——带 unit 返回，面板 creditSum 按 unit 有无决定是否计入「剩余积分」合计
       //（有单位 = 不同量纲，不相加）。HTML 探针站（tokenharbor）是百分比，同样排除。
-      const UNIT_BY_SITE = { 'xiaomi-mimo': 'CNY', 'river': 'USD', 'longcat': 'Token', 'modelscope': '魔粒', 'lingxi': '灵点', 'meoo': '秒悟积分', 'dumate': '积分', 'xiaohuanxiong': '积分' };
+      const UNIT_BY_SITE = { 'xiaomi-mimo': 'CNY', deepseek: (snap.currency || account.meta?.deepseekBalance?.currency || 'CNY'), 'river': 'USD', 'longcat': 'Token', 'modelscope': '魔粒', 'lingxi': '灵点', 'meoo': '秒悟积分', 'dumate': '积分', 'xiaohuanxiong': '积分' };
       const unit = UNIT_BY_SITE[site.id] || (hasTotal ? '' : '%');
       return json(res, 200, { quota: {
         total: hasTotal ? total : 100,
         used,
         remaining: hasTotal ? total : Math.max(0, 100 - used),
         ...(unit ? { unit } : {}),
-        exceeded: false,
+        exceeded: site.id === 'deepseek' && hasTotal ? total <= 0 : false,
         parts: [],
       } });
     }
@@ -1931,6 +1965,7 @@ async function handleApi(req, res, url) {
             capturedAt: a.meta?.cookieSiteSession?.capturedAt || null,
             quota: a.meta?.quotaSnapshot || null,
             mimoBalance: a.meta?.mimoBalance || null,
+            deepseekBalance: a.meta?.deepseekBalance || null,
             riverBalance: a.meta?.riverBalance || null,
             msBalance: a.meta?.msBalance || null,
             longcatPacks: a.meta?.longcatPacks || null,
@@ -2011,6 +2046,45 @@ async function handleApi(req, res, url) {
     }
     let mimoUserId = null;
     let mimoBalance = null;
+    let dsToken = null;
+    let dsUser = null;
+    let dsBalance = null;
+    let dsIdentityMasked = null;
+
+    // DeepSeek 开放平台：localStorage userToken（支持手动粘贴 token / JSON / Bearer）
+    if (site.id === 'deepseek') {
+      try {
+        const { parseDeepseekStorage, extractDeepseekToken, fetchDeepseekProfile, fetchDeepseekSummary, deepseekSnapshot, maskDeepseekIdentity } = await import('./deepseekClient.js');
+        const parsed = parseDeepseekStorage(storage);
+        dsToken = parsed.token || extractDeepseekToken(body?.token) || extractDeepseekToken(cookie);
+        if (!dsToken) {
+          logger.warn('COOKIE-SITE', '{name} 未读到 userToken', { name: site.name });
+          return json(res, 400, { error: '未读到 DeepSeek 登录令牌（userToken），请在登录窗完成登录后关闭，或粘贴 localStorage 中的 userToken 值' });
+        }
+        const sum = await fetchDeepseekSummary(dsToken);
+        if (!sum.ok) {
+          logger.warn('COOKIE-SITE', '{name} 余额探测被拒:{reason}', { name: site.name, reason: sum.error });
+          return json(res, sum.authExpired ? 401 : 502, {
+            error: sum.authExpired
+              ? '会话不可用，请重新登录 platform.deepseek.com 后再捕获（' + (sum.error || '令牌失效') + '）'
+              : '探测站点失败：' + (sum.error || ''),
+          });
+        }
+        dsUser = (parsed.user?.id || parsed.user?.email || parsed.user?.mobile) ? parsed.user : null;
+        if (!dsUser) {
+          const prof = await fetchDeepseekProfile(dsToken).catch(() => null);
+          if (prof?.ok && prof.user) dsUser = prof.user;
+        }
+        dsIdentityMasked = maskDeepseekIdentity(dsUser);
+        identity = dsUser?.id || dsUser?.email || dsUser?.mobile || null;
+        dsBalance = deepseekSnapshot(sum, now);
+        quotaSnapshot = { used: 0, total: sum.totalBalance, currency: sum.currency, isCreditBalance: true, allowNegative: true, at: now };
+        logger.info('COOKIE-SITE', '{name} 余额探测通过（{balance} {currency}，身份 {identity}）', { name: site.name, balance: sum.totalBalance, currency: sum.currency, identity: dsIdentityMasked || '—' });
+      } catch (dsErr) {
+        logger.warn('COOKIE-SITE', '{name} 余额抓取异常:{err}', { name: site.name, err: dsErr.message });
+        return json(res, 502, { error: '探测站点失败：' + (dsErr.message || '') });
+      }
+    }
 
     // issue #26：小米 MiMo 控制台资料与余额抓取
     if (site.id === 'xiaomi-mimo') {
@@ -2332,11 +2406,11 @@ async function handleApi(req, res, url) {
       }
     }
 
-    const ih = identityHashOf(mimoUserId || riverSession?.user?.id || msSession?.id || lcSession?.userId || xhxSession?.id || identity);
+    const ih = identityHashOf(mimoUserId || dsUser?.id || dsUser?.email || dsUser?.mobile || riverSession?.user?.id || msSession?.id || lcSession?.userId || xhxSession?.id || identity);
     const quotaMeta = quotaSnapshot ? { quotaSnapshot: { ...quotaSnapshot, at: now } } : {};
-    // 落盘的凭据主体：river 存 WorkOS access token；crowllm 存嗅探 JWT（推卡轮 Bearer 续查）；
+    // 落盘的凭据主体：river 存 WorkOS access token；crowllm 存嗅探 JWT；deepseek 存 userToken；
     // 其余站点存 Cookie 串
-    const cred = riverSession ? riverSession.accessToken : (crowllmJwt || cookie);
+    const cred = riverSession ? riverSession.accessToken : (crowllmJwt || dsToken || cookie);
     const riverUid = riverSession?.user?.id || null;
     let accountId = null;
     await withAccounts((list) => {
@@ -2347,6 +2421,7 @@ async function handleApi(req, res, url) {
       // （撤码道时正是因此改出语法错误）——改成 if 链，增删站点只动一行
       let accName;
       if (mimoUserId) accName = `Xiaomi MiMo (UID: ${mimoUserId})`;
+      else if (site.id === 'deepseek') accName = `DeepSeek (${dsIdentityMasked || '会话'})`;
       else if (site.id === 'river') accName = `River AI (${identity || '会话'})`;
       else if (site.id === 'modelscope') accName = `ModelScope (${identity || '会话'})`;
       else if (site.id === 'longcat') accName = `LongCat (${identity || '会话'})`;
@@ -2362,6 +2437,8 @@ async function handleApi(req, res, url) {
         hit.token = cred;
         hit.meta.cookieSlot = cookieSlot > 1 ? cookieSlot : undefined;   // 槽 1 是默认（不落标记，老行零迁移）
         if (mimoUserId) { hit.uid = mimoUserId; autoName(hit); }
+        if (dsUser?.id) { hit.uid = String(dsUser.id); autoName(hit); }
+        else if (dsIdentityMasked) autoName(hit);
         if (riverUid) { hit.uid = riverUid; autoName(hit); }
         if (riverSession?.expiresAt) hit.expiresAt = riverSession.expiresAt;
         if (msSession && (msSession.id || msSession.email || msSession.name)) {
@@ -2375,6 +2452,9 @@ async function handleApi(req, res, url) {
           ...quotaMeta,
           ...(mimoUserId ? { userId: mimoUserId } : {}),
           ...(mimoBalance ? { mimoBalance } : {}),
+          ...(dsToken ? { deepseekSession: { token: dsToken, capturedAt: now } } : {}),
+          ...(dsUser ? { deepseekUser: dsUser } : {}),
+          ...(dsBalance ? { deepseekBalance: dsBalance } : {}),
           ...(riverSession ? { workosSession: riverSession, workosUser: riverSession.user || {} } : {}),
           ...(riverBalance ? { riverBalance } : {}),
           ...(msSession ? { msSession, msBalance } : {}),
@@ -2398,7 +2478,7 @@ async function handleApi(req, res, url) {
           provider: site.provider,
           token: cred,
           expiresAt: site.id === 'river' ? (riverSession?.expiresAt || undefined) : undefined,
-          uid: mimoUserId || riverUid || (msSession?.id ? String(msSession.id) : undefined) || (lcSession?.userId ? String(lcSession.userId) : undefined) || (xhxSession?.id ? String(xhxSession.id) : undefined) || (lxUid ? String(lxUid) : undefined) || (dumateUserId ? String(dumateUserId) : undefined) || (meooUserId ? String(meooUserId) : undefined) || undefined,
+          uid: mimoUserId || (dsUser?.id ? String(dsUser.id) : undefined) || riverUid || (msSession?.id ? String(msSession.id) : undefined) || (lcSession?.userId ? String(lcSession.userId) : undefined) || (xhxSession?.id ? String(xhxSession.id) : undefined) || (lxUid ? String(lxUid) : undefined) || (dumateUserId ? String(dumateUserId) : undefined) || (meooUserId ? String(meooUserId) : undefined) || undefined,
           source: 'web-session',
           meta: {
             cookieSiteId: site.id,
@@ -2409,6 +2489,9 @@ async function handleApi(req, res, url) {
             ...(meooGrants ? { meooGrants } : {}),
             ...(mimoUserId ? { userId: mimoUserId } : {}),
             ...(mimoBalance ? { mimoBalance } : {}),
+            ...(dsToken ? { deepseekSession: { token: dsToken, capturedAt: now } } : {}),
+            ...(dsUser ? { deepseekUser: dsUser } : {}),
+            ...(dsBalance ? { deepseekBalance: dsBalance } : {}),
             ...(riverSession ? { workosSession: riverSession, workosUser: riverSession.user || {} } : {}),
             ...(riverBalance ? { riverBalance } : {}),
             ...(crowllmJwt ? { crowllmSession: { jwt: crowllmJwt, capturedAt: now } } : {}),
@@ -2441,6 +2524,9 @@ async function handleApi(req, res, url) {
             if (site.id === 'xiaomi-mimo') {
               const { buildXiaomiMimoQuotaPayload } = await import('./xiaomiMimoClient.js');
               src = buildXiaomiMimoQuotaPayload(target).source;
+            } else if (site.id === 'deepseek') {
+              const { buildDeepseekQuotaPayload } = await import('./deepseekClient.js');
+              src = buildDeepseekQuotaPayload(target).source;
             } else if (site.id === 'river') {
               const { buildRiverQuotaPayload } = await import('./riverClient.js');
               src = buildRiverQuotaPayload(target).source;
@@ -2489,10 +2575,12 @@ async function handleApi(req, res, url) {
       try {
         const m = await import(
           site.id === 'xiaomi-mimo' ? './xiaomiMimoClient.js'
+          : site.id === 'deepseek' ? './deepseekClient.js'
           : site.id === 'river' ? './riverClient.js'
           : site.id === 'longcat' ? './longcatClient.js'
           : site.id === 'xiaohuanxiong' ? './xiaohuanxiongClient.js' : './modelscopeClient.js');
         const build = site.id === 'xiaomi-mimo' ? m.buildXiaomiMimoQuotaPayload
+          : site.id === 'deepseek' ? m.buildDeepseekQuotaPayload
           : site.id === 'river' ? m.buildRiverQuotaPayload
           : site.id === 'longcat' ? m.buildLongcatQuotaPayload
           : site.id === 'xiaohuanxiong' ? m.buildXhxQuotaPayload : m.buildModelScopeQuotaPayload;
@@ -3008,6 +3096,9 @@ async function handleApi(req, res, url) {
           if (a.provider === 'xiaomi-mimo' || a.meta?.cookieSiteId === 'xiaomi-mimo') {
             const { buildXiaomiMimoQuotaPayload } = await import('./xiaomiMimoClient.js');
             sources.add(buildXiaomiMimoQuotaPayload(a).source);
+          } else if (a.provider === 'deepseek' || a.meta?.cookieSiteId === 'deepseek') {
+            const { buildDeepseekQuotaPayload } = await import('./deepseekClient.js');
+            sources.add(buildDeepseekQuotaPayload(a).source);
           } else if (a.provider === 'river' || a.meta?.cookieSiteId === 'river') {
             const { buildRiverQuotaPayload } = await import('./riverClient.js');
             sources.add(buildRiverQuotaPayload(a).source);
@@ -3617,7 +3708,7 @@ export async function startDaemon(port = DEFAULT_PORT, host = '127.0.0.1') {
         const disabled = Array.isArray(cfg.quotaPushDisabledProviders) ? cfg.quotaPushDisabledProviders : [];
         // 多段 family 前缀长的在前（qwenwork-cn 若排在 qwenwork 后会被短前缀先吞掉，
         // familyProvider 归错线、410 拦截失效）
-        const sourceFamily = /^(minimax-free|xiaomi-mimo|river|modelscope|longcat|tokenharbor|lingxi|qwenwork-cn|qwenwork|crowllm)-/.exec(source);
+        const sourceFamily = /^(minimax-free|xiaomi-mimo|deepseek|river|modelscope|longcat|tokenharbor|lingxi|qwenwork-cn|qwenwork|crowllm)-/.exec(source);
         const familyProvider = sourceFamily ? sourceFamily[1] : (source === 'tokenharbor' ? 'tokenharbor' : null);
         if (familyProvider && disabled.includes(familyProvider)) {
           return json(res, 410, { error: '该渠道的额度卡推送已关闭（CreditDaddy 账号管理弹窗可重新开启）' });
