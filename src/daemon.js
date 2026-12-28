@@ -80,6 +80,9 @@ import { liveToAccount as minimaxLiveAccount, detectMiniMax, detectMiniMaxBuildL
 import { liveToAccount as loomyLiveAccount, hardSwitchLoomy, currentLoomyUid, detectLoomy } from './loomyLocal.js';
 import { liveToAccount as dumateLiveAccount, detectDumate, readDumateCredential, hardSwitchDumate } from './dumateLocal.js';
 import { liveToAccount as autoclawLiveAccount, detectAutoclaw, currentAutoclawUid } from './autoclawLocal.js';
+import { detectLobsterai } from './lobsteraiLocal.js';
+import { detectAntigravity } from './antigravityLocal.js';
+import { detectXiaohuanxiong } from './xiaohuanxiongLocal.js';
 import { liveToAccount as doubaoLiveAccount, detectDoubao, extractDoubaoUid, readDoubaoDeviceInfo } from './doubaoLocal.js';
 import * as minimaxGateway from './minimaxGateway.js';
 import * as traeGateway from './traeGateway.js';
@@ -2780,7 +2783,7 @@ async function handleApi(req, res, url) {
 
   // ── 本机检测 / 凭据扫描 ──
   if (p === '/api/local/detect' && method === 'GET') {
-    return json(res, 200, { apps: detectQoderApps(), qwenwork: detectQwenworkApps(), workbuddyDir: workbuddyAuthDir(), zcode: detectZcode(), mirasim: detectMirasim(), catpaw: detectCatpaw(), trae: detectTrae(), minimax: detectMiniMax(), loomy: detectLoomy(), dumate: detectDumate(), quwork: detectQuwork(), autoclaw: detectAutoclaw(), doubao: detectDoubao(), legacy: detectInstalls() });
+    return json(res, 200, { apps: detectQoderApps(), qwenwork: detectQwenworkApps(), workbuddyDir: workbuddyAuthDir(), zcode: detectZcode(), mirasim: detectMirasim(), catpaw: detectCatpaw(), trae: detectTrae(), minimax: detectMiniMax(), loomy: detectLoomy(), dumate: detectDumate(), quwork: detectQuwork(), autoclaw: detectAutoclaw(), lobsterai: detectLobsterai(), antigravity: detectAntigravity(), xiaohuanxiong: detectXiaohuanxiong(), doubao: detectDoubao(), legacy: detectInstalls() });
   }
   if (p === '/api/local/scan' && method === 'POST') {
     const existing = await loadAccounts();
@@ -3308,6 +3311,9 @@ async function handleApi(req, res, url) {
       // AutoClaw：一个客户端只登一个号（国际/国内由 JWT source_id 决定归属），所以单套字段
       autoclawClient: (() => { const d = detectAutoclaw(); return { installed: d.clientInstalled, signedIn: d.signedIn, running: d.running }; })(),
       autoclawCurrentUid: currentAutoclawUid(),
+      lobsteraiClient: (() => { const d = detectLobsterai(); return { installed: d.clientInstalled, running: d.running }; })(),
+      antigravityClient: (() => { const d = detectAntigravity(); return { installed: d.clientInstalled, running: d.running }; })(),
+      xiaohuanxiongClient: (() => { const d = detectXiaohuanxiong(); return { installed: d.clientInstalled, running: d.running }; })(),
       doubaoClient: (() => { const d = detectDoubao(); return { installed: d.clientInstalled, signedIn: d.signedIn, running: d.running }; })(),
       // 首次启动免费声明（反倒卖三件套）：面板按此决定开屏是否弹一次；确认后 PUT 落盘
       freeNoticeShown: (await loadSettings().catch(() => ({}))).freeNoticeShown === true,

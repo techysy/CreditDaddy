@@ -43,6 +43,12 @@ contextBridge.exposeInMainWorld('creditdaddy', {
   openQuworkClient: () => ipcRenderer.invoke('open-quwork-client'),
   /** 打开本机 AutoClaw（智谱澳龙）客户端 @returns {Promise<{ok: boolean, error?: string}>} */
   openAutoclawClient: () => ipcRenderer.invoke('open-autoclaw-client'),
+  /** 打开本机 LobsterAI（有道龙虾）客户端 @returns {Promise<{ok: boolean, error?: string}>} */
+  openLobsteraiClient: () => ipcRenderer.invoke('open-lobsterai-client'),
+  /** 打开本机 Antigravity（反重力）客户端 @returns {Promise<{ok: boolean, error?: string}>} */
+  openAntigravityClient: () => ipcRenderer.invoke('open-antigravity-client'),
+  /** 打开本机办公小浣熊（商汤小浣熊）客户端 @returns {Promise<{ok: boolean, error?: string}>} */
+  openXiaohuanxiongClient: () => ipcRenderer.invoke('open-xiaohuanxiong-client'),
   /** 打开本机 WorkBuddy 客户端（flavor: 'cn' 国内版 WorkBuddy / 'intl' 国际版 WorkBuddyAI）@returns {Promise<{ok: boolean, error?: string}>} */
   openWorkbuddyClient: (flavor) => ipcRenderer.invoke('open-workbuddy-client', String(flavor || 'cn')),
   /** 打开本机 CodeBuddy IDE（flavor: 'cn' 国内版 CodeBuddy CN / 'intl' 国际版 CodeBuddy）@returns {Promise<{ok: boolean, error?: string}>} */

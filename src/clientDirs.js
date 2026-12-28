@@ -36,6 +36,9 @@ const PRODUCT_EXES = {
   quwork: { win: ['QuWork.exe'], mac: ['QuWork.app'] },
   autoclaw: { win: ['AutoClaw2.exe', 'AutoClaw.exe'], mac: ['AutoClaw.app', 'AutoClaw2.app'] },
   doubao: { win: ['Doubao.exe'], mac: ['Doubao.app'] },
+  lobsterai: { win: ['LobsterAI.exe'], mac: ['LobsterAI.app'] },
+  antigravity: { win: ['Antigravity.exe'], mac: ['Antigravity.app'] },
+  xiaohuanxiong: { win: ['商汤小浣熊.exe', '办公小浣熊.exe'], mac: ['商汤小浣熊.app', '办公小浣熊.app', 'Office Raccoon.app'] },
 };
 
 export const CUSTOM_DIR_PRODUCTS = Object.keys(PRODUCT_EXES);

@@ -2340,6 +2340,36 @@ function registerAuthWindowIpc() {
       return err ? { ok: false, error: err } : { ok: true };
     } catch (err) { return { ok: false, error: String((err && err.message) || err) }; }
   });
+  // LobsterAI（有道龙虾）客户端拉起：和守护进程共用安装探测（自定义目录优先 + 默认路径回退）
+  ipcMain.handle('open-lobsterai-client', async () => {
+    try {
+      const { candidateClientPath } = await load('src/lobsteraiLocal.js');
+      const exe = candidateClientPath();
+      if (!exe) return { ok: false, error: Tt('未找到 LobsterAI 客户端可执行文件') };
+      const err = await shell.openPath(exe);
+      return err ? { ok: false, error: err } : { ok: true };
+    } catch (err) { return { ok: false, error: String((err && err.message) || err) }; }
+  });
+  // Antigravity（反重力）客户端拉起：和守护进程共用安装探测（自定义目录优先 + 默认路径回退）
+  ipcMain.handle('open-antigravity-client', async () => {
+    try {
+      const { candidateClientPath } = await load('src/antigravityLocal.js');
+      const exe = candidateClientPath();
+      if (!exe) return { ok: false, error: Tt('未找到 Antigravity 客户端可执行文件') };
+      const err = await shell.openPath(exe);
+      return err ? { ok: false, error: err } : { ok: true };
+    } catch (err) { return { ok: false, error: String((err && err.message) || err) }; }
+  });
+  // 办公小浣熊（商汤小浣熊）客户端拉起：和守护进程共用安装探测（自定义目录优先 + 默认路径回退）
+  ipcMain.handle('open-xiaohuanxiong-client', async () => {
+    try {
+      const { candidateClientPath } = await load('src/xiaohuanxiongLocal.js');
+      const exe = candidateClientPath();
+      if (!exe) return { ok: false, error: Tt('未找到办公小浣熊客户端可执行文件') };
+      const err = await shell.openPath(exe);
+      return err ? { ok: false, error: err } : { ok: true };
+    } catch (err) { return { ok: false, error: String((err && err.message) || err) }; }
+  });
   // WorkBuddy 切号后自动拉起：国内（WorkBuddy）/ 国际（WorkBuddyAI）是两个独立客户端，只拉目标档位
   ipcMain.handle('open-workbuddy-client', async (_e, flavor) => {
     try {
