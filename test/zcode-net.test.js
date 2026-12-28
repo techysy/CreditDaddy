@@ -238,3 +238,57 @@ test('dailyClaimPlan：默认关、8:00；setDailyClaimPlan 校验范围并落�
   zc.setDailyClaimPlan({ enabled: false });
   assert.equal(zc.dailyClaimPlan().enabled, false);
 });
+
+test('maskProxyUrl / envProxyInfo / proxyStatus：脱敏去尾斜杠、区分 manual/env/none 来源', () => {
+  assert.equal(zc.maskProxyUrl(null), null);
+  assert.equal(zc.maskProxyUrl(''), null);
+  assert.equal(zc.maskProxyUrl('http://127.0.0.1:7890'), 'http://127.0.0.1:7890');
+  assert.equal(zc.maskProxyUrl('http://127.0.0.1:7890/'), 'http://127.0.0.1:7890');
+  assert.equal(zc.maskProxyUrl('http://alice:s3cr3t@127.0.0.1:7890/'), 'http://alice:****@127.0.0.1:7890');
+  assert.equal(zc.maskProxyUrl('http://host:8080/proxy/'), 'http://host:8080/proxy');
+  assert.equal(zc.maskProxyUrl('not a url'), '***');
+
+  // 无手动、无环境变量 → none
+  zc.setProxyUrl('');
+  assert.deepEqual(zc.proxyStatus(), {
+    configured: false,
+    source: 'none',
+    proxyUrlMasked: null,
+    hasEnvProxy: false,
+    envProxyName: null,
+    envProxyMasked: null,
+    effectiveProxyMasked: null,
+  });
+
+  // 仅环境变量 → env（保留变量名与脱敏地址）
+  process.env.HTTP_PROXY = 'http://u:pass@10.0.0.2:7890/';
+  assert.deepEqual(zc.envProxyInfo(), { name: 'HTTP_PROXY', url: 'http://u:pass@10.0.0.2:7890/' });
+  assert.deepEqual(zc.proxyStatus(), {
+    configured: false,
+    source: 'env',
+    proxyUrlMasked: null,
+    hasEnvProxy: true,
+    envProxyName: 'HTTP_PROXY',
+    envProxyMasked: 'http://u:****@10.0.0.2:7890',
+    effectiveProxyMasked: 'http://u:****@10.0.0.2:7890',
+  });
+
+  // HTTPS_PROXY 优先级高于 HTTP_PROXY
+  process.env.HTTPS_PROXY = 'http://10.0.0.3:8080';
+  assert.equal(zc.proxyStatus().envProxyName, 'HTTPS_PROXY');
+  assert.equal(zc.proxyStatus().effectiveProxyMasked, 'http://10.0.0.3:8080');
+
+  // 手动配置优先级高于环境变量
+  zc.setProxyUrl('http://admin:pw@192.168.1.9:7890');
+  assert.deepEqual(zc.proxyStatus(), {
+    configured: true,
+    source: 'manual',
+    proxyUrlMasked: 'http://admin:****@192.168.1.9:7890',
+    hasEnvProxy: true,
+    envProxyName: 'HTTPS_PROXY',
+    envProxyMasked: 'http://10.0.0.3:8080',
+    effectiveProxyMasked: 'http://admin:****@192.168.1.9:7890',
+  });
+
+  zc.setProxyUrl('');
+});

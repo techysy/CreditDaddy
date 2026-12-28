@@ -753,6 +753,11 @@
     backdrop-filter: var(--ap-blur); -webkit-backdrop-filter: var(--ap-blur);
   }
   .modal.sm { width: 360px; }
+  /* 弹窗层级（由低到高）：常规主弹窗 .mask(96) < 会话选择 #m-pick(98) < 会话池 #m-pool(99) < 通用对话框 #m-dialog(120) < #toast(130)
+     避免 DOM 顺序导致 #m-dialog（改名/确认）被压在 #m-pool / #m-pick 下面（2026-12-28）。 */
+  #m-pick { z-index: 98; }
+  #m-pool { z-index: 99; }
+  #m-dialog { z-index: 120; }
   #m-dialog .modal.sm { width: 440px; }
   .changelog-sec + .changelog-sec { border-top: 1px dashed var(--border-subtle); margin-top: 10px; padding-top: 10px; }
   /* 公告按钮角标 + 公告弹窗（对齐 10Router AnnouncementsModal + 适配亮色/暗色/狂野派三主题） */
@@ -795,13 +800,16 @@
   #m-announcements .modal { overflow: hidden; display: flex; flex-direction: column; max-height: min(680px, calc(100vh - 72px)); }
   #m-announcements #announcements-body { overflow-y: auto; flex: 0 1 auto; min-height: 0; padding: 0 2px; }
   .modal-title { display: flex; align-items: center; justify-content: space-between; font-size: 14px; font-weight: 700; margin-bottom: 12px; }
-  /* 公告 / 捐赠弹窗用 ap-modal（底色 = 外观弹窗那套主题 token）：整窗滚动模态，标题拉通到边并加底边，
-     和外观弹窗头部同一节奏（2026-12-27）。必须排在 .modal-title 之后才能盖住它的 margin-bottom。 */
-  #m-donate .modal-title, #m-announcements .modal-title {
+  /* 公告 / 捐赠 / 会话池 / 会话选择 / 通用对话框 / Google 会话槽统一用 ap-modal（底色 = 外观弹窗那套主题 token）：
+     整窗滚动模态，标题拉通到边并加底边，和外观弹窗头部同一节奏。必须排在 .modal-title 之后才能盖住它的 margin-bottom。 */
+  #m-donate .modal-title, #m-announcements .modal-title,
+  #m-dialog .modal-title, #m-pool .modal-title, #m-pick .modal-title, #m-google .modal-title {
     margin: -16px -18px 12px; padding: 13px 14px 12px 18px;
     border-bottom: 1px solid var(--border-subtle);
   }
-  html[data-theme="brutal"] #m-donate .modal-title, html[data-theme="brutal"] #m-announcements .modal-title { border-bottom: 1.5px solid #14131a; }
+  html[data-theme="brutal"] #m-donate .modal-title, html[data-theme="brutal"] #m-announcements .modal-title,
+  html[data-theme="brutal"] #m-dialog .modal-title, html[data-theme="brutal"] #m-pool .modal-title,
+  html[data-theme="brutal"] #m-pick .modal-title, html[data-theme="brutal"] #m-google .modal-title { border-bottom: 1.5px solid #14131a; }
   .modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
   .close { border: none; background: none; color: var(--text-3); font-size: 16px; cursor: pointer; padding: 2px 6px; border-radius: 6px; }
   .close:hover { background: var(--hover); color: var(--text); }
@@ -829,6 +837,16 @@
   input[type="checkbox"].tz:disabled { opacity: .45; cursor: not-allowed; }
   .st-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border-subtle); color: var(--text-3); white-space: nowrap; }
   .st-chip.on { color: var(--ok); border-color: rgba(var(--accent-rgb), .45); background: rgba(var(--accent-rgb), .08); }
+  .znet-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .znet-badge { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 600; line-height: 1; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--border-subtle); color: var(--text-3); background: var(--surface-2); white-space: nowrap; }
+  .znet-badge::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
+  .znet-badge.manual { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 38%, transparent); background: color-mix(in srgb, var(--ok) 10%, transparent); }
+  .znet-badge.env { color: #2563eb; border-color: color-mix(in srgb, #2563eb 38%, transparent); background: color-mix(in srgb, #2563eb 10%, transparent); }
+  html[data-theme="dark"] .znet-badge.env, html[data-theme="brutal"] .znet-badge.env { color: #60a5fa; border-color: color-mix(in srgb, #60a5fa 42%, transparent); background: color-mix(in srgb, #3b82f6 14%, transparent); }
+  .znet-summary { font-size: 11.5px; color: var(--text-2); line-height: 1.55; word-break: break-all; }
+  .znet-summary code { font-family: ui-monospace, Consolas, monospace; font-size: 11px; padding: 1px 5px; border-radius: 5px; background: var(--hover); color: var(--text); }
+  .znet-warn { font-size: 11.5px; line-height: 1.5; color: var(--warn); background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent); border-radius: 9px; padding: 7px 10px; }
+  .znet-warn[hidden] { display: none; }
   .box { border: 1px solid var(--border-subtle); border-radius: 10px; padding: 10px 12px; margin-top: 10px; background: var(--surface-2); }
   .cand { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border: 1px solid var(--border-subtle); border-radius: 10px; background: var(--surface); }
   .cand + .cand { margin-top: 8px; }
@@ -1005,7 +1023,7 @@
   .check { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-2); margin-right: 12px; cursor: pointer; }
 
   /* toast */
-  #toast { position: fixed; bottom: 24px; left: 50%; transform: translate(-50%, 8px); z-index: 60; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 9px 14px; font-size: 12px; box-shadow: var(--toast-shadow); opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; max-width: 80vw; }
+  #toast { position: fixed; bottom: 24px; left: 50%; transform: translate(-50%, 8px); z-index: 130; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 9px 14px; font-size: 12px; box-shadow: var(--toast-shadow); opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; max-width: 80vw; }
   #toast.show { opacity: 1; transform: translate(-50%, 0); }
   #toast.err { border-color: var(--err); color: var(--err); }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
@@ -1055,7 +1073,7 @@
   html[data-theme="glass-light"] .prodcard, html[data-theme="glass-dark"] .prodcard,
   html[data-theme="glass-light"] .kpi, html[data-theme="glass-dark"] .kpi,
   html[data-theme="glass-light"] .pcard, html[data-theme="glass-dark"] .pcard,
-  html[data-theme="glass-light"] .modal, html[data-theme="glass-dark"] .modal,
+  html[data-theme="glass-light"] .modal:not(.ap-modal), html[data-theme="glass-dark"] .modal:not(.ap-modal),
   html[data-theme="glass-light"] .nav, html[data-theme="glass-dark"] .nav {
     backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
   }
@@ -1191,13 +1209,18 @@
                 <div class="hint" data-i18n="开启（默认）：面板收进托盘 10 分钟后释放渲染进程，后台自动领取不受影响；下次点托盘重新加载。关闭：面板进程常驻，重新打开更快。">开启（默认）：面板收进托盘 10 分钟后释放渲染进程，后台自动领取不受影响；下次点托盘重新加载。关闭：面板进程常驻，重新打开更快。</div>
               </div>
               <div class="field">
-                <label data-i18n="网络出口（全局）">网络出口（全局）</label>
+                <div class="znet-head">
+                  <label data-i18n="网络出口（全局）">网络出口（全局）</label>
+                  <span class="znet-badge none" id="znet-badge" data-i18n="未配置代理">未配置代理</span>
+                </div>
+                <div class="znet-summary" id="znet-summary" data-i18n="当前未配置代理，所有请求仅直连。">当前未配置代理，所有请求仅直连。</div>
+                <div class="znet-warn" id="znet-warn" hidden data-i18n="已选「代理优先」，但当前没有可用代理，实际仍会直接连接。">已选「代理优先」，但当前没有可用代理，实际仍会直接连接。</div>
                 <label class="check"><input type="radio" name="znet-order" id="znet-direct"> 直连优先（代理兜底）</label>
                 <label class="check"><input type="radio" name="znet-order" id="znet-proxy"> 代理优先（直连兜底）</label>
                 <label style="margin-top:6px" data-i18n="出口代理（http://host:port，支持口令 http://user:pass@host:port）">出口代理（http://host:port，支持口令 http://user:pass@host:port）</label>
-                <input class="input" id="znet-url" placeholder="http://192.168.31.101:7890">
-                <div class="hint" data-i18n="作用于所有出网请求：ZCode 上游、Qoder 国际版登录与凭据探测（按 IP 识别地区，国内直连会被拦）等。留空 = 清除代理，退回 HTTPS_PROXY 环境变量。">作用于所有出网请求：ZCode 上游、Qoder 国际版登录与凭据探测（按 IP 识别地区，国内直连会被拦）等。留空 = 清除代理，退回 HTTPS_PROXY 环境变量。</div>
-                <div style="display:flex;gap:8px;align-items:center;margin-top:6px"><button class="btn primary" id="znet-ok" data-i18n="保存出口">保存出口</button><span class="hint" id="znet-state"></span></div>
+                <input class="input mono" id="znet-url" placeholder="例如 http://127.0.0.1:7890" autocomplete="off" spellcheck="false">
+                <div class="hint" data-i18n="作用于所有出网请求：ZCode 活动与额度、Qoder 国际版登录与凭据探测（按 IP 识别地区，国内直连会被拦）等。留空保存保持当前代理不变；如需移除手动代理，请点「清除代理」。">作用于所有出网请求：ZCode 活动与额度、Qoder 国际版登录与凭据探测（按 IP 识别地区，国内直连会被拦）等。留空保存保持当前代理不变；如需移除手动代理，请点「清除代理」。</div>
+                <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px"><button class="btn primary" id="znet-ok" data-i18n="保存出口">保存出口</button><button class="btn" id="znet-clear" hidden data-i18n="清除代理">清除代理</button><span class="hint" id="znet-state"></span></div>
               </div>
               <div class="field" id="cfg-client-dirs-field">
                 <label data-i18n="自定义安装目录">自定义安装目录</label>
@@ -1733,8 +1756,8 @@
 </div>
 
 <!-- Google 会话槽管理（跨产品全局资源）：六槽状态一览 + 备注 / 清除单槽 -->
-<div class="mask" id="m-google">
-  <div class="modal">
+<div class="mask ap-mask" id="m-google">
+  <div class="modal ap-modal">
     <div class="modal-title"><span data-i18n="Google 会话槽">Google 会话槽</span><button class="close" data-close>✕</button></div>
     <div class="hint" data-i18n="这些槽记住的是各授权窗里登录过的 Google 账号会话（Trae 国际版 / MiniMax 国际版 / Qoder / QwenWork 四线共享）：同槽再次授权 Google 免重登。注意：槽里有会话只说明「Google 登录过」，不代表对应产品授权已完成——授权结果以账号库为准。清除某个槽 = 抹掉该槽的 Google 登录态，下次授权需重新登录 Google（产品账号库不受影响）。">这些槽记住的是各授权窗里登录过的 Google 账号会话（Trae 国际版 / MiniMax 国际版 / Qoder / QwenWork 四线共享）：同槽再次授权 Google 免重登。注意：槽里有会话只说明「Google 登录过」，不代表对应产品授权已完成——授权结果以账号库为准。清除某个槽 = 抹掉该槽的 Google 登录态，下次授权需重新登录 Google（产品账号库不受影响）。</div>
     <div id="google-slots" style="margin-top:10px;display:flex;flex-direction:column;gap:8px"></div>
@@ -1915,8 +1938,8 @@
   </div>
 </div>
 <!-- 通用对话框 -->
-<div class="mask" id="m-dialog">
-  <div class="modal sm">
+<div class="mask ap-mask" id="m-dialog">
+  <div class="modal ap-modal sm">
     <div class="modal-title"><span id="dlg-title"></span><button class="close" data-close>✕</button></div>
     <div class="hint" id="dlg-msg" style="white-space:pre-wrap"></div>
     <div class="field" id="dlg-field" style="margin-top:10px"><input class="input" id="dlg-input"></div>
@@ -1924,16 +1947,16 @@
   </div>
 </div>
 <!-- 会话池（账号会话站点的多登录槽管理） -->
-<div class="mask" id="m-pool">
-  <div class="modal sm">
+<div class="mask ap-mask" id="m-pool">
+  <div class="modal ap-modal sm">
     <div class="modal-title"><span id="pool-title"></span><button class="close" data-close>✕</button></div>
     <div id="pool-body" style="display:grid;gap:8px;max-height:70vh;overflow:auto;margin-top:8px"></div>
     <div class="modal-actions"><button class="btn" data-close data-i18n="关闭">关闭</button></div>
   </div>
 </div>
 <!-- 选择会话（「网页版」在多槽在用时先弹：Chrome 启动选账号式） -->
-<div class="mask" id="m-pick">
-  <div class="modal sm">
+<div class="mask ap-mask" id="m-pick">
+  <div class="modal ap-modal sm">
     <div class="modal-title"><span id="pick-title"></span><button class="close" data-close>✕</button></div>
     <div id="pick-body" style="display:grid;gap:8px;margin-top:8px"></div>
     <div class="modal-actions"><button class="btn" id="pick-manage" data-i18n="管理会话池">管理会话池</button><button class="btn" data-close data-i18n="取消">取消</button></div>
@@ -4647,6 +4670,11 @@ async function loadZNet() {
     const d = await api('/api/zcode/net');
     state.zProxyFirst = d.proxyFirst === true;
     state.zProxyUrl = d.proxyUrlMasked || null;
+    state.zProxyConfigured = typeof d.configured === 'boolean' ? d.configured : Boolean(d.proxyUrlMasked);
+    state.zProxySource = d.source || (d.proxyUrlMasked ? 'manual' : (d.hasEnvProxy ? 'env' : 'none'));
+    state.zEnvProxyName = d.envProxyName || null;
+    state.zEnvProxyUrl = d.envProxyMasked || null;
+    state.zEffectiveProxyUrl = d.effectiveProxyMasked || state.zProxyUrl || state.zEnvProxyUrl || null;
     state.zAutoClaim = d.autoClaim === true;
     state.zAutoClaimUntil = d.autoClaimUntil || null;   // 单次窗口截止时刻（弹窗状态灯实算剩余时间用）
     state.zClaimIntervalMin = d.claimIntervalMin;
@@ -5699,7 +5727,7 @@ async function renderSessionPool(siteId) {
         + '<span data-pool-rename="' + esc(a.id) + '" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer" title="' + esc(T('点击修改备注名') + '：' + (a.name || '')) + '">' + esc(a.name) + '</span>'
         + '<span class="dim" style="flex:none">' + (a.capturedAt ? esc(fmtTime(a.capturedAt)) : '–') + '</span></div>').join('')
       : '';
-    html += '<div style="border:1px solid var(--border-subtle);border-radius:10px;padding:10px 12px;display:grid;gap:6px'
+    html += '<div style="background:var(--ap-card-bg);border:1px solid var(--ap-card-border);border-radius:10px;padding:10px 12px;display:grid;gap:6px'
       + (rows.length ? '' : ';opacity:.72') + '">'
       + '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px">'
       + '<div style="display:flex;align-items:center;gap:8px;min-width:0">'
@@ -7822,18 +7850,75 @@ $('tgw-ok').addEventListener('click', async () => {
   } catch (err) { toast(err.message, false); }
 });
 
-// 网络出口（全局，面板设置里）：顺序 + 代理地址保存；代理只回填到 placeholder（脱敏），留空即清除
+// 网络出口（全局，面板设置里）：状态徽标与生效摘要独立于输入框；留空保存保留原代理，清除走独立按钮
+function updateZNetWarn() {
+  const warn = $('znet-warn');
+  if (!warn) return;
+  const src = state.zProxySource || (state.zProxyUrl ? 'manual' : (state.zHasEnvProxy ? 'env' : 'none'));
+  const pending = $('znet-url').value.trim();
+  warn.hidden = !($('znet-proxy').checked && src === 'none' && !pending);
+}
+function renderZNetStatus() {
+  const src = state.zProxySource || (state.zProxyUrl ? 'manual' : (state.zHasEnvProxy ? 'env' : 'none'));
+  const badge = $('znet-badge');
+  const summary = $('znet-summary');
+  const clearBtn = $('znet-clear');
+  if (badge) {
+    badge.className = 'znet-badge ' + src;
+    badge.textContent = src === 'manual' ? T('已配置代理') : (src === 'env' ? T('环境变量生效') : T('未配置代理'));
+  }
+  if (summary) {
+    if (src === 'manual') {
+      summary.innerHTML = esc(T('当前生效：')) + '<code>' + esc(state.zProxyUrl || '') + '</code> ' + esc(T('（手动配置）'));
+    } else if (src === 'env') {
+      const envName = state.zEnvProxyName || 'HTTPS_PROXY';
+      summary.innerHTML = esc(T('当前生效：'))
+        + (state.zEnvProxyUrl ? '<code>' + esc(state.zEnvProxyUrl) + '</code> ' : '')
+        + esc(T('（来自环境变量 {name}）', { name: envName }));
+    } else {
+      summary.textContent = T('当前未配置代理，所有请求仅直连。');
+    }
+  }
+  $('znet-url').placeholder = src === 'manual'
+    ? T('已配置，输入新地址可更换，留空保持不变')
+    : (src === 'env' ? T('留空继续使用环境变量，例如 http://127.0.0.1:7890') : T('例如 http://127.0.0.1:7890'));
+  if (clearBtn) clearBtn.hidden = src !== 'manual';
+  updateZNetWarn();
+}
+$('znet-direct').addEventListener('change', updateZNetWarn);
+$('znet-proxy').addEventListener('change', updateZNetWarn);
+$('znet-url').addEventListener('input', updateZNetWarn);
 $('znet-ok').addEventListener('click', async () => {
   try {
-    const body = { proxyFirst: $('znet-proxy').checked, proxyUrl: $('znet-url').value.trim() };
+    const inputUrl = $('znet-url').value.trim();
+    const body = { proxyFirst: $('znet-proxy').checked };
+    if (inputUrl) body.proxyUrl = inputUrl;   // 留空保存不覆盖已配置代理；清除走「清除代理」按钮
     const r = await api('/api/zcode/net', { method: 'PUT', json: body });
     state.zProxyFirst = r.proxyFirst === true;
     await loadZNet();
     $('znet-url').value = '';
-    $('znet-url').placeholder = state.zProxyUrl ? T('当前代理：{url}（输入新值可更换，留空清除）', { url: state.zProxyUrl }) : (state.zHasEnvProxy ? T('跟随环境变量 HTTPS_PROXY') : 'http://192.168.31.101:7890');
-    $('znet-state').textContent = T('已保存：') + (state.zProxyFirst === true ? T('代理优先') : T('直连优先'))
-      + (state.zProxyUrl ? T(' · 代理 ') + state.zProxyUrl : '');
-    toast(T('网络出口：') + (r.proxyFirst ? T('代理优先（直连兜底）') : T('直连优先（代理兜底）')) + (body.proxyUrl === '' ? T('，代理已清除') : T('，代理已保存')));
+    renderZNetStatus();
+    const routeTxt = state.zProxyFirst === true ? T('代理优先') : T('直连优先');
+    const tail = state.zProxySource === 'manual' && state.zProxyUrl
+      ? T(' · 代理 ') + state.zProxyUrl
+      : (state.zProxySource === 'env' ? T(' · 环境变量 ') + (state.zEnvProxyName || 'HTTPS_PROXY') : '');
+    $('znet-state').textContent = T('已保存：') + routeTxt + tail;
+    toast(T('网络出口：') + (r.proxyFirst ? T('代理优先（直连兜底）') : T('直连优先（代理兜底）'))
+      + (inputUrl ? T('，代理已更新') : T('，代理保持不变')));
+  } catch (err) { toast(err.message, false); }
+});
+$('znet-clear').addEventListener('click', async () => {
+  try {
+    const r = await api('/api/zcode/net', { method: 'PUT', json: { proxyFirst: $('znet-proxy').checked, proxyUrl: '' } });
+    state.zProxyFirst = r.proxyFirst === true;
+    await loadZNet();
+    $('znet-url').value = '';
+    renderZNetStatus();
+    const msg = state.zProxySource === 'env'
+      ? T('手动代理已清除，当前退回环境变量 {name}', { name: state.zEnvProxyName || 'HTTPS_PROXY' })
+      : T('手动代理已清除，当前仅直连');
+    $('znet-state').textContent = msg;
+    toast(msg);
   } catch (err) { toast(err.message, false); }
 });
 document.querySelectorAll('.mask, .setpop').forEach((m) => {
@@ -7863,7 +7948,14 @@ document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
   const pop = document.getElementById('hmenu-pop');
   if (pop && pop.classList.contains('show')) { pop.classList.remove('show'); return; }   // ESC 先收下拉
-  document.querySelectorAll('.mask.show, .setpop.show').forEach((m) => closeModal(m.id));
+  // 叠加弹窗时只关闭最顶层（按计算 z-index 取最大，同级取 DOM 靠后），避免在二级弹窗按 ESC 连带关掉下层弹窗
+  const open = [...document.querySelectorAll('.mask.show, .setpop.show')];
+  if (!open.length) return;
+  const top = open.reduce((best, el) => {
+    const z = Number.parseInt(getComputedStyle(el).zIndex, 10) || 0;
+    return z >= best.z ? { el, z } : best;
+  }, { el: null, z: -Infinity }).el;
+  if (top) closeModal(top.id);
 });
 document.querySelectorAll('#m-add .tab').forEach((t) => t.addEventListener('click', () => switchTab(t.dataset.tab)));
 function switchTab(name) {
@@ -9002,12 +9094,12 @@ async function openSettingsModal() {
   fillTrayRecycle();
   fillClientDirsSummary();
   $('cfg-logs-display').value = logsDisplayDefault();
-  // 网络出口（全局）：预填当前顺序与脱敏代理地址
+  // 网络出口（全局）：预填当前顺序与状态徽标/脱敏生效摘要
   await loadZNet();
   (state.zProxyFirst === true ? $('znet-proxy') : $('znet-direct')).checked = true;
   $('znet-url').value = '';
-  $('znet-url').placeholder = state.zProxyUrl || (state.zHasEnvProxy ? T('跟随环境变量 HTTPS_PROXY') : 'http://192.168.31.101:7890');
   $('znet-state').textContent = '';
+  renderZNetStatus();
   loadWebdav();
 }
 $('btn-comp').addEventListener('click', async () => {

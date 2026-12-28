@@ -13,7 +13,7 @@ import path from 'node:path';
 const HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'ext-quota-test-'));
 process.env.CREDITDADDY_HOME = HOME;
 
-const { parseTokenHarborQuota } = await import('../src/cookieSites.js');
+const { parseTokenHarborQuota, parseTokenHarborFreeTier, fetchTokenHarborFreeTier } = await import('../src/cookieSites.js');
 const eq = await import('../src/externalQuota.js');
 
 const DAY = 86_400_000;
@@ -43,6 +43,116 @@ test('parseTokenHarborQuota：百分比 + Resets in 读数', () => {
 test('parseTokenHarborQuota：无 Free allowance 标记返回 null', () => {
   assert.equal(parseTokenHarborQuota('<div>Sign in with Google</div>'), null);
   assert.equal(parseTokenHarborQuota(''), null);
+});
+
+test('parseTokenHarborFreeTier：正常读数 / free_unavailable / 越界 clamp / 非法输入', () => {
+  const q = parseTokenHarborFreeTier({
+    ok: true,
+    used_pct: 64,
+    period_ends_at: '2027-01-01T09:41:59.2722+00:00',
+    reset_at: '2027-01-02T00:00:00Z',
+  });
+  assert.deepEqual(q, { used: 64, resetAt: '2027-01-01T09:41:59.2722+00:00' });
+
+  const q0 = parseTokenHarborFreeTier({ ok: true, used_pct: 0, reset_at: '2027-01-01T03:05:30Z' });
+  assert.deepEqual(q0, { used: 0, resetAt: '2027-01-01T03:05:30Z' });
+
+  assert.deepEqual(parseTokenHarborFreeTier({ ok: true, free_unavailable: true, used_pct: 12 }), { used: 100, resetAt: null });
+  assert.equal(parseTokenHarborFreeTier({ ok: true, used_pct: 120 }).used, 100);
+  assert.equal(parseTokenHarborFreeTier({ ok: true, used_pct: -5 }).used, 0);
+  assert.equal(parseTokenHarborFreeTier({ ok: false, used_pct: 10 }), null);
+  assert.equal(parseTokenHarborFreeTier({ ok: true }), null);
+  assert.equal(parseTokenHarborFreeTier('not-json'), null);
+});
+
+test('fetchTokenHarborFreeTier：200 读数 / 401 authExpired / 非 JSON no-match', async () => {
+  let seen = null;
+  const ok = await fetchTokenHarborFreeTier('sid=abc', {
+    fetchImpl: async (url, init) => {
+      seen = { url, headers: init.headers };
+      return {
+        status: 200,
+        text: async () => JSON.stringify({ ok: true, used_pct: 64, period_ends_at: '2027-01-01T09:41:59Z' }),
+      };
+    },
+  });
+  assert.equal(ok.ok, true);
+  assert.equal(seen.url, 'https://tokenharbor.ai/api/me/free-tier');
+  assert.equal(seen.headers.Cookie, 'sid=abc');
+  assert.ok((seen.headers.Accept || '').includes('application/json'));
+  assert.deepEqual(ok.quota, { used: 64, resetAt: '2027-01-01T09:41:59Z' });
+
+  const unauth = await fetchTokenHarborFreeTier('bad=1', {
+    fetchImpl: async () => ({ status: 401, text: async () => '{"ok":false}' }),
+  });
+  assert.equal(unauth.ok, false);
+  assert.equal(unauth.authExpired, true);
+  assert.equal(unauth.reason, 'invalid');
+
+  const html = await fetchTokenHarborFreeTier('sid=1', {
+    fetchImpl: async () => ({ status: 200, text: async () => '<html>shell</html>' }),
+  });
+  assert.equal(html.ok, false);
+  assert.equal(html.reason, 'no-match');
+});
+
+test('runQuotaPush：tokenharbor 优先 live 拉 /api/me/free-tier 刷新并落库；401 降级 message', async () => {
+  const HOME_TH = fs.mkdtempSync(path.join(os.tmpdir(), 'ext-quota-th-'));
+  const saved = process.env.CREDITDADDY_HOME;
+  process.env.CREDITDADDY_HOME = HOME_TH;
+  try {
+    const store = await import('../src/store.js');
+    const resetAt = new Date(Date.now() + 3 * DAY).toISOString();
+    const acc = {
+      id: 'th-live-1',
+      provider: 'tokenharbor',
+      name: '#techysy',
+      token: 'cookie=SECRET-TH',
+      meta: { cookieSiteId: 'tokenharbor', cookieSiteSession: { cookie: 'cookie=SECRET-TH' } },
+    };
+    await store.withAccounts((list) => { list.push({ ...acc, meta: { ...acc.meta } }); });
+
+    const pushes = [];
+    const fetchLiveOk = async (url, init) => {
+      const u = String(url);
+      if (u.includes('/api/me/free-tier')) {
+        return { status: 200, text: async () => JSON.stringify({ ok: true, used_pct: 64, period_ends_at: resetAt }) };
+      }
+      if (u.includes('/api/external-quota/tokenharbor')) {
+        pushes.push(JSON.parse(init.body));
+        return { ok: true, status: 200, json: async () => ({ ok: true, entries: 1 }) };
+      }
+      return { ok: true, status: 200, json: async () => ({ ok: true }) };
+    };
+    const r1 = await eq.runQuotaPush({ endpoint: 'http://x', key: 'sk', accounts: [acc], fetchImpl: fetchLiveOk, onlySource: 'tokenharbor' });
+    assert.equal(r1.results[0].status, 'ok');
+    assert.equal(pushes[0].quotas.acc1.used, 64);
+    assert.equal(pushes[0].quotas.acc1.remainingPercentage, 36);
+    assert.equal(pushes[0].quotas.acc1.resetAt, resetAt);
+    assert.ok(!JSON.stringify(pushes[0]).includes('SECRET-TH'));
+
+    const savedAcc = await untilMeta(HOME_TH, 'th-live-1', (a) => a.meta.quotaSnapshot?.used === 64);
+    assert.equal(savedAcc.meta.quotaSnapshot?.used, 64);
+    assert.equal(savedAcc.meta.quotaSnapshot?.resetAt, resetAt);
+
+    // 401 时不回退旧快照，直接降级 message 卡
+    pushes.length = 0;
+    const accWithOldSnap = { ...acc, meta: { ...acc.meta, quotaSnapshot: { used: 10, resetAt, at: new Date().toISOString() } } };
+    const fetch401 = async (url, init) => {
+      const u = String(url);
+      if (u.includes('/api/me/free-tier')) return { status: 401, text: async () => '{"ok":false}' };
+      if (u.includes('/api/external-quota/tokenharbor')) {
+        pushes.push(JSON.parse(init.body));
+        return { ok: true, status: 200, json: async () => ({ ok: true, entries: 0 }) };
+      }
+      return { ok: true, status: 200, json: async () => ({ ok: true }) };
+    };
+    await eq.runQuotaPush({ endpoint: 'http://x', key: 'sk', accounts: [accWithOldSnap], fetchImpl: fetch401, onlySource: 'tokenharbor' });
+    assert.ok(!pushes[0].quotas && pushes[0].message, '401 时应降级 message 状态卡');
+  } finally {
+    process.env.CREDITDADDY_HOME = saved;
+    fs.rmSync(HOME_TH, { recursive: true, force: true });
+  }
 });
 
 test('buildTokenHarborPayload：新鲜快照出行，行名走 name、key 全 ASCII', () => {

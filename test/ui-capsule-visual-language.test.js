@@ -226,3 +226,31 @@ test('组合菜单「关于」区：四项统一双列网格 + 重启独占整�
   assert.match(panel, /\.hmenu-links \.hmenu-item\.danger \{ grid-column: 1 \/ -1;/, '重启按钮独占整行，危险操作不与普通链接并排');
   assert.match(panel, /withIcon\('hm-feishu', I\.feishu\)/);
 });
+
+test('会话池/选择会话/通用对话框/Google 会话槽统一 ap-mask + ap-modal 且层级递增', () => {
+  const panel = fs.readFileSync(path.join(ROOT, 'src/panel.html'), 'utf8');
+  for (const id of ['m-dialog', 'm-pool', 'm-pick', 'm-google']) {
+    assert.ok(panel.includes(`<div class="mask ap-mask" id="${id}">`), `${id} 必须带 ap-mask（毛玻璃遮罩，防止和主窗体融为一体）`);
+    const slice = panel.slice(panel.indexOf(`id="${id}"`), panel.indexOf(`id="${id}"`) + 160);
+    assert.match(slice, /class="modal ap-modal(?:\s+sm)?"/, `${id} 弹窗必须带 ap-modal（跟随主题实底）`);
+    assert.match(panel, new RegExp(`#${id} \\.modal-title`), `${id} 标题栏应拉通到边并带底边`);
+  }
+  const zOf = (re, label) => {
+    const m = panel.match(re);
+    assert.ok(m, `未找到 ${label} 的 z-index`);
+    return Number(m[1]);
+  };
+  const zMask = zOf(/\.mask\s*\{[^}]*z-index:\s*(\d+)/, '.mask');
+  const zPick = zOf(/#m-pick\s*\{\s*z-index:\s*(\d+)/, '#m-pick');
+  const zPool = zOf(/#m-pool\s*\{\s*z-index:\s*(\d+)/, '#m-pool');
+  const zDialog = zOf(/#m-dialog\s*\{\s*z-index:\s*(\d+)/, '#m-dialog');
+  const zToast = zOf(/#toast\s*\{[^}]*z-index:\s*(\d+)/, '#toast');
+  assert.ok(zMask < zPick && zPick < zPool && zPool < zDialog && zDialog < zToast,
+    `层级必须递增: .mask(${zMask}) < #m-pick(${zPick}) < #m-pool(${zPool}) < #m-dialog(${zDialog}) < #toast(${zToast})`);
+  // 玻璃主题 .modal 规则不得覆盖 .ap-modal 的 --ap-blur
+  assert.match(panel, /html\[data-theme="glass-light"\] \.modal:not\(\.ap-modal\),\s*html\[data-theme="glass-dark"\] \.modal:not\(\.ap-modal\)/);
+  // 会话池槽卡使用 --ap-card-bg / --ap-card-border
+  assert.match(panel, /background:var\(--ap-card-bg\);border:1px solid var\(--ap-card-border\);border-radius:10px/);
+  // ESC 只关最顶层可见弹窗（避免在二级改名弹窗按 ESC 连带关掉下层会话池）
+  assert.match(panel, /const top = open\.reduce\(\(best, el\) => \{\s*\r?\n\s*const z = Number\.parseInt\(getComputedStyle\(el\)\.zIndex, 10\) \|\| 0;/);
+});

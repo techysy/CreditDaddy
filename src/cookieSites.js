@@ -60,6 +60,86 @@ export function parseTokenHarborQuota(html) {
   return { used, resetAt };
 }
 
+const TOKENHARBOR_FREE_TIER_URL = 'https://tokenharbor.ai/api/me/free-tier';
+
+function tokenHarborFreeTierUrl() {
+  if (process.env.CD_PROBE_TOKENHARBOR_FREE_TIER) return process.env.CD_PROBE_TOKENHARBOR_FREE_TIER;
+  if (process.env.CD_PROBE_TOKENHARBOR) {
+    try {
+      return new URL('/api/me/free-tier', process.env.CD_PROBE_TOKENHARBOR).toString();
+    } catch { /* fall through */ }
+  }
+  return TOKENHARBOR_FREE_TIER_URL;
+}
+
+/**
+ * Token Harbor `GET /api/me/free-tier` JSON → 免费额度读数。
+ * 2026-12 实测：dashboard SSR HTML 不再包含 `Free allowance`，改由前端请求此接口渲染；
+ * 口径与官方前端 bundle 对齐：`free_unavailable === true` → 100%（不可用），
+ * 否则取 `used_pct`（clamp 0..100），重置时间优先 `period_ends_at` 再回退 `reset_at`。
+ * @returns {{ used: number, resetAt: string|null } | null}
+ */
+export function parseTokenHarborFreeTier(data) {
+  let obj = data;
+  if (typeof obj === 'string') {
+    try { obj = JSON.parse(obj); } catch { return null; }
+  }
+  if (!obj || typeof obj !== 'object' || obj.ok !== true) return null;
+  let used = null;
+  if (obj.free_unavailable === true) {
+    used = 100;
+  } else if (obj.used_pct !== undefined && obj.used_pct !== null && obj.used_pct !== '' && Number.isFinite(Number(obj.used_pct))) {
+    used = Math.max(0, Math.min(100, Number(obj.used_pct)));
+  }
+  if (used === null) return null;
+  const rawReset = typeof obj.period_ends_at === 'string' && obj.period_ends_at
+    ? obj.period_ends_at
+    : (typeof obj.reset_at === 'string' && obj.reset_at ? obj.reset_at : null);
+  const resetAt = rawReset && Number.isFinite(Date.parse(rawReset)) ? rawReset : null;
+  return { used, resetAt };
+}
+
+/**
+ * 用会话 cookie 实时拉取 Token Harbor 免费额度（`GET /api/me/free-tier`）。
+ * 走 `fetchJsonRace`（跟随全局代理配置——Token Harbor 对大陆/港澳封锁）。
+ * @returns {Promise<{ok: boolean, authExpired?: boolean, reason?: 'invalid'|'no-match'|'http'|'network', status?: number, error?: string, quota?: {used: number, resetAt: string|null}, data?: object}>}
+ */
+export async function fetchTokenHarborFreeTier(cookie, { fetchImpl } = {}) {
+  const site = getSite('tokenharbor') || {
+    id: 'tokenharbor',
+    homeUrl: 'https://tokenharbor.ai',
+    probe: { url: 'https://tokenharbor.ai/dashboard' },
+  };
+  const url = tokenHarborFreeTierUrl();
+  const doFetch = fetchImpl || ((u, init) => fetchJsonRace(u, { headers: init.headers, method: 'GET', timeoutMs: 12000 }));
+  try {
+    const headers = {
+      ...dashboardHeaders(site),
+      Accept: 'application/json, text/plain, */*',
+      Cookie: String(cookie || ''),
+    };
+    const r = await doFetch(url, { headers });
+    if (r.status === 401 || r.status === 403) {
+      return { ok: false, authExpired: true, reason: 'invalid', status: r.status, error: `HTTP ${r.status}` };
+    }
+    if (r.status !== 200) {
+      return { ok: false, reason: 'http', status: r.status, error: `HTTP ${r.status}` };
+    }
+    let data = null;
+    if (typeof r.text === 'function') {
+      const text = await r.text();
+      try { data = JSON.parse(text); } catch { return { ok: false, reason: 'no-match', status: r.status, error: 'non-json' }; }
+    } else if (typeof r.json === 'function') {
+      data = await r.json();
+    }
+    const quota = parseTokenHarborFreeTier(data);
+    if (!quota) return { ok: false, reason: 'no-match', status: r.status, error: 'no-free-tier-field' };
+    return { ok: true, status: r.status, quota, data };
+  } catch (e) {
+    return { ok: false, reason: 'network', error: e?.message || String(e) };
+  }
+}
+
 export const COOKIE_SITES = [
   {
     id: 'tokenharbor',
@@ -68,8 +148,9 @@ export const COOKIE_SITES = [
     label: 'Token Harbor',
     loginUrl: 'https://tokenharbor.ai/login',
     homeUrl: 'https://tokenharbor.ai',
-    // 探测标记：由于 Token Harbor 的 dashboard 页面将 Free allowance 移至客户端动态组件中渲染，
-    // SSR 阶段只直出用户上下文（userEmail）。为兼顾 Node 探测与隐藏浏览器探针，满足其一即代表会话正常有效。
+    // 探测标记：由于 Token Harbor 的 dashboard 页面将 Free allowance 移至客户端动态组件中渲染
+    // （由前端请求 GET /api/me/free-tier），SSR 阶段只直出用户上下文（userEmail）。
+    // 为兼顾 Node 探测与隐藏浏览器探针，满足其一即代表会话正常有效；额度读数优先走 fetchTokenHarborFreeTier。
     probe: {
       url: 'https://tokenharbor.ai/dashboard',
       match: (html) => html.includes('Free allowance') || /userEmail[\\"]*:[\\"]*[^\\",]+@[^\\",]+/.test(html),

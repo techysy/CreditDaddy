@@ -456,6 +456,83 @@ test('网页会话账号「刷新积分」（/quota 端点）走重探语义：l
   }
 });
 
+// ── Token Harbor 客户端渲染回归（2026-12：SSR 仅含 userEmail，额度来自 /api/me/free-tier）──
+test('Token Harbor SSR 无 Free allowance 时，capture/reprobe/quota 走 /api/me/free-tier 正确落库与返回', async () => {
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), 'creditdaddy-th-api-'));
+  await fs.writeFile(path.join(home, 'settings.json'), JSON.stringify({ panelKey: '', panelKeyHash: '' }));
+  const resetAt = new Date(Date.now() + 4 * 86_400_000).toISOString();
+  let usedPct = 64;
+  const fake = http.createServer((req, res) => {
+    if (!req.headers.cookie?.includes('alive=1')) {
+      res.writeHead(401, { 'Content-Type': 'application/json' });
+      res.end('{"ok":false}');
+      return;
+    }
+    if (req.url === '/api/me/free-tier') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, used_pct: usedPct, period_ends_at: resetAt }));
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'text/html' });
+    res.end('<html><script>self.__next_f.push([1,"{\\"userEmail\\":\\"techysy@gmail.com\\"}"])</script><div>Balance $0.00</div></html>');
+  });
+  await new Promise((r) => fake.listen(0, '127.0.0.1', r));
+  const probePort = fake.address().port;
+  const savedHome = process.env.CREDITDADDY_HOME;
+  const savedProbe = process.env.CD_PROBE_TOKENHARBOR;
+  process.env.CREDITDADDY_HOME = home;
+  process.env.CD_PROBE_TOKENHARBOR = `http://127.0.0.1:${probePort}/dashboard`;
+  try {
+    const daemon = await import('../src/daemon.js');
+    const { server, port } = await daemon.startDaemon(0, '127.0.0.1');
+    try {
+      const call = (method, p, body) => new Promise((resolve, reject) => {
+        const req = http.request({ host: '127.0.0.1', port, path: p, method, headers: { 'Content-Type': 'application/json' } }, (res) => {
+          const chunks = [];
+          res.on('data', (c) => chunks.push(c));
+          res.on('end', () => resolve({ status: res.statusCode, body: JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}') }));
+        });
+        req.on('error', reject);
+        req.end(body ? JSON.stringify(body) : undefined);
+      });
+
+      // 捕获时隐藏窗提前返回仅含 userEmail 的 SSR HTML
+      const cap = await call('POST', '/api/cookie-sites/tokenharbor/capture', {
+        cookie: 'alive=1',
+        diag: { cookieCount: 1 },
+        probeHtml: '<html><script>self.__next_f.push([1,"{\\"userEmail\\":\\"techysy@gmail.com\\"}"])</script></html>',
+      });
+      assert.equal(cap.status, 200);
+      const accId = cap.body.accountId;
+
+      const sites = await call('GET', '/api/cookie-sites');
+      const thRow = sites.body.sites.find((s) => s.id === 'tokenharbor')?.accounts?.find((a) => a.id === accId);
+      assert.equal(thRow?.quota?.used, 64, '捕获后 /api/cookie-sites 必须立即返回免费额度 used');
+      assert.equal(thRow?.quota?.resetAt, resetAt, '捕获后 resetAt 必须来自 /api/me/free-tier');
+
+      // 模拟额度变更后重探与 /quota?live=1
+      usedPct = 0;
+      const rep = await call('POST', '/api/cookie-sites/tokenharbor/reprobe', { accountId: accId });
+      assert.equal(rep.status, 200);
+      assert.equal(rep.body.results[0].ok, true);
+      assert.equal(rep.body.results[0].quotaSnapshot?.used, 0);
+
+      const q = await call('GET', `/api/accounts/${accId}/quota`);
+      assert.equal(q.status, 200);
+      assert.equal(q.body.quota.remaining, 100);
+      assert.equal(q.body.quota.unit, '%');
+    } finally {
+      await new Promise((r) => server.close(r));
+    }
+  } finally {
+    process.env.CREDITDADDY_HOME = savedHome;
+    if (savedProbe === undefined) delete process.env.CD_PROBE_TOKENHARBOR;
+    else process.env.CD_PROBE_TOKENHARBOR = savedProbe;
+    fake.close();
+    await fs.rm(home, { recursive: true, force: true });
+  }
+});
+
 // ── 会话池 persistKey 白名单与站点 id 全表一致性（2026-11-19 用户实测 MiMo 会话槽失效回归钉）──
 // desktop/main.js 的 IPC 校验正则必须认下 COOKIE_SITES 里每一个站点 id 构造出的分区名——
 // [a-z0-9]+ 少了连字符时，xiaomi-mimo 这类带连字符 id 的 persistKey 被静默判非法回落 null，

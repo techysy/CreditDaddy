@@ -379,11 +379,34 @@ export async function runQuotaPush({ endpoint, key, accounts, fetchImpl, onlySou
     }
   }
 
-  // 1. tokenharbor（issue #24：TH 免费额度网页读数）
+  // 1. tokenharbor（issue #24：TH 免费额度）
+  // 2026-12 实测：dashboard SSR 不再含 Free allowance，改为优先 live 拉 /api/me/free-tier
+  // 并顺手 persistLive 保鲜；401/403 标 dead 且不回退旧快照；其余异常 fail-soft 保留旧快照。
   const thAccounts = (accounts || []).filter((a) => a.provider === 'tokenharbor' && a.meta?.cookieSiteId);
   if (thAccounts.length && (!only || only.includes('tokenharbor'))) {
     try {
-      const payload = buildTokenHarborPayload(thAccounts);
+      const { fetchTokenHarborFreeTier } = await import('./cookieSites.js');
+      const liveAccounts = [];
+      for (const a of thAccounts) {
+        const cookie = String(a.meta?.cookieSiteSession?.cookie || a.token || '').trim();
+        if (!cookie || (!only && deadSkip(a))) {
+          liveAccounts.push(a);
+          continue;
+        }
+        const ft = await fetchTokenHarborFreeTier(cookie, { fetchImpl }).catch(() => null);
+        if (ft?.ok && ft.quota) {
+          const snap = { ...ft.quota, at: new Date().toISOString() };
+          persistLive(a, { quotaSnapshot: snap });
+          probeMark(a, true);
+          liveAccounts.push({ ...a, meta: { ...(a.meta || {}), quotaSnapshot: snap } });
+        } else if (ft?.authExpired) {
+          probeMark(a, false, ft.error || '会话失效');
+          liveAccounts.push({ ...a, meta: { ...(a.meta || {}), quotaSnapshot: null } });
+        } else {
+          liveAccounts.push(a);
+        }
+      }
+      const payload = buildTokenHarborPayload(liveAccounts);
       const r = await pushOne({ endpoint, key, source: 'tokenharbor', payload, fetchImpl, refreshUrl: await rurl('tokenharbor') });
       results.push({ source: 'tokenharbor', status: 'ok', entries: r.entries });
       logger.info('10R', '额度卡已推送：tokenharbor（{n} 行）', { n: r.entries ?? (Object.keys(payload.quotas || {}).length || 0) });

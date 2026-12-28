@@ -328,9 +328,50 @@ export function setProxyUrl(u) {
   writeNetPref({ ...netPref(), proxyUrl: t || null });
 }
 
-const envProxy = () => process.env.HTTPS_PROXY || process.env.https_proxy || process.env.HTTP_PROXY || process.env.http_proxy || null;
+/** 脱敏代理地址（保留协议/主机/端口，隐藏密码，去掉多余尾斜杠；非法地址回 '***'） */
+export function maskProxyUrl(u) {
+  if (!u || typeof u !== 'string') return null;
+  const trimmed = u.trim();
+  if (!trimmed) return null;
+  try {
+    const x = new URL(trimmed);
+    if (x.password) x.password = '****';
+    return x.toString().replace(/\/$/, '');
+  } catch {
+    return '***';
+  }
+}
+
+/** 环境变量代理来源：按 HTTPS_PROXY > https_proxy > HTTP_PROXY > http_proxy 返回 { name, url } 或 null */
+export function envProxyInfo() {
+  for (const name of ['HTTPS_PROXY', 'https_proxy', 'HTTP_PROXY', 'http_proxy']) {
+    const raw = process.env[name];
+    if (typeof raw === 'string' && raw.trim()) return { name, url: raw.trim() };
+  }
+  return null;
+}
+
+const envProxy = () => envProxyInfo()?.url || null;
 /** 生效代理：面板保存的优先，其次环境变量 */
 const effectiveProxy = () => proxyUrl() || envProxy();
+
+/** 代理配置状态快照（供 /api/zcode/net 返回，不含明文口令） */
+export function proxyStatus() {
+  const manual = proxyUrl();
+  const env = envProxyInfo();
+  const source = manual ? 'manual' : (env ? 'env' : 'none');
+  const proxyUrlMasked = maskProxyUrl(manual);
+  const envProxyMasked = env ? maskProxyUrl(env.url) : null;
+  return {
+    configured: Boolean(manual),
+    source,
+    proxyUrlMasked,
+    hasEnvProxy: Boolean(env),
+    envProxyName: env ? env.name : null,
+    envProxyMasked,
+    effectiveProxyMasked: proxyUrlMasked || envProxyMasked || null,
+  };
+}
 
 /** 目标是否应绕过代理（loopback / NO_PROXY 后缀匹配） */
 function proxyBypass(url) {
