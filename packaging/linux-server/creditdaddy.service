@@ -7,13 +7,37 @@ Type=simple
 # 按实际部署路径修改下面三处：WorkingDirectory、ExecStart、CREDITDADDY_HOME
 WorkingDirectory=/opt/creditdaddy
 Environment=CREDITDADDY_HOME=/data/creditdaddy
-# 监听所有网卡时务必同时设置访问密钥，否则局域网内任何人可访问账号 API：
+# 改成 --host 0.0.0.0 对局域网开放时必须设访问密钥，两个来源任选其一：
+#   1) 下面的环境变量（部署侧管理）
+#   2) 面板内「面板访问密码」（只存 scrypt 哈希，设置后优先于环境变量）
+# 不设密钥时 daemon 不会裸奔到局域网：非回环地址来的请求一律拒绝，只剩本机可用。
 # Environment=CREDITDADDY_PASSWORD=your-strong-password
 ExecStart=/usr/bin/env node /opt/creditdaddy/bin/creditdaddy.js daemon --port 47860 --host 127.0.0.1
 Restart=on-failure
 RestartSec=5
 # 以独立用户运行更安全（先 useradd creditdaddy，再 chown 数据目录）：
 # User=creditdaddy
+# 进程沙箱（defense in depth：daemon 万一被打穿，也拿不到整台机器）。
+# 刻意没加的三项：ProtectHome（daemon 要读同一用户下各家客户端的凭据）、
+# ProtectSystem=strict（数据目录放哪由部署者定，路径写错会直接起不来）、
+# MemoryDenyWriteExecute（V8 JIT 需要 W+X 内存页，加了 node 起不来）。
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=full
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+SystemCallArchitectures=native
+UMask=0077
 
 [Install]
 WantedBy=multi-user.target

@@ -84,7 +84,7 @@ import { liveToAccount as doubaoLiveAccount, detectDoubao, extractDoubaoUid, rea
 import * as minimaxGateway from './minimaxGateway.js';
 import * as traeGateway from './traeGateway.js';
 import { fetchClaimPlans, claimPlan, fetchCaptchaConfig, proxyFirst, setProxyFirst, proxyUrl, setProxyUrl, maskProxyUrl, proxyStatus, autoClaimEnabled, autoClaimUntil, setAutoClaimEnabled, claimIntervalMin, setClaimIntervalMin, claimWindowMin, setClaimWindowMin, dailyClaimPlan, setDailyClaimPlan } from './zcodeClient.js';
-import { exportAccounts, buildExportPayload, parseImport, TransferError } from './transfer.js';
+import { exportAccounts, buildExportPayload, parseImport, TransferError, MIN_PASSPHRASE_LEN } from './transfer.js';
 import { loadWebdavConfig, saveWebdavConfig, publicWebdavConfig, testWebdav, backupToWebdav, restoreFromWebdav, WebdavError } from './webdavBackup.js';
 import { DavError } from './webdav.js';
 import { syncAccountsTo10r } from './tenrouterAccounts.js';
@@ -129,11 +129,39 @@ function scryptMatches(peer, stored) {
     return crypto.timingSafeEqual(h, Buffer.from(hashHex, 'hex'));
   } catch { return false; }
 }
+/** 同上，但推导丢给线程池：/api 每个请求都要比一次密码，同步 scryptSync 会把事件循环
+ *  （桌面版里就是 Electron 主进程）按住几十毫秒——多账号额度轮询一轮几十个请求，面板肉眼可见地卡。
+ *  本函数只走 HTTP 鉴权热路径；scryptMatches 留给桌面壳密码管理的低频本地校验。 */
+async function scryptMatchesAsync(peer, stored) {
+  try {
+    const [algo, saltHex, hashHex] = String(stored).split(':');
+    if (algo !== 'scrypt' || !saltHex || !hashHex) return false;
+    const h = await new Promise((resolve, reject) => {
+      crypto.scrypt(String(peer), Buffer.from(saltHex, 'hex'), 32, (err, key) => (err ? reject(err) : resolve(key)));
+    });
+    return crypto.timingSafeEqual(h, Buffer.from(hashHex, 'hex'));
+  } catch { return false; }
+}
+
+// 已验对的密钥指纹（SHA-256）：scrypt 一次几十毫秒 CPU，而面板每个请求带的都是同一把钥匙，
+// 没必要每次重算。只存「验对的」——集合里至多一两把（当前密码），改密 / 重载时清空。
+// 想蹭缓存得先造出同指纹的另一把钥匙，等于先攻破 SHA-256。
+const verifiedKeyDigests = new Set();
+let panelKeyGen = 0;   // 每次 initPanelKey 递增，防止并发改密期间旧 scrypt 结果把旧密码指纹写回缓存
+const keyDigest = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
+/** 常量时间相等（长度不同直接 false；两边都按 UTF-8 字节比） */
+function constantTimeEq(a, b) {
+  const x = Buffer.from(String(a));
+  const y = Buffer.from(String(b));
+  return x.length === y.length && x.length > 0 && crypto.timingSafeEqual(x, y);
+}
 
 /** 面板密码是否生效（哈希 / 明文 / 环境变量任一路径都算）—— PANEL_KEY 字符串本身在哈希模式下为空。 */
 export function panelKeyRequired() { return PANEL_KEY_MODE !== 'none'; }
 
 async function initPanelKey() {
+  panelKeyGen += 1;
+  verifiedKeyDigests.clear();   // 密码来源可能变了：旧密码的指纹不许继续免检放行
   let s = {};
   try { s = await loadSettings(); } catch {}
   const env = process.env.CREDITDADDY_PASSWORD || process.env.QODERDADDY_PASSWORD || '';
@@ -166,8 +194,29 @@ async function initPanelKey() {
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PANEL_FILE = path.join(__dirname, 'panel.html');
+/** 面板响应的 Content-Security-Policy——转义纪律之外的第二道防线。
+ *  面板是单个内联 <script>（另有一处内联 onclick），所以 script-src 只能留 'unsafe-inline'；
+ *  但除此之外一律白名单：外部脚本 / 样式 / 连接 / 图片 / 框架只放行本机与阿里云验证码 SDK
+ *  （claim 弹窗按需加载 o.alicdn.com，运行期资源面与 desktop/captcha-window.html 同口径）。
+ *  即便哪处转义失守，注入的代码也加载不了外部脚本、连不出去、塞不进 <object>、改不了 <base>。
+ *  frame-ancestors 故意不设：面板允许被嵌进 homelab 仪表盘 / fnOS 桌面窗口（跨源 iframe），
+ *  设 'self' 会把这些用法挡掉；防点击劫持靠的是「未设密码时只对本机开放」。 */
+const PANEL_CSP = [
+  "default-src 'none'",
+  "script-src 'self' 'unsafe-inline' https://*.alicdn.com",
+  "style-src 'self' 'unsafe-inline' https://*.alicdn.com",
+  "img-src 'self' data: blob: https://*.alicdn.com",
+  "font-src 'self' data:",
+  "connect-src 'self' data: https://*.aliyuncs.com https://*.alicdn.com https://*.aliyun.com",
+  "frame-src 'self' https://*.aliyun.com https://*.aliyuncs.com",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'self'",
+].join('; ');
 const DEFAULT_PORT = 47860;
 const MAX_BODY_BYTES = 2 * 1024 * 1024;
+/** 面板访问密码的长度下限：只约束新设 / 修改（fnOS 安装向导同口径），已设的短密码不强制重设 */
+const MIN_PANEL_KEY_LEN = 8;
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
 
 /**
@@ -319,7 +368,7 @@ class HttpError extends Error {
 
 function json(res, code, obj) {
   const body = JSON.stringify(obj);
-  res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' });
+  res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'X-Content-Type-Options': 'nosniff' });
   res.end(body);
 }
 
@@ -712,16 +761,39 @@ function isLoomyWechatCallbackRequest(req, url) {
 }
 
 /** 常量时间比较，避免通过响应时间逐字符猜出密钥；
- *  mode 'hash' → scrypt 推导比;
+ *  mode 'hash' → scrypt 推导比（异步，验对的指纹进缓存，后续请求免推导）;
  *  mode 'plain' → 仅环境变量来源，按原常量时间比;
- *  mode 'none' → 永远 false（本函数不该进来） */
-function keyMatches(given) {
+ *  mode 'none' → 永远 false（本函数不该进来）。
+ *  同步版 keyMatchesSync 只给桌面壳「已保存的密码」开门校验用（本地 IPC、低频）；
+ *  HTTP 鉴权一律走 await keyMatches——同步 scrypt 会按住事件循环（桌面版 = Electron 主进程）。 */
+function keyMatchesSync(given) {
   const head = String(given);
-  if (PANEL_SESSION && head === PANEL_SESSION) return true;   // 桌面寄主会话钥（重启随机,外部不可伪造）
-  if (PANEL_KEY_MODE === 'hash') return scryptMatches(head, PANEL_KEY_HASH);
-  const a = Buffer.from(head);
-  const b = Buffer.from(PANEL_KEY);
-  return a.length === b.length && crypto.timingSafeEqual(a, b);
+  if (PANEL_SESSION && constantTimeEq(head, PANEL_SESSION)) return true;   // 桌面寄主会话钥（重启随机,外部不可伪造）
+  if (PANEL_KEY_MODE === 'hash') {
+    if (!head) return false;
+    if (verifiedKeyDigests.has(keyDigest(head))) return true;
+    if (!scryptMatches(head, PANEL_KEY_HASH)) return false;
+    verifiedKeyDigests.add(keyDigest(head));
+    return true;
+  }
+  if (PANEL_KEY_MODE === 'plain') return constantTimeEq(head, PANEL_KEY);
+  return false;
+}
+async function keyMatches(given) {
+  const head = String(given);
+  if (PANEL_SESSION && constantTimeEq(head, PANEL_SESSION)) return true;
+  if (PANEL_KEY_MODE === 'hash') {
+    if (!head) return false;
+    const digest = keyDigest(head);
+    if (verifiedKeyDigests.has(digest)) return true;
+    const gen = panelKeyGen;
+    if (!(await scryptMatchesAsync(head, PANEL_KEY_HASH))) return false;
+    if (gen !== panelKeyGen) return false;   // 等待期间密码已变更/重载：拒绝旧结果且绝不写回缓存
+    verifiedKeyDigests.add(digest);
+    return true;
+  }
+  if (PANEL_KEY_MODE === 'plain') return constantTimeEq(head, PANEL_KEY);
+  return false;
 }
 
 function hostnameOf(hostHeader) {
@@ -782,9 +854,10 @@ export function rejectForeignRequest(headers, bindHost, pathname) {
 
 /**
  * PUT /api/settings 的实际处理（鉴权已在入口完成）：
- *   { panelKey: '新密码' }  设置 / 修改面板访问密码（≥4 位、不含空白）
+ *   { panelKey: '新密码' }  设置 / 修改面板访问密码（≥8 位、不含空白）
  *   { disable: true }       关闭面板访问密码（导出账号的加密口令不受影响，始终必填）
- * 口令校验规则与导出加密一致（sealTransfer：至少 4 个字符）。
+ * 口令下限与导出加密一致（sealTransfer：至少 8 个字符）——对外暴露的面板 4 位太短，
+ * 10 次 / 5 分钟的失败限流挡不住多来源的在线猜解；已设的短密码不强制重设，只约束新设 / 修改。
  */
 async function handleSettingsPut(res, body) {
   if (body?.disable === true) {
@@ -797,7 +870,7 @@ async function handleSettingsPut(res, body) {
   }
   const next = typeof body?.panelKey === 'string' ? body.panelKey.trim() : '';
   if (!next) return json(res, 400, { error: '请提供新密码，或提交 disable 关闭' });
-  if (next.length < 4) return json(res, 400, { error: '面板访问密码至少 4 位' });
+  if (next.length < MIN_PANEL_KEY_LEN) return json(res, 400, { error: '面板访问密码至少 8 位' });
   if (/\s/.test(next)) return json(res, 400, { error: '面板访问密码不能包含空格' });
   // 只存 scrypt 哈希，明文设置完立刻请出数据目录
   await saveSettings({ panelKeyHash: scryptPanelKey(next), panelKey: '' });
@@ -820,11 +893,25 @@ const KEY_FAIL_LOCK_MS = 5 * 60_000;
 const KEY_FAIL_SWEEP_MS = 10 * 60_000;
 
 function remoteKeyAddr(req) { return String((req.socket && req.socket.remoteAddress) || ''); }
+/** 限流计数用的来源标识：IPv4 原样；IPv6 归并到 /64——一个来访网段通常整段归同一方控制，
+ *  按单地址计数等于发一个包换一个地址就绕过了。IPv4-mapped 写法（::ffff:a.b.c.d）还原成 IPv4。 */
+export function throttleKeyOf(remote) {
+  const r = String(remote || '');
+  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(r);
+  if (mapped) return mapped[1];
+  if (!r.includes(':')) return r;
+  const [head, tail] = r.split('::');
+  const headParts = head ? head.split(':') : [];
+  const tailParts = tail ? tail.split(':') : [];
+  const zeros = new Array(Math.max(0, 8 - headParts.length - tailParts.length)).fill('0');
+  const full = r.includes('::') ? [...headParts, ...zeros, ...tailParts] : headParts;
+  return full.slice(0, 4).map((h) => parseInt(h || '0', 16).toString(16)).join(':') + '::/64';
+}
 function keyThrottled(remote) {
-  const rec = keyFails.get(remote);
+  const rec = keyFails.get(throttleKeyOf(remote));
   if (!rec) return false;
   if (rec.lockedUntil && Date.now() < rec.lockedUntil) return true;
-  if (rec.lockedUntil) keyFails.delete(remote);
+  if (rec.lockedUntil) keyFails.delete(throttleKeyOf(remote));
   return false;
 }
 function noteKeyMiss(remote) {
@@ -834,12 +921,13 @@ function noteKeyMiss(remote) {
   for (const [k, v] of keyFails) {
     if (!v.lockedUntil && now - (v.at || 0) > KEY_FAIL_SWEEP_MS) keyFails.delete(k);
   }
-  const rec = keyFails.get(remote) || { n: 0 };
+  const source = throttleKeyOf(remote);
+  const rec = keyFails.get(source) || { n: 0 };
   rec.n += 1;
   rec.at = now;
   if (rec.n >= KEY_FAIL_LIMIT) { rec.lockedUntil = Date.now() + KEY_FAIL_LOCK_MS; rec.n = 0;
-    logger.warn('DAEMON', '面板密码连续 {n} 次错误,来源 {remote} 已限流 5 分钟', { n: KEY_FAIL_LIMIT, remote }); }
-  keyFails.set(remote, rec);
+    logger.warn('DAEMON', '面板密码连续 {n} 次错误,来源 {remote} 已限流 5 分钟', { n: KEY_FAIL_LIMIT, remote: source }); }
+  keyFails.set(source, rec);
 }
 
 async function handleApi(req, res, url) {
@@ -857,11 +945,11 @@ async function handleApi(req, res, url) {
     }
     // 只认 x-qd-key 头：query 传密会落入 fnOS / 反代的访问日志
     const key = req.headers['x-qd-key'] || '';
-    if (!keyMatches(key)) {
+    if (!(await keyMatches(key))) {
       noteKeyMiss(remote);
       return json(res, 401, { error: '需要访问密钥（x-qd-key 头）', code: 'PANEL_KEY' });
     }
-    keyFails.delete(remote);   // 猜对了立即清零
+    keyFails.delete(throttleKeyOf(remote));   // 猜对了立即清零
   }
   const p = url.pathname;
   const method = req.method;
@@ -3263,9 +3351,9 @@ async function handleApi(req, res, url) {
     const password = typeof body?.password === 'string' ? body.password : '';
     // 日志只记范围与条数——口令、token 一概不落
     const scope = provider ? (PROVIDER_LABEL[provider] || provider) : (product ? `${product}（全部版本）` : '全部账号');
-    if (password.length < 4) {
+    if (password.length < MIN_PASSPHRASE_LEN) {
       logger.warn('DAEMON', '导出被拒({scope}):未设置加密口令', { scope });
-      return json(res, 400, { error: '导出必须设置加密口令（至少 4 位）', code: 'PASSWORD_REQUIRED' });
+      return json(res, 400, { error: '导出必须设置加密口令（至少 8 位）', code: 'PASSWORD_REQUIRED' });
     }
     try {
       const accounts = await loadAccounts();
@@ -3404,9 +3492,7 @@ export function setRestartHandler(fn) { restartHandler = typeof fn === 'function
 export function getPanelKey() { return PANEL_KEY; }
 export function getSessionKey() { return PANEL_SESSION; }
 export function verifyPanelPassword(input) {
-  if (PANEL_KEY_MODE === 'hash') return scryptMatches(String(input), PANEL_KEY_HASH);
-  if (PANEL_KEY_MODE === 'plain') return keyMatches(String(input));
-  return false;
+  return PANEL_KEY_MODE === 'none' ? false : keyMatchesSync(String(input));
 }
 
 /** 出口代理地址（面板「网络出口（全局）」里存的，环境变量不算——登录窗显式设置用） */
@@ -3508,7 +3594,7 @@ export async function startDaemon(port = DEFAULT_PORT, host = '127.0.0.1') {
         if (req.method !== 'POST') return json(res, 405, { error: '仅支持 POST' });
         const remote = remoteKeyAddr(req);
         const { verifyQuotaRefresh, logRefresh, refreshRateLimited } = await import('./quotaRefresh.js');
-        if (refreshRateLimited(remote)) {
+        if (refreshRateLimited(throttleKeyOf(remote))) {
           logger.warn('10R', '外配额刷新回调限流 {remote}', { remote });
           return json(res, 429, { error: '刷新过于频繁，请稍后再试' });
         }
@@ -3553,7 +3639,12 @@ export async function startDaemon(port = DEFAULT_PORT, host = '127.0.0.1') {
           }
         }
         if (!panelHtml) { try { panelHtml = await fs.readFile(PANEL_FILE, 'utf8'); } catch {} }
-        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
+        res.writeHead(200, {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-cache',
+          'Content-Security-Policy': PANEL_CSP,
+          'X-Content-Type-Options': 'nosniff',
+        });
         return res.end(panelHtml || '<h1>CreditDaddy</h1><p>panel.html 缺失</p>');
       }
       // 静态资产（捐赠二维码与供应商高清图标）
@@ -3570,12 +3661,12 @@ export async function startDaemon(port = DEFAULT_PORT, host = '127.0.0.1') {
         try {
           if (donateFile) {
             const svg = await fs.readFile(path.join(__dirname, 'assets', donateFile));
-            res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-cache' });
+            res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
             return res.end(svg);
           }
           const pngPath = path.join(__dirname, 'assets', 'providers', provMatch[1] + '.png');
           const png = await fs.readFile(pngPath);
-          res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400' });
+          res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400', 'X-Content-Type-Options': 'nosniff' });
           return res.end(png);
         } catch { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Not Found'); }
       }
@@ -3690,7 +3781,7 @@ export async function startDaemon(port = DEFAULT_PORT, host = '127.0.0.1') {
           }
           logger.info('DAEMON', 'CreditDaddy 守护进程已启动:http://{host}:{port}', { host, port: bound });
           if ((host === '0.0.0.0' || host === '::') && !panelKeyRequired()) {
-            logger.warn('DAEMON', '监听 0.0.0.0 且未设置 CREDITDADDY_PASSWORD —— 局域网内任何人可访问账号 API,建议设置访问密钥', {});
+            logger.warn('DAEMON', '监听 0.0.0.0 且未设置面板访问密码 —— 账号接口与面板仅对本机开放（非本机请求一律拒绝），需要从局域网访问请先设置访问密钥', {});
           }
           resolve({ server, port: bound });
         });

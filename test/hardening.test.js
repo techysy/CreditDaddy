@@ -20,14 +20,14 @@ const { loadAccounts } = await import('../src/store.js');
 // ── 迁移文件的 KDF 参数不可信 ──
 
 test('正常导出的文件能原样解开', () => {
-  const blob = sealTransfer({ accounts: [{ id: 'x' }] }, 'pw1234');
-  assert.deepEqual(openTransfer(blob, 'pw1234'), { accounts: [{ id: 'x' }] });
+  const blob = sealTransfer({ accounts: [{ id: 'x' }] }, 'pw12345678');
+  assert.deepEqual(openTransfer(blob, 'pw12345678'), { accounts: [{ id: 'x' }] });
 });
 
 test('拒绝自称弱 KDF 的文件（否则 scrypt 强度被文件作者单方面降级）', () => {
-  const blob = sealTransfer({ accounts: [] }, 'pw1234');
+  const blob = sealTransfer({ accounts: [] }, 'pw12345678');
   const weak = { ...blob, kdf: { ...blob.kdf, N: 2, r: 1, p: 1 } };
-  assert.throws(() => openTransfer(weak, 'pw1234'), (e) => {
+  assert.throws(() => openTransfer(weak, 'pw12345678'), (e) => {
     assert.ok(e instanceof TransferError);
     assert.equal(e.code, 'BAD_KDF');
     return true;
@@ -35,16 +35,16 @@ test('拒绝自称弱 KDF 的文件（否则 scrypt 强度被文件作者单方�
 });
 
 test('kdf 整段缺失报 BAD_KDF，而不是误导人的 WRONG_PASSWORD', () => {
-  const blob = sealTransfer({ accounts: [] }, 'pw1234');
+  const blob = sealTransfer({ accounts: [] }, 'pw12345678');
   const { kdf, ...noKdf } = blob;
-  assert.throws(() => openTransfer(noKdf, 'pw1234'), (e) => {
+  assert.throws(() => openTransfer(noKdf, 'pw12345678'), (e) => {
     assert.equal(e.code, 'BAD_KDF');
     return true;
   });
 });
 
 test('口令错误仍然报 WRONG_PASSWORD', () => {
-  const blob = sealTransfer({ accounts: [] }, 'pw1234');
+  const blob = sealTransfer({ accounts: [] }, 'pw12345678');
   assert.throws(() => openTransfer(blob, 'wrong-pw'), (e) => e.code === 'WRONG_PASSWORD');
 });
 

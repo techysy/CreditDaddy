@@ -264,11 +264,11 @@ test('B0 备份净化：Trae 私钥 / AutoClaw 与千问办公的轮换 RT 不�
 
 test('B1 备份构建：未配置地址 → NOT_CONFIGURED；口令短 → PASSWORD_REQUIRED；空账号 → EMPTY', async () => {
   await saveSettings({ webdav: undefined });
-  await assert.rejects(wd.backupToWebdav({ password: 'abcd' }), (e) => e.code === 'NOT_CONFIGURED');
+  await assert.rejects(wd.backupToWebdav({ password: 'abcd-1234' }), (e) => e.code === 'NOT_CONFIGURED');
   await saveSettings({ webdav: { url: 'http://127.0.0.1:1/', user: '', password: '', fileName: '' } });
   await assert.rejects(wd.backupToWebdav({ password: 'abc' }), (e) => e.code === 'PASSWORD_REQUIRED');
   await fs.writeFile(path.join(process.env.CREDITDADDY_HOME, 'accounts.json'), '[]');
-  await assert.rejects(wd.backupToWebdav({ password: 'abcd' }), (e) => e.code === 'EMPTY', '空账号库拒绝备份');
+  await assert.rejects(wd.backupToWebdav({ password: 'abcd-1234' }), (e) => e.code === 'EMPTY', '空账号库拒绝备份');
 });
 
 test('B2 配置保存：非法 URL 400；fileName 清洗；口令 undefined = 保留', async () => {
@@ -309,7 +309,7 @@ test('C1/D1 端到端：备份上传（加密信封）→ 正确口令恢复合�
     await saveSettings({ webdav: { url, user: 'u', password: 'p', fileName: 'backup.json', lastBackupAt: null } });
     await saveSettings({ autoCheckin: true, locale: 'en' });
 
-    const r = await wd.backupToWebdav({ password: 'abcd' });
+    const r = await wd.backupToWebdav({ password: 'abcd-1234' });
     assert.equal(r.accounts, 1);
     assert.ok(r.lastBackupAt, 'lastBackupAt 落盘');
     const cfg = await wd.loadWebdavConfig();
@@ -324,7 +324,7 @@ test('C1/D1 端到端：备份上传（加密信封）→ 正确口令恢复合�
     // 换个空账号库（模拟另一台机器）：恢复后账号合并进来、设置恢复、panelKey 不被覆盖
     await fs.rm(path.join(process.env.CREDITDADDY_HOME, 'accounts.json'), { force: true });
     await saveSettings({ autoCheckin: false, locale: 'zh-CN' });
-    const rr = await wd.restoreFromWebdav({ password: 'abcd' });
+    const rr = await wd.restoreFromWebdav({ password: 'abcd-1234' });
     assert.equal(rr.added, 1);
     assert.equal(rr.settingsRestored >= 2, true, 'autoCheckin / locale 应恢复');
     const s2 = JSON.parse(await fs.readFile(path.join(process.env.CREDITDADDY_HOME, 'settings.json'), 'utf8'));
@@ -346,10 +346,10 @@ test('C1/D1 端到端：备份上传（加密信封）→ 正确口令恢复合�
     // 没有口令
     await assert.rejects(wd.restoreFromWebdav({}), (e) => e.code === 'NEED_PASSWORD');
     // 恢复后账号回来了（用对口令重试）
-    const again = await wd.restoreFromWebdav({ password: 'abcd' });
+    const again = await wd.restoreFromWebdav({ password: 'abcd-1234' });
     assert.equal(again.added, 1);
     // 重复恢复：同 token 不重复建行（走续期或跳过，绝不会出现第二行）
-    const dup = await wd.restoreFromWebdav({ password: 'abcd' });
+    const dup = await wd.restoreFromWebdav({ password: 'abcd-1234' });
     assert.equal(dup.added, 0, '重复恢复不重复建行');
     assert.equal(dup.updated + dup.skipped, 1, '同 token 记为续期或跳过');
   } finally { s.srv.close(); }
@@ -361,15 +361,15 @@ test('C2 非备份格式 / 损坏文件 / 404 拒绝', async () => {
   try {
     await saveSettings({ webdav: { url, user: 'u', password: 'p', fileName: 'bad.json', lastBackupAt: null } });
     // 远端是别的工具的信封载荷（本工具认识的信封里装着无关 format）：拒
-    const alien = sealTransfer({ format: 'someone-else-backup', accounts: [] }, 'abcd');
+    const alien = sealTransfer({ format: 'someone-else-backup', accounts: [] }, 'abcd-1234');
     s.store.set('/creditdaddy/bad.json', { body: Buffer.from(JSON.stringify(alien)), authz: '' });
-    await assert.rejects(wd.restoreFromWebdav({ password: 'abcd' }), (e) => e.code === 'BAD_FORMAT');
+    await assert.rejects(wd.restoreFromWebdav({ password: 'abcd-1234' }), (e) => e.code === 'BAD_FORMAT');
     // 远端不是 JSON
     s.store.set('/creditdaddy/bad.json', { body: Buffer.from('garbage'), authz: '' });
-    await assert.rejects(wd.restoreFromWebdav({ password: 'abcd' }), (e) => e.code === 'BAD_FILE');
+    await assert.rejects(wd.restoreFromWebdav({ password: 'abcd-1234' }), (e) => e.code === 'BAD_FILE');
     // 404
     await saveSettings({ webdav: { url, user: 'u', password: 'p', fileName: 'missing.json', lastBackupAt: null } });
-    await assert.rejects(wd.restoreFromWebdav({ password: 'abcd' }), (e) => e.code === 'NOT_FOUND');
+    await assert.rejects(wd.restoreFromWebdav({ password: 'abcd-1234' }), (e) => e.code === 'NOT_FOUND');
     // 测试连接（配好了才走得到网络层）
     await saveSettings({ webdav: { url, user: 'u', password: 'p', fileName: 'backup.json', lastBackupAt: null } });
     assert.equal(await wd.testWebdav(), true);
@@ -383,17 +383,17 @@ test('C3 互通：WebDAV 恢复可吃迁移导出文件（仅账号）；备份�
     await fs.rm(path.join(process.env.CREDITDADDY_HOME, 'accounts.json'), { force: true });
     await saveSettings({ webdav: undefined });
     // 导出格式（creditdaddy-accounts）信封放到远端：WebDAV 恢复应恢复账号、跳过设置/状态
-    const alien = sealTransfer(buildExportPayload([normalizeAccountInput({ provider: 'zcode', token: 'zcode-token-c3-1' })]), 'abcd');
+    const alien = sealTransfer(buildExportPayload([normalizeAccountInput({ provider: 'zcode', token: 'zcode-token-c3-1' })]), 'abcd-1234');
     s.store.set('/creditdaddy/mix.json', { body: Buffer.from(JSON.stringify(alien)), authz: '' });
     await saveSettings({ webdav: { url, user: 'u', password: 'p', fileName: 'mix.json', lastBackupAt: null } });
-    const r = await wd.restoreFromWebdav({ password: 'abcd' });
+    const r = await wd.restoreFromWebdav({ password: 'abcd-1234' });
     assert.equal(r.added, 1);
     assert.equal(r.settingsRestored, 0, '导出文件不带设置');
     assert.equal(r.stateRestored, false, '导出文件不带状态');
 
     // 反向：备份文件（creditdaddy-backup 信封）走导入链路（/api/import 同款 parseImport）
-    const bak = sealTransfer(await wd.buildBackupPayload(), 'abcd');
-    const parsed = parseImport(bak, { password: 'abcd' });
+    const bak = sealTransfer(await wd.buildBackupPayload(), 'abcd-1234');
+    const parsed = parseImport(bak, { password: 'abcd-1234' });
     assert.equal(parsed.source, 'creditdaddy', '备份文件来源标 creditdaddy 而非 10router');
     assert.equal(parsed.accounts.length, 1);
     assert.equal(parsed.accounts[0].token, 'zcode-token-c3-1');
@@ -486,7 +486,7 @@ test('E daemon 路由：GET 脱敏回显 / PUT 校验 / 口令不回显', async 
     const fail = await fetch(`${base}/api/webdav/backup`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ password: 'abcd' }),
+      body: JSON.stringify({ password: 'abcd-1234' }),
     });
     assert.ok(fail.status === 502 || fail.status === 400, `不可达应 502/400，实得 ${fail.status}`);
   } finally { server.close(); }

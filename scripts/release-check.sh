@@ -40,7 +40,8 @@ if [ "$PKG" != "$DESKTOP" ]; then
   ERRORS=$((ERRORS + 1))
 fi
 
-# 测试预发布版（-test.N）只出本机安装包，不产 fpk，manifest 按惯例停在正式版号
+# 测试预发布版（-test.N）按惯例只出本机安装包、不打 tag、不产 fpk：manifest 停在上一正式版号不算错，
+# 但打 tag 前必须对齐——build-fpk 的版本一致性检查要求 manifest == package.json，否则 CI 直接失败。
 case "$PKG" in
   *-test.*) IS_PRERELEASE=1 ;;
   *) IS_PRERELEASE=0 ;;
@@ -185,8 +186,9 @@ echo ""
 # ── 9. npm 包内容检查 ──────────────────────────────────────
 echo -e "${YELLOW}[9/16] 📦 npm pack 干跑检查${NC}"
 PACK_OUTPUT=$(npm pack --dry-run 2>&1 || true)
-# panel.html 是 Web 面板本体，必须打进包；其余二进制/大文件类型不该出现在 npm 包里
-BIG_FILES=$(echo "$PACK_OUTPUT" | grep -E '\.(png|jpg|svg|ico|fpk|dmg|exe)' | grep -v 'README' || true)
+# panel.html 是 Web 面板本体，必须打进包；其余二进制/大文件类型不该出现在 npm 包里。
+# src/assets/（面板里的厂商图标、赞助码）与 src/tray/ 是运行期要用的随包资源，不算多余二进制。
+BIG_FILES=$(echo "$PACK_OUTPUT" | grep -E '\.(png|jpg|svg|ico|fpk|dmg|exe)' | grep -v 'README' | grep -v -E ' src/(assets|tray)/' || true)
 if [ -n "$BIG_FILES" ]; then
   echo -e "  ${YELLOW}⚠ npm 包中包含了二进制/大文件，请检查 package.json 的 files 字段：${NC}"
   echo "$BIG_FILES" | head -5

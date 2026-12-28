@@ -53,7 +53,7 @@ export CREDITDADDY_HOME=/data/creditdaddy   # 建议放独立数据盘
 ## 端口与访问密钥
 
 - 默认端口 **47860**，默认只监听 `127.0.0.1`（本机访问）。
-- 要局域网/外网访问：`./start.sh 20128 0.0.0.0`，并设置访问密钥，否则任何人可读到账号 API：
+- 要局域网/外网访问：`./start.sh 20128 0.0.0.0`，并设置访问密钥；不设密钥时非本机请求一律拒绝（只监听了不等于开放）：
 
 ```bash
 export CREDITDADDY_PASSWORD='你的强口令'   # 面板访问密码，与桌面版「面板访问密码」同口径
@@ -72,8 +72,8 @@ journalctl -u creditdaddy -f     # 日志
 sudo systemctl stop creditdaddy  # 停止
 ```
 
-systemd 单元里的 `WorkingDirectory` / `ExecStart` 指向解压后的包目录，按实际安装路径改两处即可。
-数据目录通过 `Environment=CREDITDADDY_HOME=/data/creditdaddy` 配置（单元里默认留 `~/.creditdaddy`，按部署改）。
+systemd 单元里的 `WorkingDirectory` / `ExecStart` 指向解压后的包目录，`Environment=CREDITDADDY_HOME` 指向数据目录，按实际安装路径改这三处即可。
+单元自带一组进程沙箱选项（`NoNewPrivileges` / `ProtectSystem=full` / `PrivateTmp` 等），单元文件里有逐项说明；建议再取消注释 `User=creditdaddy` 以独立用户运行（先 `useradd` 并 `chown` 数据目录）。
 
 ## 账号管理（不依赖面板，命令行也行）
 
