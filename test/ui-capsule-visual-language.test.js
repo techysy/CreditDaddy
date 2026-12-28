@@ -174,11 +174,14 @@ test('外观独立弹窗 + 隐藏组件升级后不再复活', () => {
   assert.ok(apBlock.indexOf('id="theme-seg"') < apBlock.indexOf('id="theme-glass-seg"')
     && apBlock.indexOf('id="theme-glass-seg"') < apBlock.indexOf('id="theme-preset-seg"'),
     '毛玻璃分组应位于默认分组下方、预设配色上方');
-  // 聚合菜单精简收窄并充实高频入口（外观只放带当前徽章的快捷行，不放回色板）
+  // 聚合菜单精简收窄并充实高频入口（外观只放带当前徽章的快捷行；产品线与组件替换自定义安装目录）
   assert.match(panel, /id="hm-appearance"/);
   assert.match(panel, /id="hm-theme-cur"/);
-  assert.match(panel, /id="hm-client-dirs"/);
+  assert.match(panel, /id="hm-comp-mgr"/);
   assert.match(panel, /id="hm-backup"/);
+  assert.ok(!panel.slice(panel.indexOf('id="hmenu-pop"'), panel.indexOf('id="hmenu-ver"')).includes('id="hm-client-dirs"'), '自定义安装目录应已移出聚合菜单');
+  assert.match(panel, /id="cfg-client-dirs-open"/, '自定义安装目录仍应保留在面板设置 → 通用');
+  assert.match(panel, /id="btn-dash-comp-manage"/, '仪表盘总览工具栏应提供「管理显示」入口');
   assert.match(panel, /class="hmenu-links"/);
   // 用户手动隐藏后的产品线，装新版本不会再被自动放出
   assert.ok(!/for \(const id of owned\) if \(state\.hidden\.delete\(id\)\)/.test(panel), '隐藏组件不得在 loadAccounts 时自动复活');
@@ -218,12 +221,14 @@ test('公告/捐赠/外观弹窗与虚化主窗体分层：统一 ap-mask 毛玻
   assert.match(panel, /html\[data-theme="glass-dark"\] \{\s*--ap-bg: rgba\(25, 28, 38, \.94\)/);
 });
 
-test('组合菜单「关于」区：四项统一双列网格 + 重启独占整行', () => {
+test('组合菜单「关于」区：检查更新/更新日志并入双列网格，提交 Issue 与重启独占整行', () => {
   const panel = fs.readFileSync(path.join(ROOT, 'src/panel.html'), 'utf8');
-  const about = panel.slice(panel.indexOf('id="hmenu-pop"'), panel.indexOf('id="hmenu-ver"'));
-  assert.match(about, /<div class="hmenu-links">[\s\S]*?id="hm-home"[\s\S]*?id="hm-feishu"[\s\S]*?id="feedback-btn"[\s\S]*?id="hm-restart"[\s\S]*?<\/div>/,
-    '关于区四项应统一在 .hmenu-links 网格里，不再出现奇数空格');
+  const hmenu = panel.slice(panel.indexOf('id="hmenu-pop"'), panel.indexOf('id="hmenu-ver"'));
+  assert.match(hmenu, /<div class="hmenu-links">[\s\S]*?id="hm-update"[\s\S]*?id="changelog-brief-btn"[\s\S]*?id="hm-home"[\s\S]*?id="hm-feishu"[\s\S]*?id="feedback-btn"[\s\S]*?id="hm-restart"[\s\S]*?<\/div>/,
+    '关于区六项应统一在 .hmenu-links 网格里（更新双项 + 链接双项 + 提交 Issue 与重启各自独占整行）');
+  assert.match(panel, /\.hmenu-links \.hmenu-item\.full \{ grid-column: 1 \/ -1; justify-content: center; \}/, '提交 Issue 独占整行避免奇数空格');
   assert.match(panel, /\.hmenu-links \.hmenu-item\.danger \{ grid-column: 1 \/ -1;/, '重启按钮独占整行，危险操作不与普通链接并排');
+  assert.match(panel, /withIcon\('hm-comp-mgr', I\.tune\)/);
   assert.match(panel, /withIcon\('hm-feishu', I\.feishu\)/);
 });
 

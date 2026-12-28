@@ -197,13 +197,14 @@
     to { opacity: 1; transform: translateY(0) scale(1); }
   }
   .hmenu-pop.show { animation: hmenuPopIn .15s cubic-bezier(.22, 1, .36, 1) forwards; }
-  /* 关于区：2×2 卡片网格 + 重启独占整行（危险动作不与普通链接并排，也不留奇数空格） */
+  /* 关于区：双列卡片网格（检查更新 / 更新日志 + 项目主页 / 飞书交流群）+ 提交 Issue / 重启独占整行，避免奇数空格 */
   .hmenu-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding: 2px 2px 4px; }
   .hmenu-links .hmenu-item {
     justify-content: flex-start; gap: 6px; padding: 8px 10px; min-height: 34px; font-size: 12px;
     border: 1px solid var(--border-subtle); background: var(--surface-2); border-radius: 10px;
   }
   .hmenu-links .hmenu-item svg { width: 15px; height: 15px; flex-shrink: 0; }
+  .hmenu-links .hmenu-item.full { grid-column: 1 / -1; justify-content: center; }
   .hmenu-links .hmenu-item.danger { grid-column: 1 / -1; justify-content: center; border-color: rgba(220,38,38,.28); background: var(--err-soft); color: var(--err); }
   .hmenu-links .hmenu-item:hover { border-color: var(--border-strong); background: var(--hover); }
   .hmenu-links .hmenu-item.danger:hover { border-color: var(--err); background: rgba(220,38,38,.14); }
@@ -1497,18 +1498,18 @@
           <div class="hmenu-group">
             <div class="hmenu-title" data-i18n="工作区">工作区</div>
             <button class="hmenu-item" id="hm-appearance" title="外观与主题（点击打开主题选择）"><span class="hm-lbl" data-i18n="外观">外观</span><span class="hmenu-badge" id="hm-theme-cur"></span></button>
+            <button class="hmenu-item" id="hm-comp-mgr" data-i18n="产品线与组件">产品线与组件</button>
             <button class="hmenu-item" id="hm-google" title="Google 会话槽：四条 Google SSO 线共享的登录态池，查看/清除">Google 会话槽</button>
-            <button class="hmenu-item" id="hm-client-dirs" data-i18n="自定义安装目录">自定义安装目录</button>
             <button class="hmenu-item" id="hm-backup" data-i18n="备份与恢复">备份与恢复</button>
-            <button class="hmenu-item" id="hm-update">检查更新</button>
-            <button class="hmenu-item" id="changelog-brief-btn">更新日志</button>
           </div>
           <div class="hmenu-group">
             <div class="hmenu-title" data-i18n="关于">关于</div>
             <div class="hmenu-links">
+              <button class="hmenu-item" id="hm-update" data-i18n="检查更新">检查更新</button>
+              <button class="hmenu-item" id="changelog-brief-btn" data-i18n="更新日志">更新日志</button>
               <a class="hmenu-item" id="hm-home" href="https://github.com/techysy/CreditDaddy" target="_blank" rel="noopener" data-i18n="项目主页">项目主页</a>
               <a class="hmenu-item" id="hm-feishu" href="https://applink.feishu.cn/client/chat/chatter/add_by_link?link_token=481hbb68-39fd-4568-9dfb-9173be3650e6&qr_code=true" target="_blank" rel="noopener" data-i18n="飞书交流群">飞书交流群</a>
-              <button class="hmenu-item" id="feedback-btn" data-i18n="提交 Issue">提交 Issue</button>
+              <button class="hmenu-item full" id="feedback-btn" data-i18n="提交 Issue">提交 Issue</button>
               <button class="hmenu-item danger" id="hm-restart" data-i18n="重启 CreditDaddy">重启 CreditDaddy</button>
             </div>
           </div>
@@ -1558,6 +1559,7 @@
           <button class="btn" id="btn-add-dash"></button>
           <button class="btn" id="btn-import-dash"></button>
           <button class="btn" id="btn-export-dash"></button>
+          <button class="btn" id="btn-dash-comp-manage" data-i18n="管理显示">管理显示</button>
         </div>
       </div>
       <div class="kpis" id="kpis"></div>
@@ -3258,8 +3260,8 @@ function initTheme() {
   const withIcon = (id, icon) => { const b = $(id); if (b) b.innerHTML = icon + b.textContent; };
   const hmAp = $('hm-appearance');
   if (hmAp && !hmAp.querySelector('svg')) hmAp.innerHTML = I.palette + hmAp.innerHTML;
+  withIcon('hm-comp-mgr', I.tune);
   withIcon('hm-google', googleMark);
-  withIcon('hm-client-dirs', I.folder);
   withIcon('hm-backup', svg('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/>'));
   withIcon('hm-update', I.refresh);
   withIcon('changelog-brief-btn', I.book);
@@ -3269,9 +3271,9 @@ function initTheme() {
   if ($('announcements-ico')) $('announcements-ico').innerHTML = I.megaphone;
   if ($('donate-btn')) $('donate-btn').innerHTML = I.heart;
   withIcon('hm-feishu', I.feishu);   // 飞书交流群（与「关于」区其他三项同款双列网格）
-  // 快捷入口：外观弹窗 / 自定义安装目录 / 备份与恢复
+  // 快捷入口：外观弹窗 / 产品线与组件 / 备份与恢复（自定义安装目录保留在「面板设置 → 通用」与扫描失败提示）
   if (hmAp) hmAp.onclick = () => { closeHmenu(); renderThemeMode(); openModal('m-appearance'); };
-  if ($('hm-client-dirs')) $('hm-client-dirs').onclick = () => { closeHmenu(); openClientDirsModal({ returnToSettings: false }); };
+  if ($('hm-comp-mgr')) $('hm-comp-mgr').onclick = () => { closeHmenu(); openCompMgrModal(); };
   if ($('hm-backup')) $('hm-backup').onclick = async () => {
     closeHmenu();
     await openSettingsModal();
@@ -5263,8 +5265,9 @@ function trSetupHtml() {
   return T('<div class="setup"><h3>接入 10Router</h3>')
     + T('<div class="hint">填 10Router 的地址和一个<b>虚拟 key</b>（10Router 仪表盘 → API Keys 创建的 sk-…），就能在这里：</div>')
     + T('<div class="hint" style="margin:6px 0 12px">· 查看 10Router 里其他供应商（Claude / Codex / Kiro / GLM …）的额度卡片（需要 10Router 1.2.1+）<br>')
-    + T('· 把本机 ZCode / OpenCode / mirasim / 小米 MiMo / 千问办公 / 10Router 的用量同步进 10Router 的用量统计（同 10router-sync 插件，自动每小时一次）<br>')
+    + T('· 把本机 ZCode / OpenCode / mirasim / 小米 MiMo / 千问办公 / LobsterAI / 10Router 的用量同步进 10Router 的用量统计（同 10router-sync 插件，自动每小时一次）<br>')
     + T('· 「千问办公」= 本机 QwenWork 双线各一份逐轮账本（国际版 ~/.qwenwork、国内版 ~/.qwenworkcn），按 assistant 消息逐次调用入账，行上按 qwenwork- / qwenwork-cn- 前缀区分归属，刚完成的调用等定型再入账<br>')
+    + T('· 「LobsterAI」= 本机 LobsterAI 客户端本地库的已结算官方轮次（只读快照，不碰登录凭据），按 lobsterai-personal / lobsterai-enterprise 入账，积分数保留在元数据中<br>')
     + T('· 「10Router 本机」= 本机 10Router 实例自己记的账（如经它中转的免费网关行）同步到聚合端；地址指向本机时自动跳过，避免自己导自己</div>')
     + '<button class="btn primary" data-tr="settings">' + I.plus + T('配置 10Router</button></div>');
 }
@@ -9392,6 +9395,7 @@ function applyComponents() {
     const btn = document.querySelector('#nav button[data-view="' + c.id + '"]');
     if (btn) btn.style.display = compVisible(c.id) ? '' : 'none';
   }
+  syncDashCompManageBtn();
   if (state.view !== 'dash' && !compVisible(state.view)) {
     history.replaceState(null, '', location.pathname + location.search);
     applyView();
@@ -9518,6 +9522,15 @@ function compCardHtml(id, opts) {
     + '<label class="cm-sw" title="' + esc(T('切换显隐')) + '"><input type="checkbox" class="tz" ' + toggleAttr + (on ? ' checked' : '') + '></label>'
     + '</div>';
 }
+function syncDashCompManageBtn() {
+  const btn = $('btn-dash-comp-manage');
+  if (!btn) return;
+  const hiddenCount = state.compOrder.filter((id) => !compVisible(id)).length;
+  btn.innerHTML = esc(T('管理显示')) + (hiddenCount > 0 ? ' <span class="fs-btn-badge">' + hiddenCount + '</span>' : '');
+  btn.title = hiddenCount > 0
+    ? T('已启用 {shown} / {total} 个产品线', { shown: state.compOrder.length - hiddenCount, total: state.compOrder.length })
+    : T('产品线与组件管理');
+}
 function syncCompMgrStats() {
   const total = state.compOrder.length;
   const shown = state.compOrder.filter(compVisible).length;
@@ -9525,6 +9538,7 @@ function syncCompMgrStats() {
   if (stat) stat.textContent = T('{shown} / {total} 已启用', { shown, total });
   const enAll = $('cm-enable-all');
   if (enAll) enAll.disabled = shown === total;
+  syncDashCompManageBtn();
   const rst = $('cm-reset-default');
   if (rst) {
     const isDefault = COMPONENTS.every((c) => compVisible(c.id) === DEFAULT_VISIBLE_COMP.includes(c.id));
@@ -10025,6 +10039,7 @@ $('wt-act').onclick = () => claimWbActivities($('wt-act'));
 $('btn-add-dash').onclick = () => openAdd('');
 $('btn-add').onclick = () => openAdd(state.view);
 $('btn-export-dash').onclick = () => { $('ex-provider').value = ''; refreshExportNote(); openExportModal(); };
+$('btn-dash-comp-manage')?.addEventListener('click', openCompMgrModal);
 $('btn-export').onclick = () => {
   const v = state.view;
   // ZCode 是单一 provider，直接按 provider 选；其余产品页按产品线（p:）；仪表盘 / 10Router 导出全部
