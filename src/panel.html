@@ -167,26 +167,98 @@
   .hmenu-pop { position: absolute; right: 0; top: calc(100% + 10px); z-index: 60; width: 320px; background: var(--surface); border: 1px solid var(--border-subtle); border-radius: 14px; padding: 7px; box-shadow: var(--shadow); display: none; }
   /* 组合菜单毛玻璃（12-24 用户反馈实底盖住页面不好看）：轻量磨砂透出背景，
      暗色主题抬高不透明度保证可读性；狂野派保持实色纸感。 */
-  :root { --menu-bg: rgba(255,255,255,.72); --menu-blur: blur(16px) saturate(1.4); }
+  :root {
+    --menu-bg: rgba(255,255,255,.72); --menu-blur: blur(16px) saturate(1.4);
+    --hmenu-sep: rgba(15,23,42,.075);
+    --hmenu-chip-bg: rgba(15,23,42,.028);
+    --hmenu-chip-border: rgba(15,23,42,.085);
+    --hmenu-chip-hover-bg: rgba(15,23,42,.055);
+    --hmenu-restart-hover-fg: #a84f4f;
+    --hmenu-restart-hover-bg: rgba(168,79,79,.05);
+    --hmenu-restart-hover-border: rgba(168,79,79,.22);
+  }
   html[data-theme="dark"] { --menu-bg: rgba(22,22,26,.82); }
-  html[data-theme="gruvbox"] { --menu-bg: rgba(50,48,47,.86); }
-  html[data-theme="nord"] { --menu-bg: rgba(59,66,82,.86); }
-  html[data-theme="dracula"] { --menu-bg: rgba(52,55,70,.86); }
-  html[data-theme="glass-dark"] { --menu-bg: rgba(30,32,40,.66); }
-  html[data-theme="brutal"] { --menu-bg: var(--surface); }
+  html[data-theme="dark"] {
+    --hmenu-sep: rgba(255,255,255,.09);
+    --hmenu-chip-bg: rgba(255,255,255,.04);
+    --hmenu-chip-border: rgba(255,255,255,.1);
+    --hmenu-chip-hover-bg: rgba(255,255,255,.085);
+    --hmenu-restart-hover-fg: #d99090;
+    --hmenu-restart-hover-bg: rgba(217,144,144,.075);
+    --hmenu-restart-hover-border: rgba(217,144,144,.22);
+  }
+  html[data-theme="gruvbox"] {
+    --menu-bg: rgba(50,48,47,.88);
+    --hmenu-sep: rgba(235,219,178,.12);
+    --hmenu-chip-bg: rgba(235,219,178,.05);
+    --hmenu-chip-border: rgba(235,219,178,.13);
+    --hmenu-chip-hover-bg: rgba(235,219,178,.1);
+    --hmenu-restart-hover-fg: #d9908a;
+    --hmenu-restart-hover-bg: rgba(217,144,138,.085);
+    --hmenu-restart-hover-border: rgba(217,144,138,.24);
+  }
+  html[data-theme="nord"] {
+    --menu-bg: rgba(59,66,82,.88);
+    --hmenu-sep: rgba(236,239,244,.12);
+    --hmenu-chip-bg: rgba(236,239,244,.05);
+    --hmenu-chip-border: rgba(236,239,244,.13);
+    --hmenu-chip-hover-bg: rgba(236,239,244,.1);
+    --hmenu-restart-hover-fg: #d49297;
+    --hmenu-restart-hover-bg: rgba(212,146,151,.085);
+    --hmenu-restart-hover-border: rgba(212,146,151,.24);
+  }
+  html[data-theme="dracula"] {
+    --menu-bg: rgba(52,55,70,.88);
+    --hmenu-sep: rgba(248,248,242,.12);
+    --hmenu-chip-bg: rgba(248,248,242,.05);
+    --hmenu-chip-border: rgba(248,248,242,.13);
+    --hmenu-chip-hover-bg: rgba(248,248,242,.1);
+    --hmenu-restart-hover-fg: #de9696;
+    --hmenu-restart-hover-bg: rgba(222,150,150,.085);
+    --hmenu-restart-hover-border: rgba(222,150,150,.24);
+  }
+  html[data-theme="glass-light"] {
+    --hmenu-sep: rgba(15,23,42,.08);
+    --hmenu-chip-bg: rgba(255,255,255,.46);
+    --hmenu-chip-border: rgba(15,23,42,.085);
+    --hmenu-chip-hover-bg: rgba(255,255,255,.8);
+    --hmenu-restart-hover-fg: #a84f4f;
+    --hmenu-restart-hover-bg: rgba(168,79,79,.055);
+    --hmenu-restart-hover-border: rgba(168,79,79,.22);
+  }
+  html[data-theme="glass-dark"] {
+    --menu-bg: rgba(30,32,40,.68);
+    --hmenu-sep: rgba(255,255,255,.1);
+    --hmenu-chip-bg: rgba(255,255,255,.05);
+    --hmenu-chip-border: rgba(255,255,255,.12);
+    --hmenu-chip-hover-bg: rgba(255,255,255,.1);
+    --hmenu-restart-hover-fg: #d99090;
+    --hmenu-restart-hover-bg: rgba(217,144,144,.085);
+    --hmenu-restart-hover-border: rgba(217,144,144,.24);
+  }
+  html[data-theme="brutal"] {
+    --menu-bg: var(--surface);
+    --hmenu-sep: rgba(20,19,26,.22);
+    --hmenu-chip-bg: var(--surface-2);
+    --hmenu-chip-border: #14131a;
+    --hmenu-chip-hover-bg: var(--surface);
+    --hmenu-restart-hover-fg: #9c4141;
+    --hmenu-restart-hover-bg: #f6ebe8;
+    --hmenu-restart-hover-border: #14131a;
+  }
   .hmenu-pop, .setpop .modal {
     background: var(--menu-bg);
     backdrop-filter: var(--menu-blur); -webkit-backdrop-filter: var(--menu-blur);
     border-radius: 18px; box-shadow: var(--shadow-float);
   }
-  .hmenu-pop { width: 286px; max-height: calc(100vh - 84px); overflow-y: auto; padding: 9px; border-color: rgba(15,23,42,.08); }
+  .hmenu-pop { width: 292px; max-height: calc(100vh - 84px); overflow-y: auto; padding: 8px 9px; border-color: rgba(15,23,42,.08); }
   html[data-theme="dark"] .hmenu-pop,
   html[data-theme="gruvbox"] .hmenu-pop,
   html[data-theme="nord"] .hmenu-pop,
   html[data-theme="dracula"] .hmenu-pop,
   html[data-theme="glass-dark"] .hmenu-pop { border-color: rgba(255,255,255,.12); }
   html[data-theme="glass-light"] .hmenu-pop {
-    background: rgba(255,255,255,.84); border-color: rgba(255,255,255,.92);
+    background: rgba(255,255,255,.86); border-color: rgba(255,255,255,.92);
     backdrop-filter: blur(22px) saturate(1.7); -webkit-backdrop-filter: blur(22px) saturate(1.7);
   }
   html[data-theme="brutal"] .hmenu-pop {
@@ -197,19 +269,46 @@
     to { opacity: 1; transform: translateY(0) scale(1); }
   }
   .hmenu-pop.show { animation: hmenuPopIn .15s cubic-bezier(.22, 1, .36, 1) forwards; }
-  /* 关于区：双列卡片网格（检查更新 / 更新日志 + 项目主页 / 飞书交流群）+ 提交 Issue / 重启独占整行，避免奇数空格 */
-  .hmenu-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding: 2px 2px 4px; }
+  /* 关于区：检查更新 / 更新日志与工作区统一为列表行；主页 / 飞书群 / Issue 收为单排 3 列图标+短文案轻胶囊 */
+  .hmenu-links { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; padding: 5px 1px 1px; }
   .hmenu-links .hmenu-item {
-    justify-content: flex-start; gap: 6px; padding: 8px 10px; min-height: 34px; font-size: 12px;
-    border: 1px solid var(--border-subtle); background: var(--surface-2); border-radius: 10px;
+    flex-direction: row; align-items: center; justify-content: center; gap: 4.5px;
+    padding: 0 6px; min-height: 32px; font-size: 11.5px; font-weight: 550; line-height: 1;
+    text-align: center; color: var(--text-2); white-space: nowrap;
+    border: 1px solid var(--hmenu-chip-border); background: var(--hmenu-chip-bg); border-radius: 9px;
   }
-  .hmenu-links .hmenu-item svg { width: 15px; height: 15px; flex-shrink: 0; }
-  .hmenu-links .hmenu-item.full { grid-column: 1 / -1; justify-content: center; }
-  .hmenu-links .hmenu-item.danger { grid-column: 1 / -1; justify-content: center; border-color: rgba(220,38,38,.28); background: var(--err-soft); color: var(--err); }
-  .hmenu-links .hmenu-item:hover { border-color: var(--border-strong); background: var(--hover); }
-  .hmenu-links .hmenu-item.danger:hover { border-color: var(--err); background: rgba(220,38,38,.14); }
+  .hmenu-links .hmenu-item svg { width: 13.5px; height: 13.5px; flex-shrink: 0; opacity: .86; }
+  .hmenu-links .hmenu-item .hm-chip-lbl {
+    display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .hmenu-links .hmenu-item:hover {
+    border-color: var(--border-strong); background: var(--hmenu-chip-hover-bg); color: var(--text);
+  }
+  .hmenu-links .hmenu-item:hover svg { opacity: 1; }
+  html[data-theme="glass-light"] .hmenu-links .hmenu-item:hover { border-color: rgba(15,23,42,.16); }
   html[data-theme="brutal"] .hmenu-links .hmenu-item { border: 1.5px solid #14131a; border-radius: 7px; }
-  html[data-theme="brutal"] .hmenu-links .hmenu-item.danger { background: #ffe5e5; border-color: #14131a; }
+  html[data-theme="brutal"] .hmenu-links .hmenu-item:hover { transform: translate(-1px, -1px); box-shadow: 2px 2px 0 0 #14131a; }
+  /* 底部操作区：重启按钮默认克制低对比弱描边，悬停时再泛红提示破坏性操作 */
+  .hmenu-group.hmenu-actions { margin-top: 6px; padding: 7px 1px 1px; border-top: 1px solid var(--hmenu-sep); }
+  .hmenu-item.hmenu-restart {
+    justify-content: center; gap: 6px; min-height: 32px; padding: 6px 10px;
+    font-size: 12px; font-weight: 550; color: var(--text-3);
+    border: 1px solid var(--hmenu-chip-border); background: transparent; border-radius: 9px;
+  }
+  .hmenu-item.hmenu-restart svg { width: 13.5px; height: 13.5px; opacity: .82; }
+  .hmenu-item.hmenu-restart:hover {
+    color: var(--hmenu-restart-hover-fg);
+    border-color: var(--hmenu-restart-hover-border);
+    background: var(--hmenu-restart-hover-bg);
+  }
+  .hmenu-item.hmenu-restart:hover svg { opacity: .92; }
+  html[data-theme="brutal"] .hmenu-item.hmenu-restart {
+    border: 1.5px dashed rgba(20,19,26,.45); background: transparent; color: var(--text-2); border-radius: 7px;
+  }
+  html[data-theme="brutal"] .hmenu-item.hmenu-restart:hover {
+    border-style: solid; border-color: var(--hmenu-restart-hover-border);
+    background: var(--hmenu-restart-hover-bg); color: var(--hmenu-restart-hover-fg);
+  }
   .hmenu-badge {
     margin-left: auto; padding: 1.5px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 600;
     background: rgba(var(--accent-rgb), .12); color: var(--accent); max-width: 96px;
@@ -459,15 +558,18 @@
   .theme-opt .theme-check svg { width: 10px; height: 10px; stroke-width: 3; }
   .hmenu-pop.show { display: block; }
   /* 分区：块级流，不用 flex —— 否则分段控件会被当成 flex 子项压扁（曾出现与下一分区重叠） */
-  .hmenu-group { padding: 3px 0; }
-  .hmenu-group + .hmenu-group { margin-top: 4px; padding-top: 7px; border-top: 1px solid var(--border-subtle); }
-  .hmenu-title { padding: 4px 10px 5px; font-size: 10.5px; font-weight: 700; letter-spacing: .6px; color: var(--text-3); text-transform: uppercase; }
-  .hmenu-item { display: flex; align-items: center; gap: 9px; width: 100%; padding: 7px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--text-2); font-size: 13px; font-weight: 600; cursor: pointer; text-align: left; font-family: inherit; text-decoration: none; box-sizing: border-box; }
+  .hmenu-group { padding: 2px 0; }
+  .hmenu-group + .hmenu-group { margin-top: 6px; padding-top: 7px; border-top: 1px solid var(--hmenu-sep); }
+  .hmenu-title { padding: 2px 9px 5px; font-size: 10.5px; font-weight: 600; letter-spacing: .04em; color: var(--text-3); }
+  .hmenu-item { display: flex; align-items: center; gap: 9px; width: 100%; padding: 7px 9px; border: 0; border-radius: 9px; background: transparent; color: var(--text-2); font-size: 12.5px; font-weight: 550; cursor: pointer; text-align: left; font-family: inherit; text-decoration: none; box-sizing: border-box; transition: background .12s ease, color .12s ease, border-color .12s ease; }
   .hmenu-item:hover { background: var(--hover); color: var(--text); }
-  .hmenu-item svg { width: 15px; height: 15px; flex-shrink: 0; }
+  .hmenu-item svg { width: 15px; height: 15px; flex-shrink: 0; opacity: .88; }
+  .hmenu-item:hover svg { opacity: 1; }
   .hmenu-item.danger { color: var(--err); }
   .hmenu-item.danger:hover { background: var(--err-soft); color: var(--err); }
-  .hmenu-clip { margin-left: auto; color: var(--text-3); font-size: 11px; font-weight: 600; max-width: 116px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hmenu-clip { margin-left: auto; color: var(--text-3); font-size: 11px; font-weight: 500; max-width: 118px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hmenu-clip:empty { display: none; }
+  .hmenu-clip.has-upd { color: var(--accent); font-weight: 600; }
   /* 外观 / 语言：四态分段控件（跟随系统 / 亮色 / 暗色 / 狂野派），当前态高亮 —— 主题只有这一个真相源。
      宽度填满菜单，按钮均分（flex: 1 1 0），避免文字折行或溢出。
      类名必须是 mode-seg：.seg 已被额度水位条的分段占用（见下方 .bar 段），同名会互相覆盖。 */
@@ -508,7 +610,12 @@
     transform: translate(-1px, -1px);
     box-shadow: 5px 5px 0 0 #14131a;
   }
-  .hmenu-ver { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 10px 4px; margin-top: 4px; border-top: 1px solid var(--border-subtle); color: var(--text-3); font-size: 11px; }
+  .hmenu-footer { margin-top: 6px; padding: 7px 9px 3px; border-top: 1px solid var(--hmenu-sep); color: var(--text-3); font-size: 10.5px; line-height: 1.45; }
+  .hmenu-ver { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0; margin: 0; border-top: 0; color: var(--text-3); font-size: 11px; }
+  .hmenu-ver-main { display: flex; align-items: baseline; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hmenu-ver-main #hmenu-version { font-weight: 600; color: var(--text-2); }
+  .hmenu-build-meta { margin-left: 5px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 10px; font-weight: 500; color: var(--text-3); white-space: nowrap; }
+  .hmenu-disclaimer { margin-top: 3px; font-size: 10.5px; line-height: 1.45; color: var(--text-3); opacity: .88; text-wrap: balance; word-break: auto-phrase; }
   .hmenu-ver a { color: var(--text-3); text-decoration: none; }
   .hmenu-ver a:hover { color: var(--text); }
   @media (max-width: 720px) { .sched-chip { display: none; } .head-sep { display: none; } }
@@ -1431,8 +1538,8 @@
               <div class="field">
                 <label data-i18n="本地文件备份">本地文件备份</label>
                 <div style="display:flex;gap:8px;align-items:center">
-                  <button class="btn primary" id="wd-file-export" data-i18n="导出到文件">导出到文件</button>
                   <button class="btn" id="wd-file-import" data-i18n="从文件导入">从文件导入</button>
+                  <button class="btn primary" id="wd-file-export" data-i18n="导出到文件">导出到文件</button>
                 </div>
                 <div class="hint" data-i18n="导出全部账号（含凭据）为加密文件到本机，或从加密文件合并导入；跨设备迁移可与下方 WebDAV 云备份配合使用。">导出全部账号（含凭据）为加密文件到本机，或从加密文件合并导入；跨设备迁移可与下方 WebDAV 云备份配合使用。</div>
               </div>
@@ -1498,25 +1605,29 @@
           <div class="hmenu-group">
             <div class="hmenu-title" data-i18n="工作区">工作区</div>
             <button class="hmenu-item" id="hm-appearance" title="外观与主题（点击打开主题选择）"><span class="hm-lbl" data-i18n="外观">外观</span><span class="hmenu-badge" id="hm-theme-cur"></span></button>
-            <button class="hmenu-item" id="hm-comp-mgr" data-i18n="产品线与组件">产品线与组件</button>
+            <button class="hmenu-item" id="hm-comp-mgr"><span class="hm-lbl" data-i18n="产品线与组件">产品线与组件</span></button>
             <button class="hmenu-item" id="hm-google" title="Google 会话槽：四条 Google SSO 线共享的登录态池，查看/清除">Google 会话槽</button>
-            <button class="hmenu-item" id="hm-backup" data-i18n="备份与恢复">备份与恢复</button>
+            <button class="hmenu-item" id="hm-backup"><span class="hm-lbl" data-i18n="备份与恢复">备份与恢复</span></button>
           </div>
           <div class="hmenu-group">
             <div class="hmenu-title" data-i18n="关于">关于</div>
+            <button class="hmenu-item" id="hm-update"><span class="hm-lbl" data-i18n="检查更新">检查更新</span><span class="hmenu-clip num" id="hm-ver-hint"></span></button>
+            <button class="hmenu-item" id="changelog-brief-btn"><span class="hm-lbl" data-i18n="更新日志">更新日志</span></button>
             <div class="hmenu-links">
-              <button class="hmenu-item" id="hm-update" data-i18n="检查更新">检查更新</button>
-              <button class="hmenu-item" id="changelog-brief-btn" data-i18n="更新日志">更新日志</button>
-              <a class="hmenu-item" id="hm-home" href="https://github.com/techysy/CreditDaddy" target="_blank" rel="noopener" data-i18n="项目主页">项目主页</a>
-              <a class="hmenu-item" id="hm-feishu" href="https://applink.feishu.cn/client/chat/chatter/add_by_link?link_token=481hbb68-39fd-4568-9dfb-9173be3650e6&qr_code=true" target="_blank" rel="noopener" data-i18n="飞书交流群">飞书交流群</a>
-              <button class="hmenu-item full" id="feedback-btn" data-i18n="提交 Issue">提交 Issue</button>
-              <button class="hmenu-item danger" id="hm-restart" data-i18n="重启 CreditDaddy">重启 CreditDaddy</button>
+              <a class="hmenu-item" id="hm-home" href="https://github.com/techysy/CreditDaddy" target="_blank" rel="noopener" title="项目主页"><span class="hm-chip-lbl" data-i18n="主页">主页</span></a>
+              <a class="hmenu-item" id="hm-feishu" href="https://applink.feishu.cn/client/chat/chatter/add_by_link?link_token=481hbb68-39fd-4568-9dfb-9173be3650e6&qr_code=true" target="_blank" rel="noopener" title="飞书交流群"><span class="hm-chip-lbl" data-i18n="飞书群">飞书群</span></a>
+              <button class="hmenu-item" id="feedback-btn" title="提交 Issue"><span class="hm-chip-lbl">Issue</span></button>
             </div>
           </div>
-          <div class="hmenu-ver"><span id="hmenu-version">CreditDaddy</span><a class="hmenu-ver-link" id="hmenu-channel" href="https://github.com/techysy/CreditDaddy/releases/latest" target="_blank" rel="noopener" hidden>Releases</a></div>
-          <div class="hint" style="padding:4px 10px 8px;line-height:1.5">
-            <div data-i18n="本软件永久免费开源，唯一官方发布渠道是 GitHub Releases——任何付费购买的版本均非官方。">本软件永久免费开源，唯一官方发布渠道是 GitHub Releases——任何付费购买的版本均非官方。</div>
-            <div id="hmenu-build-src" hidden></div>
+          <div class="hmenu-group hmenu-actions">
+            <button class="hmenu-item hmenu-restart" id="hm-restart"><span class="hm-lbl" data-i18n="重启 CreditDaddy">重启 CreditDaddy</span></button>
+          </div>
+          <div class="hmenu-footer">
+            <div class="hmenu-ver">
+              <span class="hmenu-ver-main"><span id="hmenu-version">CreditDaddy</span><span class="hmenu-build-meta" id="hmenu-build-src" hidden></span></span>
+              <a class="hmenu-ver-link" id="hmenu-channel" href="https://github.com/techysy/CreditDaddy/releases/latest" target="_blank" rel="noopener" hidden>Releases</a>
+            </div>
+            <div class="hmenu-disclaimer" data-i18n="永久免费开源，仅通过 GitHub Releases 发布，付费皆非官方。">永久免费开源，仅通过 GitHub Releases 发布，付费皆非官方。</div>
           </div>
         </div>
       </div>
@@ -1557,9 +1668,9 @@
         <div class="actions">
           <button class="btn primary" id="btn-checkin-all"></button>
           <button class="btn" id="btn-add-dash"></button>
+          <button class="btn" id="btn-dash-comp-manage" data-i18n="管理显示">管理显示</button>
           <button class="btn" id="btn-import-dash"></button>
           <button class="btn" id="btn-export-dash"></button>
-          <button class="btn" id="btn-dash-comp-manage" data-i18n="管理显示">管理显示</button>
         </div>
       </div>
       <div class="kpis" id="kpis"></div>
@@ -1586,10 +1697,6 @@
           <div class="divider" id="region-div"></div>
           <div class="seg-ctl" id="region">
             <button data-r="" class="active">全部</button><button data-r="intl" data-i18n="国际版">国际版</button><button data-r="cn" data-i18n="国内版">国内版</button>
-          </div>
-          <div class="divider" id="wbcli-div" style="display:none"></div>
-          <div class="seg-ctl" id="wb-client" style="display:none">
-            <button data-c="" class="active">全部</button><button data-c="workbuddy">WorkBuddy</button><button data-c="codebuddy-ide">CodeBuddy IDE</button>
           </div>
         </div>
         <div class="actions">
@@ -1638,6 +1745,7 @@
           <span id="w-actions" style="display:none">
             <button class="btn" id="wt-act" title="领取临时活动（额外补偿 / 首月赠礼），用已存凭据批量领，免逐个网页点击"></button>
           </span>
+          <button class="btn" id="btn-acc-reset" style="display:none" data-i18n="恢复默认排序">恢复默认排序</button>
           <button class="btn" id="btn-add"></button>
           <button class="btn" id="btn-import"></button>
           <button class="btn" id="btn-export"></button>
@@ -3256,8 +3364,13 @@ function initTheme() {
     if (st && st.classList.contains('show') && e.target.isConnected && !e.target.closest('#m-settings') && !e.target.closest('.head-setpop') && !e.target.closest('#m-client-dirs')) closeModal('m-settings');
   });
   window.addEventListener('scroll', closeHmenu, true);
-  // 菜单项图标：与头部按钮同款 Lucide 描边（静态文字前插图标）
-  const withIcon = (id, icon) => { const b = $(id); if (b) b.innerHTML = icon + b.textContent; };
+  // 菜单项图标：与头部按钮同款 Lucide 描边（保留含 .hm-lbl / .hm-chip-lbl 的内部结构）
+  const withIcon = (id, icon) => {
+    const b = $(id);
+    if (!b || b.querySelector('svg')) return;
+    if (b.querySelector('.hm-lbl, .hm-chip-lbl')) b.innerHTML = icon + b.innerHTML;
+    else b.innerHTML = icon + b.textContent;
+  };
   const hmAp = $('hm-appearance');
   if (hmAp && !hmAp.querySelector('svg')) hmAp.innerHTML = I.palette + hmAp.innerHTML;
   withIcon('hm-comp-mgr', I.tune);
@@ -3265,12 +3378,12 @@ function initTheme() {
   withIcon('hm-backup', svg('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/>'));
   withIcon('hm-update', I.refresh);
   withIcon('changelog-brief-btn', I.book);
-  withIcon('hm-home', I.github);      // 由头部独立图标收进「关于」分区
+  withIcon('hm-home', I.github);      // 3 列紧凑图标链接胶囊
   withIcon('hm-restart', I.power);
   withIcon('feedback-btn', I.msg);
   if ($('announcements-ico')) $('announcements-ico').innerHTML = I.megaphone;
   if ($('donate-btn')) $('donate-btn').innerHTML = I.heart;
-  withIcon('hm-feishu', I.feishu);   // 飞书交流群（与「关于」区其他三项同款双列网格）
+  withIcon('hm-feishu', I.feishu);   // 飞书交流群（与项目主页 / 提交 Issue 同排 3 列轻胶囊）
   // 快捷入口：外观弹窗 / 产品线与组件 / 备份与恢复（自定义安装目录保留在「面板设置 → 通用」与扫描失败提示）
   if (hmAp) hmAp.onclick = () => { closeHmenu(); renderThemeMode(); openModal('m-appearance'); };
   if ($('hm-comp-mgr')) $('hm-comp-mgr').onclick = () => { closeHmenu(); openCompMgrModal(); };
@@ -4141,19 +4254,15 @@ const EMPTY_TIP = {
 function renderProd() {
   const prod = state.view;
   const all = ofProduct(prod);
-  // WorkBuddy 页按登录目标客户端过滤（WorkBuddy 桌面端 = 从桌面端导入的账号 / CodeBuddy IDE = 带 ideFlavor 的账号）；
-  // 过滤激活时切号直接定向到该客户端，不再弹「选择切换目标」框
-  const wbCli = prod === 'workbuddy' ? (state.wbClient || '') : '';
-  const matchWbCli = (a) => wbCli === 'codebuddy-ide' ? Boolean(a.codebuddyIdeFlavor) : wbCli === 'workbuddy' ? !a.codebuddyIdeFlavor : true;
-  const acc = all.filter((a) => (!state.region || provOf(a.provider).cls === state.region) && matchWbCli(a));
+  // WorkBuddy 页仅按地区（全部 / 国际版 / 国内版）筛选，不再按 WorkBuddy / CodeBuddy IDE 客户端拆分筛选；
+  // 切换目标客户端的能力本身完整保留，由切号时按本机安装情况自动判断或弹窗选择
+  const acc = all.filter((a) => !state.region || provOf(a.provider).cls === state.region);
   const list = $('list');
   if (!acc.length && !all.length && state.loadErrors.accounts) {
     // 读不到账号 ≠ 没有账号：显示成「还没有账号，点添加」会让用户以为账号被删
     list.innerHTML = accessNoticeHtml('读不到账号列表', state.loadErrors.accounts);
   } else if (!acc.length) {
-    const emptyTxt = !all.length ? T(EMPTY_TIP[prod])
-      : wbCli && !all.some(matchWbCli) ? T('该客户端下没有账号。')
-      : T('该地区下没有账号。');
+    const emptyTxt = !all.length ? T(EMPTY_TIP[prod]) : T('该地区下没有账号。');
     list.innerHTML = '<div class="empty">' + emptyTxt + '</div>';
   }
   else list.innerHTML = sortedAccounts(prod, acc).map(cardHtml).join('');
@@ -4182,11 +4291,12 @@ function renderProd() {
   $('region').style.display = hasRegions ? '' : 'none';
   $('region-div').style.display = hasRegions ? '' : 'none';
   document.querySelectorAll('#region button').forEach((x) => x.classList.toggle('active', x.dataset.r === state.region));
-  // WorkBuddy 客户端过滤段：只在 WorkBuddy 页出现（两个客户端的账号混在一个产品里）
-  const showWbSeg = prod === 'workbuddy';
-  $('wb-client').style.display = showWbSeg ? '' : 'none';
-  $('wbcli-div').style.display = showWbSeg ? '' : 'none';
-  document.querySelectorAll('#wb-client button').forEach((x) => x.classList.toggle('active', (x.dataset.c || '') === wbCli));
+  // 仅当当前产品线存在手动排序时，在工具栏显示「恢复默认排序」（默认按剩余积分从多到少）
+  const resetOrderBtn = $('btn-acc-reset');
+  if (resetOrderBtn) {
+    const hasManualOrder = Array.isArray(state.cardOrder[prod]) && state.cardOrder[prod].length > 0;
+    resetOrderBtn.style.display = hasManualOrder ? '' : 'none';
+  }
   $('btn-checkin').style.display = canCheckin ? '' : 'none';
   if (!$('btn-checkin').disabled) {
     // 已在对应产品页内，不再重复品牌名（如「领取全部 WorkBuddy」）——直接「领取全部」
@@ -4590,25 +4700,41 @@ function renderStatus() {
   if (s.build) $('ver').title = (s.build.commit || '') + (s.build.builtAt ? ' · ' + s.build.builtAt : '') + (s.build.channel && s.build.channel !== 'release' ? ' · ' + s.build.channel + (s.build.dirty ? '-dirty' : '') : '');
   document.title = 'CreditDaddy v' + s.version;
   if (s.homepage) $('hm-home').href = s.homepage;
-  // 菜单脚注版本：面板版本 + 数据目录（与品牌区同一个口径，换行折行由 CSS 收敛）
-  $('hmenu-version').textContent = 'CreditDaddy v' + s.version;
-  $('hmenu-version').title = s.dataDir ? T('数据目录 ') + s.dataDir : '';
-  // 关于分区脚注：构建来源行（反倒卖三件套之二）——有 build.json 时展示版本 + 构建渠道/提交，
-  // 让买家能对着官方 Releases 核对自家安装包是哪来的；无构建身份（npm/源码跑）不占位
+  // 菜单脚注版本：正式版只留一行版本号；测试版 / 预发布 / 开发构建在同行紧凑追加 commit 短哈希（及 dirty 标记）
   {
-    const el = $('hmenu-build-src');
-    if (el) {
-      const b = s.build;
-      if (b && (b.commit || b.channel)) {
-        el.hidden = false;
-        el.textContent = T('本机构建：v{version} · {channel}{dirty} · {commit}', {
-          version: s.version,
-          channel: b.channel || '-',
-          dirty: b.dirty ? '-dirty' : '',
-          commit: b.commit || '',
-        });
-        el.title = b.builtAt || '';
-      } else el.hidden = true;
+    const verEl = $('hmenu-version');
+    const buildEl = $('hmenu-build-src');
+    const b = s.build || null;
+    const verStr = String(s.version || '');
+    const isPrerelease = /-/.test(verStr);
+    const isNonRelease = isPrerelease || Boolean(b && b.channel && b.channel !== 'release') || Boolean(b && b.dirty);
+    const tipParts = [];
+    if (s.dataDir) tipParts.push(T('数据目录 ') + s.dataDir);
+    if (b) {
+      const bMeta = [b.channel || '', b.dirty ? 'dirty' : '', b.commit || '', b.builtAt || ''].filter(Boolean).join(' · ');
+      if (bMeta) tipParts.push(bMeta);
+    }
+    const fullTip = tipParts.join('\n');
+    verEl.textContent = 'CreditDaddy v' + verStr;
+    verEl.title = fullTip;
+    if (buildEl) {
+      const shortCommit = b && b.commit ? String(b.commit).slice(0, 7) : '';
+      if (isNonRelease && b && (shortCommit || b.dirty)) {
+        const parts = [];
+        if (shortCommit) parts.push(shortCommit);
+        if (b.dirty) parts.push('dirty');
+        buildEl.hidden = false;
+        buildEl.textContent = '· ' + parts.join('-');
+        buildEl.title = fullTip;
+      } else {
+        buildEl.hidden = true;
+        buildEl.textContent = '';
+      }
+    }
+    const verHint = $('hm-ver-hint');
+    if (verHint && !verHint.dataset.upd) {
+      verHint.textContent = verStr ? 'v' + verStr : '';
+      verHint.classList.remove('has-upd');
     }
   }
   // 状态胶囊：领取中显示强调色文字，空闲显示「下次自动领取 HH:MM」（时间用 <b> 提权重）
@@ -7427,16 +7553,7 @@ async function onCardClick(e) {
       const ideFlavor = a.provider === 'workbuddy-intl' ? 'intl' : 'cn';
       const ideInstalled = s.codebuddyIdeClients && s.codebuddyIdeClients[ideFlavor]?.installed === true;
 
-      // 页内客户端过滤激活：直接切对应客户端，不再弹「选择切换目标」框
-      const pinned = state.wbClient === 'workbuddy' || state.wbClient === 'codebuddy-ide';
-      if (pinned) {
-        targetClient = state.wbClient;
-        const pinOk = targetClient === 'workbuddy' ? wbInstalled : ideInstalled;
-        if (!pinOk) {
-          toast(T(targetClient === 'workbuddy' ? '本机未安装 WorkBuddy 客户端，无法切换' : '本机未安装 CodeBuddy IDE，无法切换'), false);
-          return;
-        }
-      } else if (!wbInstalled && !ideInstalled) {
+      if (!wbInstalled && !ideInstalled) {
         toast(T('本机未安装 WorkBuddy 客户端，无法切换：切换是把登录写入客户端凭据，由客户端应用。请先安装客户端并登录，再「本机导入」。'), false);
         return;
       } else if (wbInstalled && ideInstalled) {
@@ -7999,6 +8116,18 @@ function updActBtn(id, text, cls, fn) {
 }
 function renderUpdateModal(s) {
   updState = s;
+  const hmVerHint = $('hm-ver-hint');
+  if (hmVerHint) {
+    if ((s.phase === 'available' || s.phase === 'downloaded') && s.version) {
+      hmVerHint.dataset.upd = '1';
+      hmVerHint.textContent = '→ v' + s.version;
+      hmVerHint.classList.add('has-upd');
+    } else if (s.phase === 'latest') {
+      delete hmVerHint.dataset.upd;
+      hmVerHint.textContent = state.status && state.status.version ? 'v' + state.status.version : '';
+      hmVerHint.classList.remove('has-upd');
+    }
+  }
   const body = $('upd-body');
   const acts = $('upd-actions');
   const cur = T('当前 v') + (s.current || '?');
@@ -9608,20 +9737,6 @@ function openCompMgrModal() {
 function renderCompMenu() {
   const total = state.compOrder.length;
   const shown = state.compOrder.filter(compVisible).length;
-  const sortSections = PRODUCTS.filter((p) => compVisible(p.id) && ofProduct(p.id).length).map((p) => {
-    const manual = state.cardOrder[p.id];
-    const rows = sortedAccounts(p.id, ofProduct(p.id)).map((a) => '<span class="comp-chip" draggable="true" data-drag-acc="' + esc(a.id) + '" data-prod="' + p.id + '" title="' + esc(maskName(a.name || a.email || a.uid || a.id)) + '">'
-      + T('<span class="drag-grip" title="按住拖动调整顺序">') + I.grip + '</span>'
-      + '<span class="sort-name">' + esc(maskName(a.name || a.email) || ('#' + a.id.slice(0, 6))) + '</span>'
-      + '</span>').join('');
-    return '<details class="sort-sec"' + (manual && manual.length ? ' open' : '') + '><summary>' + esc(T(p.label))
-      + (manual && manual.length ? T(' <span class="badge">手动排序</span>') : '')
-      + '<span class="dim" style="font-size:11px">' + ofProduct(p.id).length + '</span></summary>'
-      + T('<div class="sort-hint">默认按剩余积分从多到少；直接按住拖动卡片调整顺序。</div>')
-      + '<div class="comp-chips">' + rows + '</div>'
-      + (manual && manual.length ? '<button class="btn" data-acc-reset="' + p.id + T('" style="margin-top:6px">恢复默认排序</button>') : '')
-      + '</details>';
-  }).join('');
   $('sec-block').innerHTML =
     secStatusHtml()
     + T('<div class="hint">开启后每次打开面板都需要输入密码；密码可随时在此修改或关闭。')
@@ -9637,9 +9752,7 @@ function renderCompMenu() {
     + '<div class="cm-entry-sub">' + esc(T('在独立大弹窗里开关产品线、搜索筛选、查看账号数与拖动排序')) + '</div>'
     + '</div>'
     + '<button type="button" class="btn primary" id="btn-comp-mgr-open">' + esc(T('管理产品线与顺序')) + '</button>'
-    + '</div>'
-    + T('<div class="comp-menu-title">账号卡片排序</div>')
-    + (sortSections || T('<div class="sort-hint">暂无账号</div>'));
+    + '</div>';
 }
 
 /** 自动签到口径说明：调度周期 + 各产品业务日刷新时点 */
@@ -9663,19 +9776,7 @@ function autoCheckinHint() {
   return T('守护进程每 ~2 小时自动扫描执行一轮全部账号（办公小浣熊除外——签到必须手动滑块，可在小浣熊页右上角「每日定时」单排每天一个时刻自动过滑块）') + next + T('。各产品「业务日」刷新时点（UTC+8）：<b>Qoder 每日 10:00</b>（每台设备每日限领一个国际版账号）、<b>WorkBuddy 每日 00:00</b>，其余产品按 00:00；已领成功的账号按对应业务日记忆跳过，跨过刷新点后当天照常重试。') + esc(zcText) + (xhxText ? '。' + esc(xhxText) : '') + T('。');
 }
 
-/** 在手动排序列表里移动一个 id；列表不存在时先按当前生效顺序物化一份 */
-function moveAccountId(prod, aid, dir) {
-  const baseIds = sortedAccounts(prod, ofProduct(prod)).map((a) => a.id);
-  const arr = (state.cardOrder[prod] && state.cardOrder[prod].length ? state.cardOrder[prod].slice() : baseIds);
-  const i = arr.indexOf(aid);
-  if (i < 0) return;
-  const j = dir === 'up' ? i - 1 : i + 1;
-  if (j < 0 || j >= arr.length) return;
-  [arr[i], arr[j]] = [arr[j], arr[i]];
-  state.cardOrder[prod] = arr;
-  saveCardOrder();
-}
-// 右上角齿轮 → 面板设置弹窗（访问密码 + 组件显隐/排序 + 账号卡片排序）
+// 右上角齿轮 → 面板设置弹窗（访问密码 + 组件显隐与排序）
 // 面板设置分页签：通用 / 网络 / 组件与排序（内容越来越长的解法——分 pane 而不是一条流水账）
 $('set-tabs').addEventListener('click', (e) => {
   const b = e.target.closest('button[data-set-tab]');
@@ -9720,15 +9821,6 @@ $('comp-menu').addEventListener('click', (e) => {
   const openBtn = e.target.closest && e.target.closest('#btn-comp-mgr-open');
   if (openBtn) {
     openCompMgrModal();
-    return;
-  }
-  const reset = e.target.closest && e.target.closest('[data-acc-reset]');
-  if (reset) {
-    e.stopPropagation();
-    delete state.cardOrder[reset.dataset.accReset];
-    saveCardOrder();
-    render();
-    renderCompMenu();
   }
 });
 
@@ -9949,78 +10041,11 @@ $('wd-restore-now').addEventListener('click', async () => {
   } finally { btn.disabled = false; }
 });
 
-// ── 拖拽重排：组件与账号卡片共用（HTML5 DnD，横向 chip 按中线决定插前/插后）──
-let dragCtx = null; // {type:'comp'|'acc', id, prod}
-let suppressToggleUntil = 0;   // 拖放结束瞬-ms 内不触发显隐切换（防止拖着拖着被当成点击）
-const clearDropMarks = () => document.querySelectorAll('.comp-chip.drop-before, .comp-chip.drop-after, .comp-chip.dragging')
-  .forEach((x) => x.classList.remove('drop-before', 'drop-after', 'dragging'));
 // 面板密码按钮(开启/修改/关闭)的真实宿主是「通用」页签的 #sec-block——
 // 和密码区从 comp-menu 搬来时遗忘的旧监听不同,这里直接委托在按钮所在容器上,innerHTML 重建不失效
 $('sec-block').addEventListener('click', (e) => {
   const secBtn = e.target.closest && e.target.closest('[data-sec-action]');
   if (secBtn) doSecAction(secBtn.dataset.secAction);
-});
-
-$('comp-menu').addEventListener('dragstart', (e) => {
-  const compEl = e.target.closest('[data-drag-comp]');
-  const accEl = e.target.closest('[data-drag-acc]');
-  dragCtx = compEl ? { type: 'comp', id: compEl.dataset.dragComp }
-    : accEl ? { type: 'acc', prod: accEl.dataset.prod, id: accEl.dataset.dragAcc } : null;
-  if (!dragCtx) return;
-  e.dataTransfer.effectAllowed = 'move';
-  try { e.dataTransfer.setData('text/plain', dragCtx.id); } catch {}
-  (compEl || accEl).classList.add('dragging');
-});
-$('comp-menu').addEventListener('dragend', () => { dragCtx = null; suppressToggleUntil = Date.now() + 150; clearDropMarks(); });
-$('comp-menu').addEventListener('dragover', (e) => {
-  if (!dragCtx) return;
-  const sel = dragCtx.type === 'comp' ? '[data-drag-comp]' : '[data-drag-acc]';
-  const t = e.target.closest(sel);
-  if (!t) { e.dataTransfer.dropEffect = 'none'; return; }
-  if (dragCtx.type === 'acc' && t.dataset.prod !== dragCtx.prod) { e.dataTransfer.dropEffect = 'none'; return; }
-  e.preventDefault();
-  e.dataTransfer.dropEffect = 'move';
-  const r = t.getBoundingClientRect();
-  const before = e.clientX < r.left + r.width / 2;
-  t.classList.toggle('drop-before', before);
-  t.classList.toggle('drop-after', !before);
-});
-$('comp-menu').addEventListener('dragleave', (e) => {
-  const t = e.target.closest('.comp-chip');
-  if (t) t.classList.remove('drop-before', 'drop-after');
-});
-$('comp-menu').addEventListener('drop', (e) => {
-  if (!dragCtx) return;
-  const sel = dragCtx.type === 'comp' ? '[data-drag-comp]' : '[data-drag-acc]';
-  const t = e.target.closest(sel);
-  clearDropMarks();
-  if (!t) { dragCtx = null; return; }
-  e.preventDefault();
-  const r = t.getBoundingClientRect();
-  const after = e.clientX >= r.left + r.width / 2;
-  if (dragCtx.type === 'comp') {
-    const arr = state.compOrder.filter((id) => id !== dragCtx.id);
-    let idx = arr.indexOf(t.dataset.dragComp);
-    if (idx < 0) { dragCtx = null; return; }
-    if (after) idx += 1;
-    arr.splice(idx, 0, dragCtx.id);
-    state.compOrder = arr;
-    saveCompOrder();
-    applyComponents();
-  } else {
-    const baseIds = sortedAccounts(dragCtx.prod, ofProduct(dragCtx.prod)).map((a) => a.id);
-    const arr = (state.cardOrder[dragCtx.prod] && state.cardOrder[dragCtx.prod].length ? state.cardOrder[dragCtx.prod].slice() : baseIds)
-      .filter((id) => id !== dragCtx.id);
-    let idx = arr.indexOf(t.dataset.dragAcc);
-    if (idx < 0) { dragCtx = null; return; }
-    if (after) idx += 1;
-    arr.splice(idx, 0, dragCtx.id);
-    state.cardOrder[dragCtx.prod] = arr;
-    saveCardOrder();
-  }
-  suppressToggleUntil = Date.now() + 150;
-  dragCtx = null;
-  renderCompMenu();
 });
 
 applyComponents();
@@ -10038,6 +10063,11 @@ $('btn-checkin').onclick = () => checkinAll($('btn-checkin'), state.view);
 $('wt-act').onclick = () => claimWbActivities($('wt-act'));
 $('btn-add-dash').onclick = () => openAdd('');
 $('btn-add').onclick = () => openAdd(state.view);
+$('btn-acc-reset').onclick = () => {
+  delete state.cardOrder[state.view];
+  saveCardOrder();
+  render();
+};
 $('btn-export-dash').onclick = () => { $('ex-provider').value = ''; refreshExportNote(); openExportModal(); };
 $('btn-dash-comp-manage')?.addEventListener('click', openCompMgrModal);
 $('btn-export').onclick = () => {
@@ -10093,7 +10123,6 @@ function applyView() {
   // 被组件开关收起的页面回仪表盘
   if (state.view !== 'dash' && !compVisible(state.view)) state.view = 'dash';
   state.region = '';
-  state.wbClient = '';
   // 10Router 供应商标签可用 hash 直达：#tenrouter/<供应商名>
   state.trVendor = state.view === 'tenrouter' && sub ? decodeURIComponent(sub) : '';
   document.querySelectorAll('#nav button').forEach((x) => x.classList.toggle('active', x.dataset.view === state.view));
@@ -10129,13 +10158,6 @@ $('region').addEventListener('click', (e) => {
   const b = e.target.closest('button[data-r]');
   if (!b) return;
   state.region = b.dataset.r;
-  render();
-  renderStatus();
-});
-$('wb-client').addEventListener('click', (e) => {
-  const b = e.target.closest('button[data-c]');
-  if (!b) return;
-  state.wbClient = b.dataset.c;
   render();
   renderStatus();
 });

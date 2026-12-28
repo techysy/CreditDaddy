@@ -3098,6 +3098,7 @@
   "选择你要使用的产品线": "Choose the product lines you use",
   "默认先展示最常用的几条产品线，避免首次安装时 17 个入口铺满面板。勾选你要用的，之后随时可在右上角「面板设置 → 组件与排序」里调整；添加账号时也会自动开启对应产品线。": "We show a few popular product lines by default so a fresh install is not crowded with 17 entries. Pick the ones you use; you can change this anytime in \"Panel settings → Components & ordering\", and adding an account automatically shows its product line.",
   "恢复默认": "Reset to defaults",
+  "恢复默认排序": "Restore default order",
   "完成": "Done",
   "未检测到该版本客户端": "That edition of the client is not installed on this machine",
   "复古暖棕": "Gruvbox",
@@ -3260,5 +3261,8 @@
   "办公小浣熊客户端未运行，点我启动": "Office Raccoon client is not running — click to launch",
   "已启动办公小浣熊客户端": "Office Raccoon client launched",
   "无法打开办公小浣熊客户端": "Cannot open Office Raccoon client",
-  "未找到办公小浣熊客户端可执行文件": "Office Raccoon client executable not found"
+  "未找到办公小浣熊客户端可执行文件": "Office Raccoon client executable not found",
+  "永久免费开源，仅通过 GitHub Releases 发布，付费皆非官方。": "Free & open-source. Official releases only on GitHub Releases.",
+  "主页": "Home",
+  "飞书群": "Feishu"
 }

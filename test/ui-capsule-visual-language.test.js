@@ -221,13 +221,17 @@ test('公告/捐赠/外观弹窗与虚化主窗体分层：统一 ap-mask 毛玻
   assert.match(panel, /html\[data-theme="glass-dark"\] \{\s*--ap-bg: rgba\(25, 28, 38, \.94\)/);
 });
 
-test('组合菜单「关于」区：检查更新/更新日志并入双列网格，提交 Issue 与重启独占整行', () => {
+test('组合菜单「关于」区：检查更新/更新日志统一列表行，3 列轻胶囊 + 底部降噪重启 + 单行版本脚注', () => {
   const panel = fs.readFileSync(path.join(ROOT, 'src/panel.html'), 'utf8');
   const hmenu = panel.slice(panel.indexOf('id="hmenu-pop"'), panel.indexOf('id="hmenu-ver"'));
-  assert.match(hmenu, /<div class="hmenu-links">[\s\S]*?id="hm-update"[\s\S]*?id="changelog-brief-btn"[\s\S]*?id="hm-home"[\s\S]*?id="hm-feishu"[\s\S]*?id="feedback-btn"[\s\S]*?id="hm-restart"[\s\S]*?<\/div>/,
-    '关于区六项应统一在 .hmenu-links 网格里（更新双项 + 链接双项 + 提交 Issue 与重启各自独占整行）');
-  assert.match(panel, /\.hmenu-links \.hmenu-item\.full \{ grid-column: 1 \/ -1; justify-content: center; \}/, '提交 Issue 独占整行避免奇数空格');
-  assert.match(panel, /\.hmenu-links \.hmenu-item\.danger \{ grid-column: 1 \/ -1;/, '重启按钮独占整行，危险操作不与普通链接并排');
+  assert.match(hmenu, /id="hm-update"[\s\S]*?id="changelog-brief-btn"[\s\S]*?<div class="hmenu-links">[\s\S]*?id="hm-home"[\s\S]*?id="hm-feishu"[\s\S]*?id="feedback-btn"[\s\S]*?<\/div>[\s\S]*?<div class="hmenu-group hmenu-actions">[\s\S]*?id="hm-restart"/,
+    '关于区应为列表行（检查更新/更新日志）+ 3 列链接轻胶囊（项目主页/飞书交流群/提交 Issue）+ 底部独立重启操作');
+  assert.match(panel, /\.hmenu-links \{ display: grid; grid-template-columns: repeat\(3, minmax\(0, 1fr\)\);/, '三项外部/反馈链接应排成 3 列紧凑轻胶囊');
+  assert.match(panel, /\.hmenu-links \.hmenu-item \{[\s\S]{0,120}flex-direction: row;/, '3 列轻胶囊应保持图标与短文案单排横排');
+  assert.match(panel, /\.hmenu-item\.hmenu-restart \{[\s\S]{0,220}background: transparent;/, '重启按钮默认应为克制弱描边，不再使用通栏红底色块');
+  assert.match(panel, /\.hmenu-item\.hmenu-restart:hover \{[\s\S]{0,120}color: var\(--hmenu-restart-hover-fg\);/, '重启按钮悬停时使用低饱和柔红提示破坏性操作');
+  assert.match(panel, /class="hmenu-disclaimer"/, '底部免责声明应使用精简均衡样式');
+  assert.match(panel, /const isNonRelease = isPrerelease \|\| Boolean\(b && b\.channel && b\.channel !== 'release'\) \|\| Boolean\(b && b\.dirty\);/, '正式版只留版本号，测试/开发构建同行追加短哈希');
   assert.match(panel, /withIcon\('hm-comp-mgr', I\.tune\)/);
   assert.match(panel, /withIcon\('hm-feishu', I\.feishu\)/);
 });
