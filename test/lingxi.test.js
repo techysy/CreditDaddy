@@ -127,8 +127,8 @@ test('面板挂点：cookie 会话线跳 #free、添加弹窗改引导账号会�
   assert.ok(/function goView\(v\) \{\r?\n  v = entryView\(v\);/.test(panel), 'goView 未归一化 → hash 直达 #lingxi 仍空白');
   const add = /function openAdd\(product\) \{[\s\S]*?\n  const isLoomy/.exec(panel);
   assert.ok(add, 'openAdd 未找到');
-  assert.ok(/if \(COOKIE_SESSION_PRODUCTS\.has\(product\)\) \{[\s\S]*?goView\('free'\)[\s\S]*?return;/.test(add[0]), '添加弹窗没引导到账号会话页');
+  assert.ok(/if \(COOKIE_SESSION_PRODUCTS\.has\(product\)\) \{[\s\S]*?goView\('free'\)[\s\S]*?return;/.test(add[0]), '添加弹窗没引导到网页会话页');
   assert.ok(!/添加账号 → 网页登录/.test(panel), '灵犀空态仍误导去添加账号的网页登录页签');
   const dict = JSON.parse(fs.readFileSync(path.join(root, 'src/i18n/en.json'), 'utf8'));
-  assert.ok(Object.keys(dict).some((k) => k.startsWith('请到「账号会话」页点')), '引导文案缺词典 key');
+  assert.ok(Object.keys(dict).some((k) => k.startsWith('请到「网页会话」页点')), '引导文案缺词典 key');
 });

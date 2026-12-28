@@ -120,7 +120,7 @@ export function buildXiaomiMimoQuotaPayload(account, liveData = null) {
       payload: {
         provider: 'xiaomi-mimo',
         label: String(account?.name || '').trim() || `Xiaomi MiMo (UID: ${userId})`,
-        message: liveData.error || t('小米控制台会话已失效，请在 CreditDaddy「账号会话」页重新登录捕获'),
+        message: liveData.error || t('小米控制台会话已失效，请在 CreditDaddy「网页会话」页重新登录捕获'),
       },
     };
   }
@@ -199,7 +199,7 @@ export function buildXiaomiMimoQuotaPayload(account, liveData = null) {
     }
     payload.quotas = quotas;
   } else {
-    payload.message = liveData?.error || t('小米控制台会话已失效，请在 CreditDaddy「账号会话」页重新登录捕获');
+    payload.message = liveData?.error || t('小米控制台会话已失效，请在 CreditDaddy「网页会话」页重新登录捕获');
   }
 
   return { source: cleanSource, payload };

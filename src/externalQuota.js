@@ -89,7 +89,7 @@ export function buildTokenHarborPayload(accounts, { now = Date.now() } = {}) {
     payload.plan = 'Free Tier';
     if (failed) payload.label = t('Token Harbor Free（{n} 个会话读取失败）', { n: failed }).slice(0, 100);
   } else {
-    payload.message = t('Token Harbor 账号会话失效或未捕获，请在 CreditDaddy「账号会话」页重新登录捕获');
+    payload.message = t('Token Harbor 账号会话失效或未捕获，请在 CreditDaddy「网页会话」页重新登录捕获');
   }
   assertScalarOnly(payload, 'tokenharbor');
   return payload;

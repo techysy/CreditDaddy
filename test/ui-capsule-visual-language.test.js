@@ -284,3 +284,34 @@ test('网页会话紧凑卡片与站点显隐管理弹窗（m-free-sites）：�
   assert.match(panel, /\.free-acc-list\.is-multi\s*\{[^}]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/, '超过 2 个账号时应切为 2×2 紧凑网格');
   assert.match(panel, /rows\.length > 2 \? 'free-acc-list is-multi' : 'free-acc-list'/);
 });
+
+test('产品线开关方案 B（#m-comp-mgr + #m-comp-onboard）：ap-mask/ap-modal、独立开关与拖拽把手、统一网页会话', () => {
+  const panel = fs.readFileSync(path.join(ROOT, 'src/panel.html'), 'utf8');
+  for (const id of ['m-comp-mgr', 'm-comp-onboard']) {
+    assert.ok(panel.includes(`<div class="mask ap-mask" id="${id}">`), `${id} 必须带 ap-mask`);
+    const slice = panel.slice(panel.indexOf(`id="${id}"`), panel.indexOf(`id="${id}"`) + 180);
+    assert.match(slice, /class="modal ap-modal"/, `${id} 必须带 ap-modal`);
+    assert.match(panel, new RegExp(`#${id} \\.modal-title`), `${id} 标题栏应拉通到边并带底边`);
+  }
+  assert.match(panel, /#m-comp-mgr \.modal,\s*#m-comp-onboard \.modal\s*\{[^}]*width:\s*min\(820px,/, '弹窗宽度应采用方案 B 的大尺寸居中规格');
+  assert.match(panel, /id="btn-comp-mgr-open"/, '设置页应提供独立弹窗入口按钮');
+  assert.match(panel, /id="cm-search"/, '管理弹窗应提供搜索框');
+  assert.match(panel, /data-cm-filter="checkin"/, '管理弹窗应提供筛选胶囊');
+  assert.match(panel, /id="cm-enable-all"/, '管理弹窗应提供全部开启按钮');
+  assert.match(panel, /id="cm-reset-default"/, '管理弹窗应提供恢复默认按钮');
+  assert.match(panel, /data-drag-comp-mgr="/, '拖拽把手应独立于开关');
+  assert.match(panel, /data-comp-mgr-toggle="/, '显隐开关应独立于拖拽把手');
+  assert.match(panel, /function updateCompMgrCardInPlace\(/, '切换开关应原地更新单卡不丢滚动位置');
+  // 统一网页会话文案（不再显示旧称「账号会话」）
+  assert.match(panel, /\{ id: 'free', label: '网页会话' \}/, 'COMPONENTS 中 free 标签应为「网页会话」');
+  assert.match(panel, /<button data-view="free" title="网页会话">/, '导航标题应为「网页会话」');
+  assert.match(panel, /<label data-i18n="网页会话">网页会话<\/label>/, '10Router 账号管理弹窗标签应为「网页会话」');
+  assert.ok(!/避免首次安装时 17 个入口铺满面板/.test(panel), '首次引导文案不应再停在旧表述');
+  // 既有持久化契约不得破坏
+  assert.match(panel, /const HIDDEN_COMP_KEY = 'qd_hidden_components';/);
+  assert.match(panel, /const COMP_ORDER_KEY = 'qd_comp_order';/);
+  assert.match(panel, /const ONBOARD_KEY = 'qd_comp_onboarded';/);
+  // QwenWork 双款图标须覆盖 glass-light / glass-dark / gruvbox / nord / dracula 全部 9 套主题
+  assert.match(panel, /html\[data-theme="glass-light"\] \.qw-icon-light,/);
+  assert.match(panel, /html\[data-theme="glass-dark"\] \.qw-icon-dark\s*\{/);
+});

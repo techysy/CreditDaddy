@@ -329,7 +329,7 @@ export function buildRiverQuotaPayload(account, liveData = null) {
       payload: {
         provider: 'river',
         label: (nameStr || (email ? `River AI (${email})` : 'River AI')).slice(0, 100),
-        message: liveData.error || t('River 控制台会话已失效，请在 CreditDaddy「账号会话」页重新登录捕获'),
+        message: liveData.error || t('River 控制台会话已失效，请在 CreditDaddy「网页会话」页重新登录捕获'),
       },
     };
   }
@@ -365,7 +365,7 @@ export function buildRiverQuotaPayload(account, liveData = null) {
       },
     };
   } else {
-    payload.message = liveData?.error || t('River 控制台会话已失效，请在 CreditDaddy「账号会话」页重新登录捕获');
+    payload.message = liveData?.error || t('River 控制台会话已失效，请在 CreditDaddy「网页会话」页重新登录捕获');
   }
 
   return { source, payload };

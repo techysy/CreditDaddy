@@ -522,7 +522,7 @@
   .dot.on { background: var(--ok); opacity: 1; box-shadow: 0 0 5px var(--ok); }
   .dot.pulse { animation: dot-pulse 2.2s ease-out infinite; }
   @keyframes dot-pulse { 0% { box-shadow: 0 0 0 0 rgba(46, 229, 157, .45); } 70% { box-shadow: 0 0 0 5px transparent; } 100% { box-shadow: 0 0 0 0 transparent; } }
-  /* 账号会话账号行探活灯：绿=上次重探通过；黄=探测失败（网络/结构变化，旧数字仍挂着）；
+  /* 网页会话账号行探活灯：绿=上次重探通过；黄=探测失败（网络/结构变化，旧数字仍挂着）；
      红=会话失效（401/403，需要重新登录捕获） */
   .dot.probe-warn { background: var(--warn, #f59e0b); opacity: 1; box-shadow: 0 0 5px var(--warn, #f59e0b); }
   .dot.probe-dead { background: #f56d7d; opacity: 1; box-shadow: 0 0 5px #f56d7d; }
@@ -708,6 +708,80 @@
   .fs-summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; font-size: 12px; color: var(--text-2); }
   .fs-summary-acts { display: flex; align-items: center; gap: 6px; flex: none; }
   .fs-summary-acts .btn { padding: 3px 9px; font-size: 11.5px; }
+
+  /* 产品线与组件管理弹窗（方案 B：大尺寸居中 ap-modal）+ 首次启动组件引导复用 */
+  .cm-entry { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border-radius: 11px; background: var(--tertiary); border: 1px solid var(--border-subtle); }
+  .cm-entry-info { min-width: 0; flex: 1 1 200px; display: flex; flex-direction: column; gap: 2px; }
+  .cm-entry-stat { font-size: 13px; font-weight: 650; color: var(--text); font-variant-numeric: tabular-nums; }
+  .cm-entry-sub { font-size: 11.5px; color: var(--text-3); line-height: 1.45; }
+  #m-comp-mgr .modal, #m-comp-onboard .modal { width: min(820px, calc(100vw - 32px)); max-height: min(680px, calc(100vh - 56px)); overflow: hidden; display: flex; flex-direction: column; }
+  .cm-title-left { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+  .cm-stat-pill { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 999px; font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; background: rgba(0, 0, 0, .06); color: var(--text-2); white-space: nowrap; }
+  html[data-theme="dark"] .cm-stat-pill,
+  html[data-theme="gruvbox"] .cm-stat-pill,
+  html[data-theme="nord"] .cm-stat-pill,
+  html[data-theme="dracula"] .cm-stat-pill,
+  html[data-theme="glass-dark"] .cm-stat-pill { background: rgba(255, 255, 255, .12); color: var(--text-2); }
+  html[data-theme="brutal"] .cm-stat-pill { background: #fff3c4; border: 1px solid #14131a; color: #14131a; }
+  .cm-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; flex: none; }
+  .cm-search-wrap { flex: 1 1 180px; min-width: 150px; max-width: 240px; }
+  .cm-search-wrap .input { padding: 6px 10px; font-size: 12px; border-radius: 999px; }
+  .cm-filters { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+  .cm-filter { border: 1px solid var(--border-subtle); background: var(--hover); color: var(--text-2); font-size: 11.5px; font-weight: 600; padding: 4px 10px; border-radius: 999px; cursor: pointer; transition: all .15s; white-space: nowrap; }
+  .cm-filter:hover { color: var(--text); border-color: var(--border-strong); }
+  .cm-filter.active { background: var(--btn-bg); color: var(--btn-fg); border-color: var(--btn-bg); }
+  .cm-batch { display: inline-flex; align-items: center; gap: 6px; flex: none; margin-left: auto; }
+  .cm-batch .btn { padding: 4px 10px; font-size: 11.5px; height: 27px; }
+  .cm-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 2px 3px 2px 1px; }
+  .cm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(228px, 1fr)); gap: 8px; align-content: start; }
+  .cm-card { display: flex; align-items: center; gap: 8px; padding: 9px 10px; border-radius: 12px; background: var(--ap-card-bg); border: 1px solid var(--ap-card-border); min-width: 0; transition: border-color .15s, opacity .15s, box-shadow .15s; }
+  .cm-card[hidden] { display: none; }
+  .cm-card:hover { border-color: var(--border-strong); }
+  .cm-card.is-off .cm-ico-box, .cm-card.is-off .cm-info { opacity: .52; filter: grayscale(.65); }
+  .cm-card.dragging { opacity: .38; }
+  .cm-card.drop-before { box-shadow: -3px 0 0 0 var(--ok); }
+  .cm-card.drop-after { box-shadow: 3px 0 0 0 var(--ok); }
+  html[data-theme="brutal"] .cm-card { border-width: 1.5px; border-color: #14131a; }
+  html[data-theme="brutal"] .cm-card:hover { box-shadow: 2px 2px 0 0 #14131a; }
+  .cm-grip { flex: none; width: 16px; height: 28px; display: inline-flex; align-items: center; justify-content: center; color: var(--text-3); cursor: grab; border-radius: 5px; margin-left: -3px; }
+  .cm-grip:hover { color: var(--text); background: var(--hover); }
+  .cm-grip:active { cursor: grabbing; }
+  .cm-grip svg { width: 13px; height: 13px; pointer-events: none; }
+  .cm-ico-box { flex: none; width: 28px; height: 28px; border-radius: 7px; display: inline-flex; align-items: center; justify-content: center; overflow: hidden; background: var(--hover); }
+  .cm-ico { width: 24px; height: 24px; border-radius: 6px; object-fit: contain; display: block; }
+  .cm-ico-svg { width: 26px; height: 26px; display: block; }
+  .cm-info { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+  .cm-name-line { display: flex; align-items: center; gap: 5px; min-width: 0; }
+  .cm-name { font-size: 12.5px; font-weight: 650; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cm-name-line .badge { flex: none; padding: 1px 5px; font-size: 9.5px; line-height: 1.3; }
+  .cm-meta { display: flex; align-items: center; gap: 5px; min-width: 0; flex-wrap: nowrap; }
+  .cm-cap, .cm-cnt { font-size: 10px; line-height: 1.35; padding: 1px 5px; border-radius: 5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .cm-cap { background: rgba(0, 0, 0, .055); color: var(--text-3); }
+  .cm-cap.is-checkin { background: rgba(16, 185, 129, .12); color: #047857; }
+  .cm-cap.is-agg { background: rgba(59, 130, 246, .12); color: #1d4ed8; }
+  html[data-theme="dark"] .cm-cap,
+  html[data-theme="gruvbox"] .cm-cap,
+  html[data-theme="nord"] .cm-cap,
+  html[data-theme="dracula"] .cm-cap,
+  html[data-theme="glass-dark"] .cm-cap { background: rgba(255, 255, 255, .08); color: var(--text-3); }
+  html[data-theme="dark"] .cm-cap.is-checkin,
+  html[data-theme="gruvbox"] .cm-cap.is-checkin,
+  html[data-theme="nord"] .cm-cap.is-checkin,
+  html[data-theme="dracula"] .cm-cap.is-checkin,
+  html[data-theme="glass-dark"] .cm-cap.is-checkin { background: rgba(46, 229, 157, .16); color: #5eead4; }
+  html[data-theme="dark"] .cm-cap.is-agg,
+  html[data-theme="gruvbox"] .cm-cap.is-agg,
+  html[data-theme="nord"] .cm-cap.is-agg,
+  html[data-theme="dracula"] .cm-cap.is-agg,
+  html[data-theme="glass-dark"] .cm-cap.is-agg { background: rgba(96, 165, 250, .18); color: #93c5fd; }
+  .cm-cnt { color: var(--text-3); }
+  .cm-cnt.has-acc { color: var(--text-2); font-weight: 600; }
+  .cm-sw { flex: none; display: inline-flex; align-items: center; cursor: pointer; }
+  .cm-sw input[type="checkbox"].tz:not(:checked) { background: color-mix(in srgb, var(--text-3) 34%, transparent); }
+  .cm-empty { grid-column: 1 / -1; text-align: center; padding: 28px 12px; font-size: 12.5px; color: var(--text-3); }
+  .cm-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border-subtle); flex: none; }
+  .cm-foot .hint { margin: 0; font-size: 11.5px; }
+  html[data-theme="brutal"] .cm-foot { border-top: 1.5px solid #14131a; }
   .fs-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; width: 100%; box-sizing: border-box; padding: 6px 10px; border-radius: 10px; background: var(--ap-card-bg); border: 1px solid var(--ap-card-border); transition: opacity .15s, border-color .15s; cursor: pointer; }
   .fs-row:hover { border-color: var(--border-strong); }
   .fs-row.is-hidden .fs-main { opacity: .62; }
@@ -906,14 +980,15 @@
      整窗滚动模态，标题拉通到边并加底边，和外观弹窗头部同一节奏。必须排在 .modal-title 之后才能盖住它的 margin-bottom。 */
   #m-donate .modal-title, #m-announcements .modal-title,
   #m-dialog .modal-title, #m-pool .modal-title, #m-pick .modal-title, #m-google .modal-title,
-  #m-free-sites .modal-title {
+  #m-free-sites .modal-title, #m-comp-mgr .modal-title, #m-comp-onboard .modal-title {
     margin: -16px -18px 12px; padding: 13px 14px 12px 18px;
     border-bottom: 1px solid var(--border-subtle);
   }
   html[data-theme="brutal"] #m-donate .modal-title, html[data-theme="brutal"] #m-announcements .modal-title,
   html[data-theme="brutal"] #m-dialog .modal-title, html[data-theme="brutal"] #m-pool .modal-title,
   html[data-theme="brutal"] #m-pick .modal-title, html[data-theme="brutal"] #m-google .modal-title,
-  html[data-theme="brutal"] #m-free-sites .modal-title { border-bottom: 1.5px solid #14131a; }
+  html[data-theme="brutal"] #m-free-sites .modal-title, html[data-theme="brutal"] #m-comp-mgr .modal-title,
+  html[data-theme="brutal"] #m-comp-onboard .modal-title { border-bottom: 1.5px solid #14131a; }
   .modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
   .close { border: none; background: none; color: var(--text-3); font-size: 16px; cursor: pointer; padding: 2px 6px; border-radius: 6px; }
   .close:hover { background: var(--hover); color: var(--text); }
@@ -976,10 +1051,24 @@
      ⚠ 必须 !important：hide 规则 (0,1,0) 会被 .nav .nav-mark-img / .dot.prod-mark-img 的
      display (0,2,0) 覆盖（test.1 真机两图并排事故），show 规则按上下文回写各自的 display 值 */
   .qw-icon-light, .qw-icon-dark { display: none !important; }
-  html[data-theme="dark"] .qw-icon-dark, html[data-theme="brutal"] .qw-icon-dark { display: block !important; }
-  html[data-theme="light"] .qw-icon-light, html:not([data-theme]) .qw-icon-light { display: block !important; }
-  html[data-theme="dark"] .dot.qw-icon-dark, html[data-theme="brutal"] .dot.qw-icon-dark { display: inline-block !important; }
-  html[data-theme="light"] .dot.qw-icon-light, html:not([data-theme]) .dot.qw-icon-light { display: inline-block !important; }
+  html[data-theme="dark"] .qw-icon-dark,
+  html[data-theme="brutal"] .qw-icon-dark,
+  html[data-theme="gruvbox"] .qw-icon-dark,
+  html[data-theme="nord"] .qw-icon-dark,
+  html[data-theme="dracula"] .qw-icon-dark,
+  html[data-theme="glass-dark"] .qw-icon-dark { display: block !important; }
+  html[data-theme="light"] .qw-icon-light,
+  html[data-theme="glass-light"] .qw-icon-light,
+  html:not([data-theme]) .qw-icon-light { display: block !important; }
+  html[data-theme="dark"] .dot.qw-icon-dark,
+  html[data-theme="brutal"] .dot.qw-icon-dark,
+  html[data-theme="gruvbox"] .dot.qw-icon-dark,
+  html[data-theme="nord"] .dot.qw-icon-dark,
+  html[data-theme="dracula"] .dot.qw-icon-dark,
+  html[data-theme="glass-dark"] .dot.qw-icon-dark { display: inline-block !important; }
+  html[data-theme="light"] .dot.qw-icon-light,
+  html[data-theme="glass-light"] .dot.qw-icon-light,
+  html:not([data-theme]) .dot.qw-icon-light { display: inline-block !important; }
   .am-ch-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
   .am-ch-card { border: 1px solid var(--border-subtle); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; background: var(--surface); }
   .dot.prod-mark-img { width: 20px; height: 20px; border-radius: 5px; flex-shrink: 0; display: inline-block; object-fit: contain; vertical-align: middle; }
@@ -1451,7 +1540,7 @@
     <button data-view="lobsterai" title="LobsterAI"><img src="data:image/png;base64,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" class="nav-mark-img" alt="LobsterAI"><span class="cnt" id="cnt-lobsterai">0</span></button>
 
     <button data-view="xiaohuanxiong" title="办公小浣熊"><img src="data:image/png;base64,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" class="nav-mark-img" alt="办公小浣熊"><span class="cnt" id="cnt-xiaohuanxiong">0</span></button>
-    <button data-view="free" title="账号会话"><svg viewBox="0 0 24 24" class="nav-mark"><rect width="24" height="24" rx="6" fill="#141416"/><path d="M6.5 8l4 4-4 4M12.5 16h5" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg><span class="cnt" id="cnt-free">0</span></button>
+    <button data-view="free" title="网页会话"><svg viewBox="0 0 24 24" class="nav-mark"><rect width="24" height="24" rx="6" fill="#141416"/><path d="M6.5 8l4 4-4 4M12.5 16h5" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg><span class="cnt" id="cnt-free">0</span></button>
     <button data-view="tenrouter" title="10Router"><svg viewBox="0 0 24 24" class="nav-mark"><defs><linearGradient id="tr-nav-g" x1="0" y1="0" x2="0" y2="24" gradientUnits="userSpaceOnUse"><stop stop-color="#F97815"/><stop offset="1" stop-color="#C2590A"/></linearGradient></defs><rect width="24" height="24" rx="6" fill="url(#tr-nav-g)"/><text x="12" y="17" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="800" fill="#fff" text-anchor="middle">10</text></svg><span class="cnt" id="cnt-tenrouter">–</span></button>
   </nav>
 
@@ -1536,6 +1625,13 @@
           <span id="xhx-actions" style="display:none">
             <button class="btn" id="xhx-plan"></button>
             <button class="btn" id="xhx-act-btn" data-note="xiaohuanxiong"></button>
+            <button class="btn" id="xhxt-open" style="display:none"></button>
+          </span>
+          <span id="lb-actions" style="display:none">
+            <button class="btn" id="lbt-open" style="display:none"></button>
+          </span>
+          <span id="ag-actions" style="display:none">
+            <button class="btn" id="agt-open" style="display:none"></button>
           </span>
           <span id="w-actions" style="display:none">
             <button class="btn" id="wt-act" title="领取临时活动（额外补偿 / 首月赠礼），用已存凭据批量领，免逐个网页点击"></button>
@@ -1550,7 +1646,7 @@
     </div>
   </section>
 
-  <!-- 账号会话：Token Harbor / 小米 MiMo 等网页控制台与登录态资产 -->
+  <!-- 网页会话：Token Harbor / 小米 MiMo 等网页控制台与登录态资产 -->
   <section class="view" id="view-free">
     <div class="panel">
       <div class="toolbar">
@@ -1940,16 +2036,44 @@
   </div>
 </div>
 
-<!-- 首次启动组件引导（新装机只弹一次）：默认只展示常用 5 条产品线，让用户勾选自己要用的；
+<!-- 首次启动组件引导（新装机只弹一次）：默认只展示 8 个常用组件，让用户勾选自己要用的；
      选择落 qd_hidden_components + qd_comp_onboarded，此后完全尊重手动调整。 -->
-<div class="mask" id="m-comp-onboard">
-  <div class="modal" style="width:560px">
-    <div class="modal-title"><span data-i18n="选择你要使用的产品线">选择你要使用的产品线</span></div>
-    <div class="hint" style="line-height:1.7;margin-bottom:10px" data-i18n="默认先展示最常用的几条产品线，避免首次安装时 17 个入口铺满面板。勾选你要用的，之后随时可在右上角「面板设置 → 组件与排序」里调整；添加账号时也会自动开启对应产品线。">默认先展示最常用的几条产品线，避免首次安装时 17 个入口铺满面板。勾选你要用的，之后随时可在右上角「面板设置 → 组件与排序」里调整；添加账号时也会自动开启对应产品线。</div>
-    <div class="comp-chips" id="onboard-chips" style="padding:10px;border:1px solid var(--border-subtle);border-radius:10px"></div>
-    <div class="modal-actions">
-      <button class="btn" id="onboard-reset">恢复默认</button>
+<div class="mask ap-mask" id="m-comp-onboard">
+  <div class="modal ap-modal" role="dialog" aria-labelledby="comp-onboard-title">
+    <div class="modal-title"><span class="cm-title-left"><span id="comp-onboard-title" data-i18n="选择你要使用的产品线">选择你要使用的产品线</span><span class="cm-stat-pill" id="onboard-stat"></span></span></div>
+    <div class="hint" style="line-height:1.65;margin-bottom:10px;flex:none" data-i18n="默认先展示 8 个常用组件，避免首次安装入口过满。勾选你要用的，之后随时可在右上角「面板设置 → 组件与排序」里调整或拖动排序；添加账号时也会自动开启对应产品线。">默认先展示 8 个常用组件，避免首次安装入口过满。勾选你要用的，之后随时可在右上角「面板设置 → 组件与排序」里调整或拖动排序；添加账号时也会自动开启对应产品线。</div>
+    <div class="cm-scroll"><div class="cm-grid" id="onboard-chips"></div></div>
+    <div class="cm-foot">
+      <button class="btn" id="onboard-reset" data-i18n="恢复默认">恢复默认</button>
       <button class="btn primary" id="onboard-ok" data-i18n="完成">完成</button>
+    </div>
+  </div>
+</div>
+
+<!-- 产品线与组件管理弹窗（方案 B：大尺寸居中模态窗，沿用 ap-mask + ap-modal） -->
+<div class="mask ap-mask" id="m-comp-mgr">
+  <div class="modal ap-modal" role="dialog" aria-labelledby="comp-mgr-title">
+    <div class="modal-title">
+      <span class="cm-title-left"><span id="comp-mgr-title" data-i18n="产品线与组件管理">产品线与组件管理</span><span class="cm-stat-pill" id="cm-stat"></span></span>
+      <button class="close" data-close>✕</button>
+    </div>
+    <div class="cm-toolbar">
+      <div class="cm-search-wrap"><input class="input" id="cm-search" type="search" placeholder="搜索产品线…" data-i18n-placeholder="搜索产品线…" autocomplete="off" spellcheck="false"></div>
+      <div class="cm-filters" id="cm-filters">
+        <button type="button" class="cm-filter active" data-cm-filter="all" data-i18n="全部">全部</button>
+        <button type="button" class="cm-filter" data-cm-filter="on" data-i18n="已启用">已启用</button>
+        <button type="button" class="cm-filter" data-cm-filter="off" data-i18n="未启用">未启用</button>
+        <button type="button" class="cm-filter" data-cm-filter="checkin" data-i18n="支持签到">支持签到</button>
+      </div>
+      <div class="cm-batch">
+        <button type="button" class="btn" id="cm-enable-all" data-i18n="全部开启">全部开启</button>
+        <button type="button" class="btn" id="cm-reset-default" data-i18n="恢复默认">恢复默认</button>
+      </div>
+    </div>
+    <div class="cm-scroll" id="cm-scroll"><div class="cm-grid" id="cm-list"></div></div>
+    <div class="cm-foot">
+      <span class="hint" data-i18n="改动实时生效；按住左侧把手可拖动排序（与仪表盘及标签栏同步）。">改动实时生效；按住左侧把手可拖动排序（与仪表盘及标签栏同步）。</span>
+      <button type="button" class="btn primary" data-close data-i18n="完成">完成</button>
     </div>
   </div>
 </div>
@@ -2023,7 +2147,7 @@
   </div>
 </div>
 
-<!-- 10Router 账号管理：账号同步 + 账号会话 Cookie 捕获（原「Cookie 会话」按钮与「设置」里的账号同步合并） -->
+<!-- 10Router 账号管理：账号同步 + 网页会话 Cookie 捕获（原「Cookie 会话」按钮与「设置」里的账号同步合并） -->
 <div class="mask" id="m-am">
   <div class="modal">
     <div class="modal-title"><span data-i18n="账号管理">账号管理</span><button class="close" data-close>✕</button></div>
@@ -2036,7 +2160,7 @@
       </div>
       <div style="margin-top:10px" id="am-sync-channels"></div>
     </div>
-    <div class="field" style="margin-top:14px"><label data-i18n="账号会话">账号会话</label>
+    <div class="field" style="margin-top:14px"><label data-i18n="网页会话">网页会话</label>
       <div class="hint" data-i18n="为「额度只在网页 dashboard」的供应商捕获登录会话(cookie),同步给 10Router 点亮配额卡片;凭据全程只存本机(账号库加密)。">为「额度只在网页 dashboard」的供应商捕获登录会话(cookie),同步给 10Router 点亮配额卡片;凭据全程只存本机(账号库加密)。</div>
       <div id="cookie-sites-body" style="margin-top:10px;display:grid;gap:8px"></div>
     </div>
@@ -2052,7 +2176,7 @@
     <div class="modal-actions"><button class="btn" data-close>取消</button><button class="btn" id="dlg-alt" style="display:none">备选</button><button class="btn primary" id="dlg-ok" data-i18n="确定">确定</button></div>
   </div>
 </div>
-<!-- 会话池（账号会话站点的多登录槽管理） -->
+<!-- 会话池（网页会话站点的多登录槽管理） -->
 <div class="mask ap-mask" id="m-pool">
   <div class="modal ap-modal sm">
     <div class="modal-title"><span id="pool-title"></span><button class="close" data-close>✕</button></div>
@@ -2423,7 +2547,7 @@ const COMPONENTS = [
   { id: 'antigravity', label: 'Antigravity' },
   { id: 'lobsterai', label: 'LobsterAI' },
   { id: 'xiaohuanxiong', label: '办公小浣熊' },
-  { id: 'free', label: '账号会话' },
+  { id: 'free', label: '网页会话' },
   { id: 'tenrouter', label: '10Router' },
 ];
 // 捐赠二维码随日夜主题切换（顶层定义：applyTheme 的调用早于原块级定义，块内 function 不可达）
@@ -2780,7 +2904,7 @@ function accessNoticeHtml(what, note) {
 // 各加载链的失败原因（键 = 区块名）；渲染层据此区分「读不到」与「真的没有」
 state.loadErrors = {};
 function setLoadError(key, e) { if (e) state.loadErrors[key] = accessNote(e); else delete state.loadErrors[key]; renderAccessBanner(); }
-const LOAD_LABELS = { accounts: '账号列表', status: '运行状态', cookieSites: '账号会话站点', settings: '面板设置' };
+const LOAD_LABELS = { accounts: '账号列表', status: '运行状态', cookieSites: '网页会话站点', settings: '面板设置' };
 /** 顶部横幅：当前所有「读不到」的区块合成一条（10Router 页内有整块提示，故该页不叠横幅）。 */
 function accessBannerHtml() {
   const keys = Object.keys(state.loadErrors);
@@ -2946,16 +3070,19 @@ const CLIENT_DIR_LINES = [
   ['zcode', 'ZCode'], ['qoder', 'Qoder'], ['qwenwork', 'QwenWork'], ['workbuddy', 'WorkBuddy'],
   ['mirasim', 'mirasim'], ['catpaw', '妙手'], ['trae', 'Trae'], ['minimax', 'MiniMax'],
   ['loomy', 'Loomy'], ['dumate', 'DuMate'], ['quwork', 'QuWork'], ['autoclaw', 'AutoClaw'], ['doubao', '豆包'],
+  ['lobsterai', 'LobsterAI'], ['antigravity', 'Antigravity'], ['xiaohuanxiong', '办公小浣熊'],
 ];
 const CLIENT_DIR_STATUS_KEY = {
   zcode: 'zcodeClient', qoder: 'qoderClient', qwenwork: 'qwenworkClient', workbuddy: 'workbuddyClient',
   mirasim: 'mirasimClient', catpaw: 'catpawClient', trae: 'traeClient', minimax: 'minimaxClient',
   loomy: 'loomyClient', dumate: 'dumateClient', quwork: 'quworkClient', autoclaw: 'autoclawClient', doubao: 'doubaoClient',
+  lobsterai: 'lobsteraiClient', antigravity: 'antigravityClient', xiaohuanxiong: 'xiaohuanxiongClient',
 };
 const CLIENT_DIR_PROVIDER_PREFIX = {
   zcode: 'zcode', qoder: 'qoder', qwenwork: 'qwenwork', workbuddy: 'workbuddy',
   mirasim: 'mirasim', catpaw: 'catpaw', trae: 'trae', minimax: 'minimax',
   loomy: 'loomy', dumate: 'dumate', quwork: 'quwork', autoclaw: 'autoclaw', doubao: 'doubao',
+  lobsterai: 'lobsterai', antigravity: 'antigravity', xiaohuanxiong: 'xiaohuanxiong',
 };
 // 线 id → 该线是否有账号（provider 前缀匹配：qoder-cn/trae-intl/autoclaw-cn 都算本线）
 const hasLineAccount = (id) => (state.accounts || []).some((a) => String(a.provider || '').startsWith(CLIENT_DIR_PROVIDER_PREFIX[id]));
@@ -3998,11 +4125,11 @@ const EMPTY_TIP = {
   trae: '还没有 Trae 账号。<br>点「添加账号 → 本机导入」可读取本机 Trae 客户端当前登录的账号（本地解密 storage.json 凭据，token 不出本机），或用「浏览器登录」走官方授权码流程直接添加（无需客户端）。多账号可混合两种方式逐个添加。',
   minimax: '还没有 MiniMax 账号。<br>点「添加账号 → 本机导入」可读取本机 MiniMax Code 客户端当前登录的账号，或用浏览器登录 / 粘贴 Bearer Token 添加。',
   loomy: '还没有 Loomy 账号。<br>点「添加账号 → 本机导入」可读取本机 Loomy 客户端当前登录的账号（支持 Loomy 2.0 ~/.loomy 本地解密，Token 有效期约 14 天），每日签到可领 5,000 积分，并可一键同步给 10Router 网关。',
-  dumate: '还没有 DuMate 账号。<br>点「添加账号 → 本机导入」可读取本机 DuMate 百度搭子客户端当前登录的账号（本地解密会话 Cookie，凭据不出本机）；或在「账号会话」页走浏览器登录个人版入口捕获。每日自动领取登录赠送积分，并可一键同步给 10Router 网关。',
+  dumate: '还没有 DuMate 账号。<br>点「添加账号 → 本机导入」可读取本机 DuMate 百度搭子客户端当前登录的账号（本地解密会话 Cookie，凭据不出本机）；或在「网页会话」页走浏览器登录个人版入口捕获。每日自动领取登录赠送积分，并可一键同步给 10Router 网关。',
   quwork: '还没有 QuWork 账号。<br>点「添加账号 → 本机导入」读取本机 QuWork 客户端（人人租 QurWork）当前登录的账号（本地只读 %APPDATA%\\qurwork-desktop\\qurwork-desktop.sqlite，凭据不出本机）。每日自动签到领积分，可查看/填写邀请码（订单号/积分兑换码/邀请码均可兑换），并可一键同步给 10Router 网关。',
-  meoo: '还没有 Meoo 账号。<br>到「账号会话」页点 Meoo 行的「网页版」登录 meoo.com（阿里云账号手机号 + 短信）后自动捕获，每日首登积分自动领取。',
+  meoo: '还没有 Meoo 账号。<br>到「网页会话」页点 Meoo 行的「网页版」登录 meoo.com（阿里云账号手机号 + 短信）后自动捕获，每日首登积分自动领取。',
   qwenwork: '还没有 QwenWork 账号。<br>点「添加账号 → 浏览器登录」走官方设备码授权（与 Qoder 同款流程，无需客户端）；或点「本机导入」读取本机 QwenWork 客户端已登录的账号（本地解密 auth-v2.dat，凭据不出本机）。登录即带快照，多账号可一键切换进客户端。',
-  lingxi: '还没有 WPS 灵犀账号。<br>到「账号会话」页点灵犀行的「网页版」登录 lingxi.kdocs.cn（WPS 账号），或用「粘贴捕获」导入浏览器会话。灵犀每日签到按全局自动签到轮执行（+100 灵点，七天一轮第七天 200）。',
+  lingxi: '还没有 WPS 灵犀账号。<br>到「网页会话」页点灵犀行的「网页版」登录 lingxi.kdocs.cn（WPS 账号），或用「粘贴捕获」导入浏览器会话。灵犀每日签到按全局自动签到轮执行（+100 灵点，七天一轮第七天 200）。',
   autoclaw: '还没有 AutoClaw 账号。<br>点「添加账号 → 本机导入」可读取本机 AutoClaw（智谱澳龙）客户端当前登录的账号（本地解密 %APPDATA%\\autoclaw\\auth.json，凭据不出本机）。国际版与国内版是两套独立账号体系，导入时按凭据自动归线；每日自动签到领积分，额度按积分账面显示。',
   antigravity: '还没有 Antigravity（反重力）账号。<br>点「添加账号 → 浏览器登录 → Antigravity」走 Google 官方授权，浏览器里登录你要查看的号；凭据只存在 CreditDaddy 本机，不同步给 10Router，也不用于任何登录测试。额度按模型族的 5 小时 / 每周窗口百分比展示。',
   lobsterai: '还没有 LobsterAI 账号。<br>点「添加账号 → 浏览器登录」在有道龙虾门户登录（手机号 / 网易邮箱 / 微信）。CD 不在你电脑上时，登录后浏览器会跳到打不开的 127.0.0.1 页面——把地址栏里完整地址粘回授权框即可。CD 自持登录凭据（约 30 天，自动续期），每日自动签到 +100 积分，可查看邀请码与邀请进度。',
@@ -4187,6 +4314,33 @@ function renderProd() {
       : T('小浣熊每日定时签到未排——点我选一个你电脑前的时间（早上 9 点或下班后 20 点）');
     $('xhx-act-btn').textContent = T('推荐活动');
     $('xhx-act-btn').title = T('每日积分签到、新人任务与邀请有礼（含我的邀请链接）');
+    const xc = (state.status && state.status.xiaohuanxiongClient) || {};
+    const canOpen = xc.installed && window.creditdaddy && typeof window.creditdaddy.openXiaohuanxiongClient === 'function';
+    $('xhxt-open').style.display = canOpen ? '' : 'none';
+    if (canOpen) {
+      $('xhxt-open').innerHTML = dot(xc.running === true, true) + T('打开客户端');
+      $('xhxt-open').title = xc.running ? T('办公小浣熊客户端运行中，点我唤到前台') : T('办公小浣熊客户端未运行，点我启动');
+    }
+  }
+  $('lb-actions').style.display = prod === 'lobsterai' ? 'contents' : 'none';
+  if (prod === 'lobsterai') {
+    const lb = (state.status && state.status.lobsteraiClient) || {};
+    const canOpen = lb.installed && window.creditdaddy && typeof window.creditdaddy.openLobsteraiClient === 'function';
+    $('lbt-open').style.display = canOpen ? '' : 'none';
+    if (canOpen) {
+      $('lbt-open').innerHTML = dot(lb.running === true, true) + T('打开客户端');
+      $('lbt-open').title = lb.running ? T('LobsterAI 客户端运行中，点我唤到前台') : T('LobsterAI 客户端未运行，点我启动');
+    }
+  }
+  $('ag-actions').style.display = prod === 'antigravity' ? 'contents' : 'none';
+  if (prod === 'antigravity') {
+    const ag = (state.status && state.status.antigravityClient) || {};
+    const canOpen = ag.installed && window.creditdaddy && typeof window.creditdaddy.openAntigravityClient === 'function';
+    $('agt-open').style.display = canOpen ? '' : 'none';
+    if (canOpen) {
+      $('agt-open').innerHTML = dot(ag.running === true, true) + T('打开客户端');
+      $('agt-open').title = ag.running ? T('Antigravity 客户端运行中，点我唤到前台') : T('Antigravity 客户端未运行，点我启动');
+    }
   }
   if (prod === 'autoclaw') {
     syncAcInviteCfgBtn();
@@ -4646,6 +4800,27 @@ document.addEventListener('click', async (e) => {
     try {
       const r = await window.creditdaddy.openQuworkClient();
       toast(r && r.ok ? T('已启动 QuWork 客户端') : (r && r.error) || T('无法打开 QuWork 客户端'), Boolean(r && r.ok));
+    } catch (err) { toast(String(err && err.message || err), false); }
+    return;
+  }
+  if (e.target.closest('#lbt-open')) {
+    try {
+      const r = await window.creditdaddy.openLobsteraiClient();
+      toast(r && r.ok ? T('已启动 LobsterAI 客户端') : (r && r.error) || T('无法打开 LobsterAI 客户端'), Boolean(r && r.ok));
+    } catch (err) { toast(String(err && err.message || err), false); }
+    return;
+  }
+  if (e.target.closest('#agt-open')) {
+    try {
+      const r = await window.creditdaddy.openAntigravityClient();
+      toast(r && r.ok ? T('已启动 Antigravity 客户端') : (r && r.error) || T('无法打开 Antigravity 客户端'), Boolean(r && r.ok));
+    } catch (err) { toast(String(err && err.message || err), false); }
+    return;
+  }
+  if (e.target.closest('#xhxt-open')) {
+    try {
+      const r = await window.creditdaddy.openXiaohuanxiongClient();
+      toast(r && r.ok ? T('已启动办公小浣熊客户端') : (r && r.error) || T('无法打开办公小浣熊客户端'), Boolean(r && r.ok));
     } catch (err) { toast(String(err && err.message || err), false); }
     return;
   }
@@ -5209,7 +5384,7 @@ function renderFreeSitesModal() {
   if (hideAllBtn) hideAllBtn.disabled = total === 0 || hiddenCount === total;
   if (!total) {
     list.innerHTML = state.loadErrors.cookieSites
-      ? accessNoticeHtml('读不到账号会话站点', state.loadErrors.cookieSites)
+      ? accessNoticeHtml('读不到网页会话站点', state.loadErrors.cookieSites)
       : T('<div class="muted-empty">暂无可捕获的供应商</div>');
     return;
   }
@@ -5255,7 +5430,7 @@ function renderFreePool() {
     syncFreeManageBtn(0);
     // 读不到 ≠ 没有站点：被 fail-closed 拒了不能渲染成「暂无可捕获的供应商」
     body.innerHTML = state.loadErrors.cookieSites
-      ? accessNoticeHtml('读不到账号会话站点', state.loadErrors.cookieSites)
+      ? accessNoticeHtml('读不到网页会话站点', state.loadErrors.cookieSites)
       : T('<div class="muted-empty">暂无可捕获的供应商</div>');
     return;
   }
@@ -5562,7 +5737,7 @@ function renderCookieSites() {
   const sites = state.cookieSites.filter((s) => !s.hideFromWebPage);
   if (!sites.length) {
     body.innerHTML = state.loadErrors.cookieSites
-      ? accessNoticeHtml('读不到账号会话站点', state.loadErrors.cookieSites)
+      ? accessNoticeHtml('读不到网页会话站点', state.loadErrors.cookieSites)
       : T('<div class="muted-empty">暂无可捕获的供应商</div>');
     return;
   }
@@ -5849,7 +6024,7 @@ $('btn-free-sync-10r')?.addEventListener('click', async () => {
     const failed = (r.results || []).filter((x) => x.status === 'failed');
     if (failed.length) toast(T('额度卡部分推送失败：') + failed.map((x) => x.source + '（' + x.error + '）').join('；'), false);
     else if ((r.results || []).length) toast(T('额度卡已推送到 10Router 配额页'), true);
-    else toast(T('没有可推送的额度卡（账号会话账号为空或推送开关已关闭）'), false);
+    else toast(T('没有可推送的额度卡（网页会话账号为空或推送开关已关闭）'), false);
   } catch (e) { toast(e.message, false); }
   btn.disabled = false;
 });
@@ -6213,7 +6388,7 @@ function renderTenrouter() {
   if (!state.cookieSites) loadCookieSites().then(() => { if (state.view === 'tenrouter') renderTenrouter(); });
 }
 
-/** 账号会话仪表盘卡：站点/会话计数 + 签到线今日进度（灵犀），点击进「账号会话」页。
+/** 网页会话仪表盘卡：站点/会话计数 + 签到线今日进度（灵犀），点击进「网页会话」页。
  *  进度由调用方（renderDash）算好传入——本函数在顶层，引用不到 renderDash 的局部变量
  *  （test.6 曾直接引用导致 ReferenceError、仪表盘半渲染卡首页）。 */
 function freeDashCard(lxProgress) {
@@ -6222,7 +6397,7 @@ function freeDashCard(lxProgress) {
   const rows = T('<span class="lbl">已捕获站点</span><span class="val">') + sites.length + '</span>'
     + T('<span class="lbl">会话总数</span><span class="val">') + sessions + '</span>'
     + T('<span class="lbl">今日领取</span><span class="val">') + (lxProgress ? lxProgress.done + ' / ' + lxProgress.total : T('暂无签到站点')) + '</span>';
-  return '<div class="prodcard" draggable="true" data-view="free"><div class="prod-head"><span class="prod-name"><svg viewBox="0 0 24 24" class="dot prod-mark-img"><rect width="24" height="24" rx="5" fill="#5B8DEF"/><circle cx="9" cy="14" r="3.2" fill="none" stroke="#fff" stroke-width="1.8"/><path d="M11.5 11.5 L17 6 M13.5 6h3.5v3.5" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg>账号会话</span>'
+  return '<div class="prodcard" draggable="true" data-view="free"><div class="prod-head"><span class="prod-name"><svg viewBox="0 0 24 24" class="dot prod-mark-img"><rect width="24" height="24" rx="5" fill="#5B8DEF"/><circle cx="9" cy="14" r="3.2" fill="none" stroke="#fff" stroke-width="1.8"/><path d="M11.5 11.5 L17 6 M13.5 6h3.5v3.5" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg>网页会话</span>'
     + '<span class="badge">' + sessions + T(' 个会话</span></span><span class="prod-go">查看') + I.chevRight + '</span></div><div class="prod-rows">' + rows + '</div></div>';
 }
 
@@ -8282,12 +8457,12 @@ function openAdd(product) {
     applyComponents();
   }
   // cookie 会话线（灵犀 / Meoo / 豆包）没有独立产品页，也没有 OAuth 设备码流程；
-  // 它们只能在「账号会话」页用「网页版 / 粘贴捕获」登录。这里只引导跳转，
+  // 它们只能在「网页会话」页用「网页版 / 粘贴捕获」登录。这里只引导跳转，
   // 不再打开一堆过滤后空白的页签（尤其是会回落到 Qoder 的「浏览器登录」）。
   if (COOKIE_SESSION_PRODUCTS.has(product)) {
     closeModal('m-add');
     if (state.view !== 'free') goView('free');
-    toast(T('请到「账号会话」页点 {name} 行的「网页版」或「粘贴捕获」登录', { name: prodLabel(product) }));
+    toast(T('请到「网页会话」页点 {name} 行的「网页版」或「粘贴捕获」登录', { name: prodLabel(product) }));
     return;
   }
   const isLoomy = product === 'loomy';
@@ -9274,18 +9449,151 @@ async function doSecAction(action) {
     } catch (e) { toast(e.message, false); }
   }
 }
+// ── 产品线与组件管理弹窗（方案 B）：图标 / 能力短标 / 账号数 / 独立开关 / 独立拖拽把手 ──
+state.compMgrFilter = 'all';
+state.compMgrQuery = '';
+function compIconHtml(id) {
+  if (id === 'free') {
+    return '<svg viewBox="0 0 24 24" class="cm-ico-svg"><rect width="24" height="24" rx="6" fill="#5B8DEF"/><circle cx="9" cy="14" r="3.2" fill="none" stroke="#fff" stroke-width="1.8"/><path d="M11.5 11.5 L17 6 M13.5 6h3.5v3.5" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg>';
+  }
+  if (id === 'tenrouter') {
+    return '<svg viewBox="0 0 24 24" class="cm-ico-svg"><defs><linearGradient id="tr-cm-g" x1="0" y1="0" x2="0" y2="24" gradientUnits="userSpaceOnUse"><stop stop-color="#F97815"/><stop offset="1" stop-color="#C2590A"/></linearGradient></defs><rect width="24" height="24" rx="6" fill="url(#tr-cm-g)"/><text x="12" y="17" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="800" fill="#fff" text-anchor="middle">10</text></svg>';
+  }
+  const img = prodIconImg(id, 'cm-ico');
+  if (img) return img;
+  const c = COMPONENTS.find((x) => x.id === id);
+  return '<span style="font-size:12px;font-weight:700;color:var(--text-2)">' + esc(String((c && c.label) || id).slice(0, 1).toUpperCase()) + '</span>';
+}
+function compCapability(id) {
+  if (CHECKIN_PRODUCTS.has(id)) return { cls: 'is-checkin', label: '每日签到' };
+  if (id === 'free' || id === 'tenrouter') return { cls: 'is-agg', label: '聚合' };
+  return { cls: 'is-mon', label: '仅监控' };
+}
+function compAccountCount(id) {
+  if (id === 'free') {
+    const sites = (state.cookieSites || []).filter((s) => s.disabled !== true);
+    const n = sites.reduce((sum, s) => sum + (s.accounts?.length || 0), 0);
+    return { count: n, text: n ? T('{n} 个会话', { n }) : T('暂无会话') };
+  }
+  if (id === 'tenrouter') {
+    const ok = Boolean(tr && tr.config && tr.config.configured);
+    return { count: ok ? 1 : 0, text: ok ? T('已接入') : T('未接入') };
+  }
+  const n = ofProduct(id).length;
+  return { count: n, text: n ? T('{n} 个账号', { n }) : T('暂无账号') };
+}
+function compMatchesMgrFilter(id) {
+  const c = COMPONENTS.find((x) => x.id === id);
+  if (!c) return false;
+  const on = compVisible(id);
+  const f = state.compMgrFilter || 'all';
+  if (f === 'on' && !on) return false;
+  if (f === 'off' && on) return false;
+  if (f === 'checkin' && !CHECKIN_PRODUCTS.has(id)) return false;
+  const q = String(state.compMgrQuery || '').trim().toLowerCase();
+  if (q) {
+    const hay = (String(c.label) + ' ' + String(T(c.label)) + ' ' + id).toLowerCase();
+    if (!hay.includes(q)) return false;
+  }
+  return true;
+}
+function compCardHtml(id, opts) {
+  const c = COMPONENTS.find((x) => x.id === id);
+  if (!c) return '';
+  const withGrip = !(opts && opts.onboard);
+  const on = compVisible(id);
+  const cap = compCapability(id);
+  const acc = compAccountCount(id);
+  const hidBadge = on ? '' : '<span class="badge fs-hid" data-cm-hid>' + T('已隐藏') + '</span>';
+  const toggleAttr = withGrip ? ('data-comp-mgr-toggle="' + id + '"') : ('data-onboard-comp="' + id + '"');
+  const hiddenAttr = (withGrip && !compMatchesMgrFilter(id)) ? ' hidden' : '';
+  return '<div class="cm-card' + (on ? '' : ' is-off') + '" data-comp-card="' + id + '"' + hiddenAttr + '>'
+    + (withGrip ? '<span class="cm-grip" draggable="true" data-drag-comp-mgr="' + id + '" title="' + esc(T('按住拖动调整顺序')) + '">' + I.grip + '</span>' : '')
+    + '<span class="cm-ico-box">' + compIconHtml(id) + '</span>'
+    + '<div class="cm-info">'
+    + '<div class="cm-name-line"><span class="cm-name" title="' + esc(T(c.label)) + '">' + esc(T(c.label)) + '</span>' + hidBadge + '</div>'
+    + '<div class="cm-meta"><span class="cm-cap ' + cap.cls + '">' + esc(T(cap.label)) + '</span>'
+    + '<span class="cm-cnt' + (acc.count > 0 ? ' has-acc' : '') + '">' + esc(acc.text) + '</span></div>'
+    + '</div>'
+    + '<label class="cm-sw" title="' + esc(T('切换显隐')) + '"><input type="checkbox" class="tz" ' + toggleAttr + (on ? ' checked' : '') + '></label>'
+    + '</div>';
+}
+function syncCompMgrStats() {
+  const total = state.compOrder.length;
+  const shown = state.compOrder.filter(compVisible).length;
+  const stat = $('cm-stat');
+  if (stat) stat.textContent = T('{shown} / {total} 已启用', { shown, total });
+  const enAll = $('cm-enable-all');
+  if (enAll) enAll.disabled = shown === total;
+  const rst = $('cm-reset-default');
+  if (rst) {
+    const isDefault = COMPONENTS.every((c) => compVisible(c.id) === DEFAULT_VISIBLE_COMP.includes(c.id));
+    rst.disabled = isDefault;
+  }
+}
+function updateCompMgrEmptyHint() {
+  const list = $('cm-list');
+  if (!list) return;
+  const anyVisible = state.compOrder.some(compMatchesMgrFilter);
+  let empty = list.querySelector('.cm-empty');
+  if (!anyVisible && !empty) {
+    empty = document.createElement('div');
+    empty.className = 'cm-empty';
+    empty.textContent = T('没有匹配的产品线');
+    list.appendChild(empty);
+  } else if (anyVisible && empty) {
+    empty.remove();
+  }
+}
+function updateCompMgrCardInPlace(id) {
+  const list = $('cm-list');
+  if (!list) return;
+  const card = list.querySelector('[data-comp-card="' + id + '"]');
+  if (!card) { renderCompMgr({ keepScroll: true }); return; }
+  const on = compVisible(id);
+  card.classList.toggle('is-off', !on);
+  card.hidden = !compMatchesMgrFilter(id);
+  const chk = card.querySelector('[data-comp-mgr-toggle]');
+  if (chk) chk.checked = on;
+  const nameLine = card.querySelector('.cm-name-line');
+  let hid = card.querySelector('[data-cm-hid]');
+  if (!on && !hid && nameLine) {
+    hid = document.createElement('span');
+    hid.className = 'badge fs-hid';
+    hid.setAttribute('data-cm-hid', '');
+    hid.textContent = T('已隐藏');
+    nameLine.appendChild(hid);
+  } else if (on && hid) {
+    hid.remove();
+  }
+  syncCompMgrStats();
+  updateCompMgrEmptyHint();
+}
+function renderCompMgr(opts) {
+  const list = $('cm-list');
+  if (!list) return;
+  const scroller = $('cm-scroll');
+  const prevTop = (opts && opts.keepScroll && scroller) ? scroller.scrollTop : 0;
+  list.innerHTML = state.compOrder.map((id) => compCardHtml(id)).join('');
+  syncCompMgrStats();
+  updateCompMgrEmptyHint();
+  document.querySelectorAll('#cm-filters .cm-filter').forEach((b) => {
+    b.classList.toggle('active', b.dataset.cmFilter === (state.compMgrFilter || 'all'));
+  });
+  if (scroller && opts && opts.keepScroll) scroller.scrollTop = prevTop;
+}
+function openCompMgrModal() {
+  if ($('m-settings')?.classList.contains('show')) closeModal('m-settings');
+  state.compMgrFilter = 'all';
+  state.compMgrQuery = '';
+  const qEl = $('cm-search');
+  if (qEl) qEl.value = '';
+  renderCompMgr();
+  openModal('m-comp-mgr');
+}
 function renderCompMenu() {
-  // 组件顺序横向 chips：一行放下全部产品，勾选 = 显隐，拖动 = 前后移（顺序与标签栏同步）
-  const compChips = state.compOrder.map((id) => {
-    const c = COMPONENTS.find((x) => x.id === id);
-    if (!c) return '';
-    const vis = compVisible(id);
-    return '<span class="comp-chip' + (vis ? '' : ' off') + '" draggable="true" data-drag-comp="' + id + '" data-comp-toggle="' + id + '"'
-      + ' title="' + T('点击切换显隐') + ' · ' + T('按住拖动调整顺序') + '">'
-      + T('<span class="drag-grip">') + I.grip + '</span>'
-      + '<span class="sort-name">' + esc(T(c.label)) + '</span>'
-      + '</span>';
-  }).join('');
+  const total = state.compOrder.length;
+  const shown = state.compOrder.filter(compVisible).length;
   const sortSections = PRODUCTS.filter((p) => compVisible(p.id) && ofProduct(p.id).length).map((p) => {
     const manual = state.cardOrder[p.id];
     const rows = sortedAccounts(p.id, ofProduct(p.id)).map((a) => '<span class="comp-chip" draggable="true" data-drag-acc="' + esc(a.id) + '" data-prod="' + p.id + '" title="' + esc(maskName(a.name || a.email || a.uid || a.id)) + '">'
@@ -9308,9 +9616,14 @@ function renderCompMenu() {
   $('comp-menu').innerHTML =
     T('<div class="comp-menu-title">自动签到</div>')
     + '<div class="hint">' + autoCheckinHint() + '</div>'
-    + T('<div class="comp-menu-title">组件顺序（仪表盘与标签栏同步）</div>')
-    + T('<div class="sort-hint">点按切换显隐（置灰 = 隐藏）；按住拖动调整顺序。</div>')
-    + '<div class="comp-chips">' + compChips + '</div>'
+    + T('<div class="comp-menu-title">产品线与组件（仪表盘与标签栏同步）</div>')
+    + '<div class="cm-entry" id="comp-mgr-entry">'
+    + '<div class="cm-entry-info">'
+    + '<div class="cm-entry-stat">' + esc(T('已启用 {shown} / {total} 个产品线', { shown, total })) + '</div>'
+    + '<div class="cm-entry-sub">' + esc(T('在独立大弹窗里开关产品线、搜索筛选、查看账号数与拖动排序')) + '</div>'
+    + '</div>'
+    + '<button type="button" class="btn primary" id="btn-comp-mgr-open">' + esc(T('管理产品线与顺序')) + '</button>'
+    + '</div>'
     + T('<div class="comp-menu-title">账号卡片排序</div>')
     + (sortSections || T('<div class="sort-hint">暂无账号</div>'));
 }
@@ -9390,13 +9703,9 @@ document.addEventListener('click', (e) => {
   openClientDirsModal({ focus: b.dataset.cdEntry });
 });
 $('comp-menu').addEventListener('click', (e) => {
-  const toggle = e.target.closest && e.target.closest('[data-comp-toggle]');
-  if (toggle && Date.now() >= suppressToggleUntil) {
-    const c = toggle.dataset.compToggle;
-    if (state.hidden.has(c)) state.hidden.delete(c); else state.hidden.add(c);
-    saveHiddenComps();
-    applyComponents();
-    renderCompMenu();
+  const openBtn = e.target.closest && e.target.closest('#btn-comp-mgr-open');
+  if (openBtn) {
+    openCompMgrModal();
     return;
   }
   const reset = e.target.closest && e.target.closest('[data-acc-reset]');
@@ -9407,6 +9716,122 @@ $('comp-menu').addEventListener('click', (e) => {
     render();
     renderCompMenu();
   }
+});
+
+// ── 产品线管理弹窗事件：独立开关原地更新 + 搜索筛选 + 批量操作 + 独立把手拖拽排序 ──
+$('cm-search')?.addEventListener('input', (e) => {
+  state.compMgrQuery = e.target.value || '';
+  const list = $('cm-list');
+  if (!list) return;
+  for (const id of state.compOrder) {
+    const card = list.querySelector('[data-comp-card="' + id + '"]');
+    if (card) card.hidden = !compMatchesMgrFilter(id);
+  }
+  updateCompMgrEmptyHint();
+});
+$('cm-filters')?.addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('[data-cm-filter]');
+  if (!b) return;
+  state.compMgrFilter = b.dataset.cmFilter || 'all';
+  document.querySelectorAll('#cm-filters .cm-filter').forEach((x) => {
+    x.classList.toggle('active', x === b);
+  });
+  const list = $('cm-list');
+  if (!list) return;
+  for (const id of state.compOrder) {
+    const card = list.querySelector('[data-comp-card="' + id + '"]');
+    if (card) card.hidden = !compMatchesMgrFilter(id);
+  }
+  updateCompMgrEmptyHint();
+});
+$('cm-enable-all')?.addEventListener('click', () => {
+  state.hidden.clear();
+  saveHiddenComps();
+  applyComponents();
+  renderCompMenu();
+  renderCompMgr({ keepScroll: true });
+  toast(T('已开启全部产品线'), true);
+});
+$('cm-reset-default')?.addEventListener('click', () => {
+  state.hidden = new Set(DEFAULT_HIDDEN_COMP);
+  saveHiddenComps();
+  applyComponents();
+  renderCompMenu();
+  renderCompMgr({ keepScroll: true });
+  toast(T('已恢复默认 8 个常用组件'), true);
+});
+$('cm-list')?.addEventListener('change', (e) => {
+  const el = e.target.closest && e.target.closest('[data-comp-mgr-toggle]');
+  if (!el) return;
+  const id = el.dataset.compMgrToggle;
+  const c = COMPONENTS.find((x) => x.id === id);
+  if (el.checked) state.hidden.delete(id);
+  else state.hidden.add(id);
+  saveHiddenComps();
+  applyComponents();
+  renderCompMenu();
+  updateCompMgrCardInPlace(id);
+  if (!el.checked && c) {
+    const acc = compAccountCount(id);
+    if (acc.count > 0 && id !== 'tenrouter') {
+      toast(T('{name} 已隐藏，账号数据保留，可随时重新开启', { name: T(c.label) }), true);
+    }
+  }
+});
+let cmDragId = null;
+const clearCmDropMarks = () => document.querySelectorAll('#cm-list .cm-card.drop-before, #cm-list .cm-card.drop-after, #cm-list .cm-card.dragging')
+  .forEach((x) => x.classList.remove('drop-before', 'drop-after', 'dragging'));
+$('cm-list')?.addEventListener('dragstart', (e) => {
+  const grip = e.target.closest && e.target.closest('[data-drag-comp-mgr]');
+  if (!grip) { e.preventDefault(); return; }
+  cmDragId = grip.dataset.dragCompMgr;
+  const card = grip.closest('[data-comp-card]');
+  e.dataTransfer.effectAllowed = 'move';
+  try { e.dataTransfer.setData('text/plain', cmDragId); } catch {}
+  if (card) {
+    card.classList.add('dragging');
+    try { if (typeof e.dataTransfer.setDragImage === 'function') e.dataTransfer.setDragImage(card, 24, 24); } catch {}
+  }
+});
+$('cm-list')?.addEventListener('dragend', () => { cmDragId = null; clearCmDropMarks(); });
+$('cm-list')?.addEventListener('dragover', (e) => {
+  if (!cmDragId) return;
+  const card = e.target.closest && e.target.closest('[data-comp-card]');
+  if (!card || card.dataset.compCard === cmDragId) { e.dataTransfer.dropEffect = 'none'; return; }
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'move';
+  const r = card.getBoundingClientRect();
+  const before = e.clientX < r.left + r.width / 2;
+  document.querySelectorAll('#cm-list .cm-card.drop-before, #cm-list .cm-card.drop-after').forEach((x) => {
+    if (x !== card) x.classList.remove('drop-before', 'drop-after');
+  });
+  card.classList.toggle('drop-before', before);
+  card.classList.toggle('drop-after', !before);
+});
+$('cm-list')?.addEventListener('dragleave', (e) => {
+  const card = e.target.closest && e.target.closest('[data-comp-card]');
+  if (card && !card.contains(e.relatedTarget)) card.classList.remove('drop-before', 'drop-after');
+});
+$('cm-list')?.addEventListener('drop', (e) => {
+  if (!cmDragId) return;
+  const card = e.target.closest && e.target.closest('[data-comp-card]');
+  clearCmDropMarks();
+  const srcId = cmDragId;
+  cmDragId = null;
+  if (!card || card.dataset.compCard === srcId) return;
+  e.preventDefault();
+  const r = card.getBoundingClientRect();
+  const after = e.clientX >= r.left + r.width / 2;
+  const arr = state.compOrder.filter((id) => id !== srcId);
+  let idx = arr.indexOf(card.dataset.compCard);
+  if (idx < 0) return;
+  if (after) idx += 1;
+  arr.splice(idx, 0, srcId);
+  state.compOrder = arr;
+  saveCompOrder();
+  applyComponents();
+  renderCompMgr({ keepScroll: true });
+  renderCompMenu();
 });
 
 // ── WebDAV 备份 / 恢复（设置 → 备份与恢复；方案移植自 FlClash 的 DAV 实现）──
@@ -10125,23 +10550,36 @@ function hideBootBusy() { const b = $('boot-busy'); if (!b) return; clearTimeout
   const chips = document.getElementById('onboard-chips');
   const renderChips = () => {
     if (!chips) return;
-    chips.innerHTML = state.compOrder.map((id) => {
-      const c = COMPONENTS.find((x) => x.id === id);
-      if (!c) return '';
-      const on = compVisible(id);
-      return '<span class="comp-chip' + (on ? ' on' : ' off') + '" data-onboard-comp="' + id + '"'
-        + ' style="cursor:pointer;border:1px solid ' + (on ? 'var(--accent)' : 'var(--border-subtle)') + '">'
-        + (on ? '<span class="dot on" style="margin-right:5px"></span>' : '')
-        + esc(T(c.label)) + '</span>';
-    }).join('');
+    chips.innerHTML = state.compOrder.map((id) => compCardHtml(id, { onboard: true })).join('');
+    const stat = document.getElementById('onboard-stat');
+    if (stat) stat.textContent = T('{shown} / {total} 已启用', { shown: state.compOrder.filter(compVisible).length, total: state.compOrder.length });
   };
-  chips?.addEventListener('click', (e) => {
+  const syncOnboardCard = (id) => {
+    const card = chips?.querySelector('[data-comp-card="' + id + '"]');
+    if (!card) { renderChips(); return; }
+    const on = compVisible(id);
+    card.classList.toggle('is-off', !on);
+    const nameLine = card.querySelector('.cm-name-line');
+    let hid = card.querySelector('[data-cm-hid]');
+    if (!on && !hid && nameLine) {
+      hid = document.createElement('span');
+      hid.className = 'badge fs-hid';
+      hid.setAttribute('data-cm-hid', '');
+      hid.textContent = T('已隐藏');
+      nameLine.appendChild(hid);
+    } else if (on && hid) {
+      hid.remove();
+    }
+    const stat = document.getElementById('onboard-stat');
+    if (stat) stat.textContent = T('{shown} / {total} 已启用', { shown: state.compOrder.filter(compVisible).length, total: state.compOrder.length });
+  };
+  chips?.addEventListener('change', (e) => {
     const el = e.target.closest && e.target.closest('[data-onboard-comp]');
     if (!el) return;
     const id = el.dataset.onboardComp;
-    if (state.hidden.has(id)) state.hidden.delete(id); else state.hidden.add(id);
+    if (el.checked) state.hidden.delete(id); else state.hidden.add(id);
     saveHiddenComps();
-    renderChips();
+    syncOnboardCard(id);
     applyComponents();
     renderCompMenu();
   });
