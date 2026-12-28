@@ -682,7 +682,7 @@ test('配置版本迁移：旧来源快照自动并入新增来源，显式保�
     // 旧版保存的来源快照：用户手动关掉了 opencode / mimo
     fs.writeFileSync(f, JSON.stringify({ ...orig, sync: { enabled: false, sources: ['zcode', 'mirasim'] } }));
     let c = tr.loadConfig();
-    assert.deepEqual([...c.sync.sources].sort(), ['10r', 'autoclaw', 'mirasim', 'qwenwork', 'zcode'], '新增来源默认并入（v5 qwenwork / v6 autoclaw；v4 曾并入的 croli 已随产品线下架移出 SOURCES），手动关掉的不复活')
+    assert.deepEqual([...c.sync.sources].sort(), ['10r', 'autoclaw', 'lobsterai', 'mirasim', 'qwenwork', 'zcode'], '新增来源默认并入（v5 qwenwork / v6 autoclaw / v7 lobsterai；v4 曾并入的 croli 已随产品线下架移出 SOURCES），手动关掉的不复活')
     await tr.updateConfig({ sources: ['mirasim'] });
     c = tr.loadConfig();
     assert.deepEqual(c.sync.sources, ['mirasim']);   // 显式保存过勾选结果后不再自动并入
@@ -760,7 +760,8 @@ test('来源版本迁移：v2 配置自动并入 10r，不复活已禁用的旧�
   assert.ok(c.sync.sources.includes('zcode') && c.sync.sources.includes('mimo'), '已有勾选保留');
   assert.ok(!c.sync.sources.includes('catpaw'), '用户没勾的旧来源不复活');
   assert.ok(c.sync.sources.includes('autoclaw'), 'AutoClaw 2.x 用量日志来源也应自动并入');
-  assert.equal(c.sync.sourcesVersion, 6);
+  assert.ok(c.sync.sources.includes('lobsterai'), 'LobsterAI 本地库来源也应自动并入');
+  assert.equal(c.sync.sourcesVersion, 7);
 });
 
 test('quotaPush 配置：开关与频率保存、默认开启、最小频率 15 分钟', async () => {
@@ -1163,5 +1164,173 @@ test('AutoClaw 用量日志：collectSource 不依赖 node:sqlite；来源探测
     assert.deepEqual(us.sourcePaths(home, env, 'darwin').autoclaw, [file], '非 win32 没有已验证的默认目录口径');
     fs.rmSync(def, { force: true });
     assert.deepEqual(us.sourcePaths(home, env, 'win32').autoclaw, [file], '默认路径不存在时不列出');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+// ── LobsterAI 桌面端本地库（lobsterai.sqlite） ──
+
+test('LobsterAI 来源：convertLobsteraiTurn 行映射（provider 按 billingScope、cost 恒 0、积分留 meta、timestamp 用 startedAt）', () => {
+  const startedAt = Date.parse('2026-12-28T10:00:00.000Z');
+  const row = { id: 'msg-1', session_id: 'ses-1', created_at: startedAt - 200 };
+  const meta = {
+    resolvedModelId: 'kimi-k3.2-flash',
+    turnOutcome: 'completed',
+    llmTrace: {
+      traceId: 'f6e4f3f0ee818063bd2c6b5d347f9523',
+      startedAt,
+      usageContext: { sessionId: 'ses-1', serverBaseUrl: 'https://lobsterai-server.youdao.com' },
+    },
+    turnUsage: {
+      traceId: 'f6e4f3f0ee818063bd2c6b5d347f9523',
+      status: 'settled',
+      billingScope: 'personal',
+      requestCount: 10,
+      failedRequestCount: 0,
+      models: ['kimi-k3.2-flash'],
+      creditsUsed: 45.980624,
+      displayCreditsUsed: 45.97,
+      modelUsage: [
+        {
+          type: 'text',
+          model: 'kimi-k3.2-flash',
+          count: 10,
+          creditsUsed: 45.980624,
+          displayCreditsUsed: 45.97,
+          uncachedInputTokens: 134650,
+          cacheReadTokens: 678656,
+          cacheWriteTokens: 0,
+          outputTokens: 20420,
+          tokenCreditEstimate: { uncachedInput: 26.93, cacheRead: 2.714624, cacheWrite: 0, output: 16.336, cacheSavings: 133.016576 },
+        },
+        { type: 'image', model: 'img-gen', count: 1, creditsUsed: 5 },
+      ],
+      uncachedInputTokens: 134650,
+      cacheReadTokens: 678656,
+      cacheWriteTokens: 0,
+      inputTokens: 813306,
+      outputTokens: 20420,
+      totalTokens: 833726,
+      updatedAt: startedAt + 300_000,
+    },
+  };
+  const r = us.convertLobsteraiTurn(row, meta, 'lobsterai-server/kimi-k3.2-flash');
+  assert.equal(r.skippedMedia, 1, '媒体计费项第一期跳过');
+  assert.equal(r.entries.length, 1);
+  const e = r.entries[0];
+  assert.equal(e.provider, 'lobsterai-personal');
+  assert.equal(e.model, 'kimi-k3.2-flash');
+  assert.equal(e.endpoint, 'lobsterai://desktop');
+  assert.equal(e.timestamp, '2026-12-28T10:00:00.000Z', '时间戳固定取 startedAt，不用会漂移的 updatedAt');
+  assert.equal(e.cost, 0, 'cost 必须置 0，绝不能把 creditsUsed 积分当美元写入');
+  assert.equal(e.status, 'ok');
+  assert.deepEqual(e.tokens, { prompt_tokens: 813306, completion_tokens: 20420, cache_read_input_tokens: 678656 });
+  assert.equal(e.meta.source, 'lobsterai');
+  assert.equal(e.meta.traceId, 'f6e4f3f0ee818063bd2c6b5d347f9523');
+  assert.equal(e.meta.billingScope, 'personal');
+  assert.equal(e.meta.requestCount, 10);
+  assert.equal(e.meta.creditsUsed, 45.980624);
+  assert.equal(e.meta.displayCreditsUsed, 45.97);
+  assert.equal(e.meta.planUsage, true);
+
+  // 企业版无 modelUsage 时回退顶层汇总
+  const ent = us.convertLobsteraiTurn(
+    { id: 'msg-2', session_id: 'ses-2', created_at: startedAt },
+    {
+      turnOutcome: 'failed',
+      turnUsage: {
+        traceId: 'a'.repeat(32), status: 'settled', billingScope: 'enterprise',
+        requestCount: 1, failedRequestCount: 1, creditsUsed: 1.5,
+        inputTokens: 500, uncachedInputTokens: 500, outputTokens: 20,
+      },
+    },
+    'lobsterai-server/deepseek-flash',
+  );
+  assert.equal(ent.entries.length, 1);
+  assert.equal(ent.entries[0].provider, 'lobsterai-enterprise');
+  assert.equal(ent.entries[0].model, 'deepseek-flash');
+  assert.equal(ent.entries[0].status, 'error');
+  assert.equal(ent.entries[0].cost, 0);
+
+  // 非官方服务地址 / 未结算 / 缺时间戳必须跳过
+  assert.equal(us.convertLobsteraiTurn(row, { ...meta, llmTrace: { ...meta.llmTrace, usageContext: { serverBaseUrl: 'https://evil.example.com' } } }).skippedReason, 'non-official');
+  assert.equal(us.convertLobsteraiTurn(row, { ...meta, turnUsage: { ...meta.turnUsage, status: 'partial' } }).skippedReason, 'unsettled');
+  assert.equal(us.convertLobsteraiTurn({ id: 'msg-x', created_at: null }, { turnUsage: { status: 'settled', inputTokens: 10, outputTokens: 1 } }).skippedReason, 'no-ts');
+});
+
+test('LobsterAI 来源：路径发现（win32/darwin/linux + LOBSTERAI_DB）与只读快照采集（需要 node:sqlite）', { skip: !hasSqlite && 'node:sqlite 不可用（Node < 22.5）' }, async () => {
+  const { DatabaseSync } = await import('node:sqlite');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lbt-usage-'));
+  try {
+    const winDb = path.join(dir, 'AppData', 'Roaming', 'LobsterAI', 'lobsterai.sqlite');
+    const macDb = path.join(dir, 'Library', 'Application Support', 'LobsterAI', 'lobsterai.sqlite');
+    const lnxDb = path.join(dir, '.config', 'LobsterAI', 'lobsterai.sqlite');
+    const overrideDb = path.join(dir, 'custom.sqlite');
+    for (const p of [winDb, macDb, lnxDb, overrideDb]) {
+      fs.mkdirSync(path.dirname(p), { recursive: true });
+      fs.writeFileSync(p, '');
+    }
+    assert.deepEqual(us.sourcePaths(dir, { APPDATA: path.join(dir, 'AppData', 'Roaming') }, 'win32').lobsterai, [winDb]);
+    assert.deepEqual(us.sourcePaths(dir, { APPDATA: path.join(dir, 'AppData', 'Roaming'), LOBSTERAI_DB: overrideDb }, 'win32').lobsterai, [overrideDb, winDb]);
+    assert.deepEqual(us.sourcePaths(dir, {}, 'darwin').lobsterai, [macDb]);
+    assert.deepEqual(us.sourcePaths(dir, {}, 'linux').lobsterai, [lnxDb]);
+
+    // 真实 SQLite 夹具：覆盖已结算 / 重复 traceId / partial / 1h 内新结算 / 非官方 / 媒体项 / 无 turnUsage
+    const now = Date.now();
+    const oldMs = now - 3 * 3600e3;
+    const freshMs = now - 15 * 60e3;
+    const dbPath = path.join(dir, 'live.sqlite');
+    const db = new DatabaseSync(dbPath);
+    db.exec('CREATE TABLE cowork_sessions (id TEXT PRIMARY KEY, model_override TEXT)');
+    db.exec('CREATE TABLE cowork_messages (id TEXT PRIMARY KEY, session_id TEXT, type TEXT, metadata TEXT, created_at INTEGER)');
+    db.prepare('INSERT INTO cowork_sessions VALUES (?,?)').run('s1', 'lobsterai-server/kimi-k3.2-flash');
+    const ins = db.prepare('INSERT INTO cowork_messages VALUES (?,?,?,?,?)');
+    const mkMeta = (traceId, status, startedAt, updatedAt, extra = {}) => JSON.stringify({
+      turnOutcome: 'completed',
+      llmTrace: { traceId, startedAt, usageContext: { serverBaseUrl: extra.base || 'https://lobsterai-server.youdao.com' } },
+      turnUsage: {
+        traceId, status, billingScope: extra.scope || 'personal', requestCount: 1, failedRequestCount: 0,
+        creditsUsed: 2.5, uncachedInputTokens: 100, cacheReadTokens: 50, cacheWriteTokens: 0,
+        inputTokens: 150, outputTokens: 25, updatedAt,
+        modelUsage: extra.modelUsage || [{ type: 'text', model: 'kimi-k3.2-flash', count: 1, creditsUsed: 2.5, uncachedInputTokens: 100, cacheReadTokens: 50, cacheWriteTokens: 0, outputTokens: 25 }],
+      },
+    });
+    ins.run('u-ok', 's1', 'user', mkMeta('1'.repeat(32), 'settled', oldMs, oldMs + 5000, {
+      modelUsage: [
+        { type: 'text', model: 'kimi-k3.2-flash', count: 1, creditsUsed: 2.5, uncachedInputTokens: 100, cacheReadTokens: 50, cacheWriteTokens: 0, outputTokens: 25 },
+        { type: 'image', model: 'img-1', count: 1, creditsUsed: 3 },
+      ],
+    }), oldMs);
+    ins.run('u-dup', 's1', 'user', mkMeta('1'.repeat(32), 'settled', oldMs, oldMs + 5000), oldMs);   // 同 traceId 去重
+    ins.run('u-partial', 's1', 'user', mkMeta('2'.repeat(32), 'partial', oldMs, oldMs + 5000), oldMs);
+    ins.run('u-fresh', 's1', 'user', mkMeta('3'.repeat(32), 'settled', oldMs, freshMs), oldMs);         // 刚结算：等 1h
+    ins.run('u-third', 's1', 'user', mkMeta('4'.repeat(32), 'settled', oldMs, oldMs + 5000, { base: 'https://other.example.com' }), oldMs);
+    ins.run('u-none', 's1', 'user', JSON.stringify({}), oldMs);
+    ins.run('a-skip', 's1', 'assistant', mkMeta('5'.repeat(32), 'settled', oldMs, oldMs + 5000), oldMs); // assistant 不读
+    db.close();
+
+    const r = await us.collectSource('lobsterai', { paths: { lobsterai: [dbPath] } });
+    assert.equal(r.files, 1);
+    assert.equal(r.entries.length, 1);
+    assert.equal(r.entries[0].meta.traceId, '1'.repeat(32));
+    assert.equal(r.entries[0].cost, 0);
+    assert.match(r.notes.join(' | '), /暂不同步 2 轮/);
+    assert.match(r.notes.join(' | '), /跳过 1 条 LobsterAI 媒体计费项/);
+    assert.match(r.notes.join(' | '), /跳过 1 轮非官方服务地址/);
+
+    // 缺表 / 损坏库只跳过并提示，不静默为空
+    const bogus = path.join(dir, 'bogus.sqlite');
+    const bdb = new DatabaseSync(bogus);
+    bdb.exec('CREATE TABLE other (x INTEGER)');
+    bdb.close();
+    const r2 = await us.collectSource('lobsterai', { paths: { lobsterai: [dbPath, bogus] } });
+    assert.equal(r2.entries.length, 1);
+    assert.match(r2.notes.join(' | '), /跳过 1 个 LobsterAI 本地库/);
+
+    // detectSources 列出 lobsterai
+    const d = await us.detectSources();
+    const src = d.find((x) => x.id === 'lobsterai');
+    assert.ok(src, '用量同步弹窗必须列出 LobsterAI');
+    assert.equal(src.label, 'LobsterAI');
+    assert.equal(src.supported, true);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

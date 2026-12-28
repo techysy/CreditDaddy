@@ -40,7 +40,7 @@ const DEFAULT_CONFIG = {
 };
 // v1.0.0 及更早保存的来源全集；版本迁移只补「此后新增」的来源，不复活用户手动关掉的
 const LEGACY_SOURCES = ['zcode', 'opencode', 'mirasim', 'mimo', 'catpaw'];
-const SOURCES_VERSION = 6;   // 6: 新增 AutoClaw 2.x 本机用量日志来源（autoclaw）；旧配置按 version 自动补新来源
+const SOURCES_VERSION = 7;   // 7: 新增 LobsterAI 桌面端本地库来源（lobsterai）；旧配置按 version 自动并入新来源
 
 // accountSync.providers 渠道版本迁移（同 sync.sources 的妙手教训口径）：老配置的
 // providers 是保存时的勾选快照，会静默挡掉此后上线的新渠道——2026-11-23 实锤：

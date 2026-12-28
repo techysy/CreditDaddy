@@ -10,9 +10,11 @@
  *   qwenwork  千问办公双线各一份逐轮账本 ~/.qwenwork{,cn}/.harness/flash-cli/qwenwork/qwenwork.db
  *             的 message（assistant 轮次，与 mimo 同构，故同吃 SETTLE_MS 结算窗）
  *   autoclaw  AutoClaw 2.x 本机用量日志 %APPDATA%/AutoClaw-official/logs/model-token-usage.log
+ *   lobsterai LobsterAI（有道龙虾）桌面端本地库 %APPDATA%/LobsterAI/lobsterai.sqlite 的
+ *             cowork_messages（type='user' 行的 metadata.turnUsage，仅同步已结算官方轮次；只读快照，不碰凭据）
  *   catpaw    妙手云端用量（catx 网关 /v1/usage/token/daily，按天 token 总量；
  *             无输入/输出拆分，整包记 prompt_tokens；当天桶隔天再入账）
- * 行结构与插件一致（provider 前缀 zcode- / opencode- / mirasim- / mimo- / qwenwork- / qwenwork-cn-，
+ * 行结构与插件一致（provider 前缀 zcode- / opencode- / mirasim- / mimo- / qwenwork- / qwenwork-cn- / lobsterai-，
  * cost 记 0 或源值），
  * 10Router 按行内容签名去重——签名 = (时间戳, provider, model, connectionId, apiKeyHash,
  * 输入 token, 输出 token)，行内容一模一样才会被认作重复；行内容还在变（会话进行中、
@@ -32,8 +34,8 @@ import path from 'node:path';
 import { loadAccounts } from './store.js';
 import { fetchCatpawTokenDaily } from './catpawClient.js';
 
-export const SOURCES = ['zcode', 'opencode', 'mirasim', 'mimo', 'catpaw', '10r', 'qwenwork', 'autoclaw'];
-export const SOURCE_LABEL = { zcode: 'ZCode', opencode: 'OpenCode', mirasim: 'mirasim', mimo: '小米 MiMo', catpaw: '妙手', '10r': '10Router 本机', qwenwork: '千问办公', autoclaw: 'AutoClaw 2' };
+export const SOURCES = ['zcode', 'opencode', 'mirasim', 'mimo', 'catpaw', '10r', 'qwenwork', 'autoclaw', 'lobsterai'];
+export const SOURCE_LABEL = { zcode: 'ZCode', opencode: 'OpenCode', mirasim: 'mirasim', mimo: '小米 MiMo', catpaw: '妙手', '10r': '10Router 本机', qwenwork: '千问办公', autoclaw: 'AutoClaw 2', lobsterai: 'LobsterAI' };
 const OVERLAP_MS = 2 * 86400e3;
 /** 结算窗：时间戳在此窗口内的行可能还在被来源更新（token 累计、时间字段回填），暂不发送 */
 const SETTLE_MS = 60 * 60 * 1000;
@@ -92,12 +94,23 @@ export function sourcePaths(home = os.homedir(), env = process.env, platform = p
   const autoclaw = [];
   if (env.AUTOCLAW_USAGE_LOG) autoclaw.push(env.AUTOCLAW_USAGE_LOG);
   if (platform === 'win32') autoclaw.push(path.join(roaming, 'AutoClaw-official', 'logs', 'model-token-usage.log'));
+  // LobsterAI（有道龙虾）桌面端本地库：cowork_messages 的 type='user' 行携带 metadata.turnUsage；
+  // 只读快照解析消耗字段，绝不触碰任何登录凭据。LOBSTERAI_DB 可显式覆盖路径。
+  const lobsterai = [];
+  if (env.LOBSTERAI_DB) lobsterai.push(env.LOBSTERAI_DB);
+  if (platform === 'win32') {
+    lobsterai.push(path.join(roaming, 'LobsterAI', 'lobsterai.sqlite'));
+  } else if (platform === 'darwin') {
+    lobsterai.push(path.join(home, 'Library', 'Application Support', 'LobsterAI', 'lobsterai.sqlite'));
+  } else {
+    lobsterai.push(path.join(env.XDG_CONFIG_HOME || path.join(home, '.config'), 'LobsterAI', 'lobsterai.sqlite'));
+  }
   let mirasim = [];
   const insights = path.join(home, '.mirasim', 'insights');
   try {
     mirasim = fs.readdirSync(insights).filter((f) => /^usage-\d{4}-\d{2}\.ndjson$/.test(f)).sort().map((f) => path.join(insights, f));
   } catch {}
-  return { zcode: exist(zcode), opencode: exist(opencode), mirasim, mimo: exist(mimo), '10r': exist(routerDb), qwenwork: exist(qwenwork), autoclaw: exist(autoclaw) };
+  return { zcode: exist(zcode), opencode: exist(opencode), mirasim, mimo: exist(mimo), '10r': exist(routerDb), qwenwork: exist(qwenwork), autoclaw: exist(autoclaw), lobsterai: exist(lobsterai) };
 }
 
 /** 本机检测到哪些来源 */
@@ -638,6 +651,184 @@ export function collectAutoclaw(files, now = Date.now()) {
     .concat(unsettled ? [`暂不同步 ${unsettled} 行 1 小时内的 AutoClaw 用量记录（等待定型）`] : []) };
 }
 
+/**
+ * LobsterAI 官方渠道判据：turnUsage 本身来自官方 /api/usage/llm-traces 接口；
+ * 若记录带有 usageContext.serverBaseUrl，则显式确认指向 lobsterai-server.youdao.com，
+ * 避免将来支持自定义服务地址时把非官方/自建网关流量误收入账。
+ */
+function isOfficialLobsteraiTurn(meta) {
+  const base = meta?.llmTrace?.usageContext?.serverBaseUrl;
+  if (typeof base === 'string' && base.trim()) {
+    try { return /^lobsterai-server\.youdao\.com$/i.test(new URL(base).hostname); } catch { return false; }
+  }
+  return true;
+}
+
+/**
+ * LobsterAI 逐轮用量转换（cowork_messages 中 type='user' 的 metadata.turnUsage）→ 导入行数组。
+ *   - 只收 status === 'settled' 的官方记录（pending / partial / failed 留待定型，避免行签名变化重复计数）；
+ *   - timestamp 固定取 llmTrace.startedAt（缺失退回 created_at，不用会漂移的 updatedAt 或 Date.now()）；
+ *   - 按 modelUsage[] 拆分（第一期只收带 token 的 text 行，image/video 媒体计费行跳过）；
+ *     无 modelUsage 时退回顶层汇总字段；
+ *   - cost 恒置 0（10Router 对 cost=0 自动按美元定价表估算；绝不把 creditsUsed 积分当美元写入）。
+ */
+export function convertLobsteraiTurn(row, meta, sessionModelOverride = null) {
+  const tu = meta?.turnUsage;
+  if (!tu || typeof tu !== 'object') return { entries: [], skippedReason: 'no-usage' };
+  if (tu.status !== 'settled') return { entries: [], skippedReason: 'unsettled' };
+  if (!isOfficialLobsteraiTurn(meta)) return { entries: [], skippedReason: 'non-official' };
+  const baseMs = Number(meta?.llmTrace?.startedAt || row?.created_at);
+  if (!Number.isFinite(baseMs) || baseMs <= 0) return { entries: [], skippedReason: 'no-ts' };
+
+  const billingScope = tu.billingScope === 'enterprise' ? 'enterprise' : 'personal';
+  const provider = 'lobsterai-' + billingScope;
+  const fallbackModel = (typeof meta?.resolvedModelId === 'string' && meta.resolvedModelId.trim())
+    || (Array.isArray(tu.models) && typeof tu.models[0] === 'string' && tu.models[0].trim())
+    || (typeof sessionModelOverride === 'string' && sessionModelOverride.startsWith('lobsterai-server/') ? sessionModelOverride.slice('lobsterai-server/'.length).trim() : '')
+    || 'unknown';
+  const reqCount = Number(tu.requestCount) || 0;
+  const failedCount = Number(tu.failedRequestCount) || 0;
+  const status = (meta?.turnOutcome === 'failed' || (failedCount > 0 && failedCount >= reqCount)) ? 'error' : 'ok';
+  const traceId = tu.traceId || meta?.llmTrace?.traceId || null;
+
+  const rawItems = Array.isArray(tu.modelUsage) && tu.modelUsage.length
+    ? tu.modelUsage
+    : [{
+      type: 'text',
+      model: fallbackModel,
+      count: reqCount || 1,
+      creditsUsed: tu.creditsUsed,
+      displayCreditsUsed: tu.displayCreditsUsed,
+      uncachedInputTokens: tu.uncachedInputTokens,
+      cacheReadTokens: tu.cacheReadTokens,
+      cacheWriteTokens: tu.cacheWriteTokens,
+      outputTokens: tu.outputTokens,
+      _topInputTokens: tu.inputTokens,
+    }];
+
+  const entries = [];
+  let skippedMedia = 0;
+  const seenModels = new Map();
+  for (const item of rawItems) {
+    if (!item || typeof item !== 'object') continue;
+    const usageType = item.type || 'text';
+    if (usageType !== 'text') { skippedMedia++; continue; }
+    const uncached = Number(item.uncachedInputTokens) || 0;
+    const cacheRead = Number(item.cacheReadTokens) || 0;
+    const cacheWrite = Number(item.cacheWriteTokens) || 0;
+    const promptTokens = Number.isFinite(Number(item._topInputTokens)) && Number(item._topInputTokens) > 0
+      ? Number(item._topInputTokens)
+      : (uncached + cacheRead + cacheWrite);
+    const completionTokens = Number(item.outputTokens) || 0;
+    if (promptTokens + completionTokens <= 0) continue;
+
+    const model = (typeof item.model === 'string' && item.model.trim()) ? item.model.trim() : fallbackModel;
+    const seq = seenModels.get(model) || 0;
+    seenModels.set(model, seq + 1);
+    const tokens = {
+      prompt_tokens: promptTokens,
+      completion_tokens: completionTokens,
+      ...(cacheRead ? { cache_read_input_tokens: cacheRead } : {}),
+      ...(cacheWrite ? { cache_creation_input_tokens: cacheWrite } : {}),
+    };
+    const creditsUsed = Number(item.creditsUsed ?? tu.creditsUsed);
+    const displayCreditsUsed = Number(item.displayCreditsUsed ?? tu.displayCreditsUsed);
+    entries.push({
+      timestamp: new Date(baseMs + seq).toISOString(),
+      provider,
+      model,
+      connectionId: null,
+      apiKey: null,
+      endpoint: 'lobsterai://desktop',
+      cost: 0,
+      status,
+      tokens,
+      meta: {
+        source: 'lobsterai',
+        traceId,
+        billingScope,
+        requestCount: Number(item.count ?? tu.requestCount) || 1,
+        failedRequestCount: failedCount,
+        ...(Number.isFinite(creditsUsed) ? { creditsUsed } : {}),
+        ...(Number.isFinite(displayCreditsUsed) ? { displayCreditsUsed } : {}),
+        ...(item.tokenCreditEstimate ? { tokenCreditEstimate: item.tokenCreditEstimate } : {}),
+        usageType,
+        sessionId: row?.session_id || null,
+        messageId: row?.id || null,
+        ...(meta?.turnOutcome ? { turnOutcome: meta.turnOutcome } : {}),
+        planUsage: true,
+      },
+    });
+  }
+  return { entries, skippedMedia };
+}
+
+/**
+ * 读取 LobsterAI 本地 SQLite（lobsterai.sqlite）：只取已结算（status='settled'）且超过结算窗 SETTLE_MS
+ * 的官方轮次记录；按 traceId 去重；缺表/缺列/损坏文件单库跳过并提示，绝不静默为空。
+ */
+export function collectLobsterai(files, now = Date.now()) {
+  const out = [];
+  const seenTrace = new Set();
+  let unreadable = 0, unsettled = 0, skippedMedia = 0, skippedNonOfficial = 0, skippedNoTs = 0;
+  for (const f of files) {
+    try {
+      withSnapshot(f, (db) => {
+        let cols;
+        try {
+          cols = new Set(db.prepare('PRAGMA table_info(cowork_messages)').all().map((c) => c.name));
+        } catch { cols = new Set(); }
+        if (!cols.has('id') || !cols.has('type') || !cols.has('metadata') || !cols.has('created_at')) {
+          unreadable++;
+          return;
+        }
+        let hasSessions = false;
+        try {
+          const sCols = new Set(db.prepare('PRAGMA table_info(cowork_sessions)').all().map((c) => c.name));
+          hasSessions = sCols.has('id') && sCols.has('model_override');
+        } catch {}
+        const sql = hasSessions
+          ? "SELECT m.id, m.session_id, m.metadata, m.created_at, s.model_override FROM cowork_messages m LEFT JOIN cowork_sessions s ON s.id = m.session_id WHERE m.type = 'user' ORDER BY m.created_at ASC"
+          : "SELECT id, session_id, metadata, created_at, NULL AS model_override FROM cowork_messages WHERE type = 'user' ORDER BY created_at ASC";
+        for (const r of db.prepare(sql).all()) {
+          if (!r.metadata) continue;
+          let meta;
+          try { meta = JSON.parse(r.metadata); } catch { continue; }
+          const tu = meta?.turnUsage;
+          if (!tu || typeof tu !== 'object') continue;
+          if (tu.status !== 'settled') { unsettled++; continue; }
+          const startMs = Number(meta?.llmTrace?.startedAt || r.created_at);
+          const settledMs = Number(tu.updatedAt || startMs);
+          if (!Number.isFinite(startMs) || startMs <= 0) { skippedNoTs++; continue; }
+          if (now - startMs < SETTLE_MS || (Number.isFinite(settledMs) && now - settledMs < SETTLE_MS)) {
+            unsettled++;
+            continue;
+          }
+          const traceId = tu.traceId || meta?.llmTrace?.traceId || null;
+          if (traceId) {
+            if (seenTrace.has(traceId)) continue;
+            seenTrace.add(traceId);
+          }
+          const res = convertLobsteraiTurn(r, meta, r.model_override || null);
+          if (res.skippedReason === 'non-official') { skippedNonOfficial++; continue; }
+          if (res.skippedReason === 'no-ts') { skippedNoTs++; continue; }
+          if (res.skippedReason === 'unsettled') { unsettled++; continue; }
+          if (res.skippedMedia) skippedMedia += res.skippedMedia;
+          out.push(...res.entries);
+        }
+      });
+    } catch { unreadable++; }
+  }
+  return {
+    entries: out,
+    notes: (unreadable ? [`跳过 ${unreadable} 个 LobsterAI 本地库（读不了，或缺少 cowork_messages 表 / 字段不符——客户端版本可能变了）`] : [])
+      .concat(unsettled ? [`暂不同步 ${unsettled} 轮未定型的 LobsterAI 调用（未结算或 1 小时内刚完成，等待定型）`] : [])
+      .concat(skippedMedia ? [`跳过 ${skippedMedia} 条 LobsterAI 媒体计费项（image/video 无 token 明细，第一期暂不入账）`] : [])
+      .concat(skippedNonOfficial ? [`跳过 ${skippedNonOfficial} 轮非官方服务地址的 LobsterAI 记录`] : [])
+      .concat(skippedNoTs ? [`跳过 ${skippedNoTs} 轮缺时间戳的 LobsterAI 记录`] : []),
+  };
+}
+
 /** mirasim 一行的 token 总量（0-token 就是「占位行」的判据） */
 function mirasimTokenTotal(e) {
   return (e.input || 0) + (e.output || 0) + (e.cacheRead || 0) + (e.cacheWrite || 0);
@@ -716,7 +907,8 @@ export async function collectSource(id, { endpoint, paths = sourcePaths(), catpa
         : id === '10r' ? collectRouter(files, endpoint)
           : id === 'qwenwork' ? collectQwenwork(files)
               : id === 'autoclaw' ? collectAutoclaw(files)
-                : collectMirasim(files, endpoint);
+                : id === 'lobsterai' ? collectLobsterai(files)
+                  : collectMirasim(files, endpoint);
   return { ...r, files: files.length };
 }
 
