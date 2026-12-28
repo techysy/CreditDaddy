@@ -170,6 +170,10 @@
   :root {
     --menu-bg: rgba(255,255,255,.72); --menu-blur: blur(16px) saturate(1.4);
     --hmenu-sep: rgba(15,23,42,.075);
+    --dash-cell-bg: rgba(15,23,42,.028);
+    --dash-cell-border: rgba(15,23,42,.06);
+    --dash-pill-bg: rgba(15,23,42,.038);
+    --dash-pill-border: rgba(15,23,42,.08);
     --hmenu-chip-bg: rgba(15,23,42,.028);
     --hmenu-chip-border: rgba(15,23,42,.085);
     --hmenu-chip-hover-bg: rgba(15,23,42,.055);
@@ -180,6 +184,10 @@
   html[data-theme="dark"] { --menu-bg: rgba(22,22,26,.82); }
   html[data-theme="dark"] {
     --hmenu-sep: rgba(255,255,255,.09);
+    --dash-cell-bg: rgba(255,255,255,.038);
+    --dash-cell-border: rgba(255,255,255,.075);
+    --dash-pill-bg: rgba(255,255,255,.055);
+    --dash-pill-border: rgba(255,255,255,.1);
     --hmenu-chip-bg: rgba(255,255,255,.04);
     --hmenu-chip-border: rgba(255,255,255,.1);
     --hmenu-chip-hover-bg: rgba(255,255,255,.085);
@@ -190,6 +198,10 @@
   html[data-theme="gruvbox"] {
     --menu-bg: rgba(50,48,47,.88);
     --hmenu-sep: rgba(235,219,178,.12);
+    --dash-cell-bg: rgba(235,219,178,.055);
+    --dash-cell-border: rgba(235,219,178,.11);
+    --dash-pill-bg: rgba(235,219,178,.07);
+    --dash-pill-border: rgba(235,219,178,.14);
     --hmenu-chip-bg: rgba(235,219,178,.05);
     --hmenu-chip-border: rgba(235,219,178,.13);
     --hmenu-chip-hover-bg: rgba(235,219,178,.1);
@@ -200,6 +212,10 @@
   html[data-theme="nord"] {
     --menu-bg: rgba(59,66,82,.88);
     --hmenu-sep: rgba(236,239,244,.12);
+    --dash-cell-bg: rgba(236,239,244,.055);
+    --dash-cell-border: rgba(236,239,244,.11);
+    --dash-pill-bg: rgba(236,239,244,.07);
+    --dash-pill-border: rgba(236,239,244,.14);
     --hmenu-chip-bg: rgba(236,239,244,.05);
     --hmenu-chip-border: rgba(236,239,244,.13);
     --hmenu-chip-hover-bg: rgba(236,239,244,.1);
@@ -210,6 +226,10 @@
   html[data-theme="dracula"] {
     --menu-bg: rgba(52,55,70,.88);
     --hmenu-sep: rgba(248,248,242,.12);
+    --dash-cell-bg: rgba(248,248,242,.055);
+    --dash-cell-border: rgba(248,248,242,.11);
+    --dash-pill-bg: rgba(248,248,242,.07);
+    --dash-pill-border: rgba(248,248,242,.14);
     --hmenu-chip-bg: rgba(248,248,242,.05);
     --hmenu-chip-border: rgba(248,248,242,.13);
     --hmenu-chip-hover-bg: rgba(248,248,242,.1);
@@ -219,6 +239,10 @@
   }
   html[data-theme="glass-light"] {
     --hmenu-sep: rgba(15,23,42,.08);
+    --dash-cell-bg: rgba(255,255,255,.38);
+    --dash-cell-border: rgba(15,23,42,.075);
+    --dash-pill-bg: rgba(255,255,255,.5);
+    --dash-pill-border: rgba(15,23,42,.095);
     --hmenu-chip-bg: rgba(255,255,255,.46);
     --hmenu-chip-border: rgba(15,23,42,.085);
     --hmenu-chip-hover-bg: rgba(255,255,255,.8);
@@ -229,6 +253,10 @@
   html[data-theme="glass-dark"] {
     --menu-bg: rgba(30,32,40,.68);
     --hmenu-sep: rgba(255,255,255,.1);
+    --dash-cell-bg: rgba(255,255,255,.048);
+    --dash-cell-border: rgba(255,255,255,.1);
+    --dash-pill-bg: rgba(255,255,255,.07);
+    --dash-pill-border: rgba(255,255,255,.13);
     --hmenu-chip-bg: rgba(255,255,255,.05);
     --hmenu-chip-border: rgba(255,255,255,.12);
     --hmenu-chip-hover-bg: rgba(255,255,255,.1);
@@ -239,6 +267,10 @@
   html[data-theme="brutal"] {
     --menu-bg: var(--surface);
     --hmenu-sep: rgba(20,19,26,.22);
+    --dash-cell-bg: var(--surface-2);
+    --dash-cell-border: rgba(20,19,26,.32);
+    --dash-pill-bg: var(--surface-2);
+    --dash-pill-border: #14131a;
     --hmenu-chip-bg: var(--surface-2);
     --hmenu-chip-border: #14131a;
     --hmenu-chip-hover-bg: var(--surface);
@@ -1190,15 +1222,55 @@
   .view { display: none; } .view.active { display: block; }
 
   /* 仪表盘 */
-  .dash-panel { margin-bottom: 12px; }
-  .dash-title { font-size: 13px; font-weight: 700; }
-  .dash-panel .toolbar { padding: 8px 16px; }
-  .dash-panel .kpis { display: flex; gap: 0; margin: 0; padding: 8px 10px 12px; }
-  .dash-panel .kpi { background: none; border: none; border-radius: 0; box-shadow: none; padding: 6px 14px; flex: 1 1 0; min-width: 0; }
-  .dash-panel .kpi-value { font-size: 22px; margin-top: 2px; }
-  .dash-panel .kpi-sub { margin-top: 2px; }
-  .dash-panel .kpi + .kpi { border-left: 1px dashed var(--border-subtle); }
-  @media (max-width: 900px) { .dash-panel .kpis { flex-wrap: wrap; } .dash-panel .kpi { flex: 1 1 40%; } .dash-panel .kpi + .kpi { border-left: none; } }
+  .dash-panel { margin-bottom: 10px; }
+  .dash-title { font-size: 13px; font-weight: 700; white-space: nowrap; flex-shrink: 0; }
+  .dash-panel .toolbar { padding: 5px 14px; border-bottom: 1px solid var(--hmenu-sep); gap: 6px 8px; flex-wrap: wrap; }
+  .dash-panel .summary { min-width: 0; flex: 1 1 auto; flex-wrap: nowrap; gap: 8px; }
+  .dash-panel .actions { flex-shrink: 0; flex-wrap: nowrap; margin-left: auto; }
+  .dash-sched-pill {
+    display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0;
+    padding: 2.5px 9px 2.5px 8px; border-radius: 999px;
+    background: var(--dash-pill-bg); border: 1px solid var(--dash-pill-border);
+    color: var(--text-3); font-size: 11px; line-height: 1.35;
+    white-space: nowrap; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis;
+  }
+  .dash-sched-pill .dash-sched-txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dash-sched-pill svg { width: 12px; height: 12px; flex-shrink: 0; opacity: .78; }
+  .dash-sched-pill b { font-weight: 650; color: var(--text-2); font-variant-numeric: tabular-nums; flex-shrink: 0; }
+  .dash-sched-pill.is-empty b { color: var(--text-3); font-weight: 600; }
+  .dash-sched-pill.busy { background: rgba(var(--accent-rgb), .13); border-color: rgba(var(--accent-rgb), .24); color: var(--accent); }
+  .dash-sched-pill.busy b { color: var(--accent); }
+  .dash-sched-pill.busy svg { animation: spin 1s linear infinite; opacity: 1; }
+  .dash-sched-pill.is-off { background: transparent; border-style: dashed; opacity: .82; }
+  .dash-sched-pill[title] { cursor: help; }
+  .dash-sched-pill:empty { display: none; }
+  .dash-panel .kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 7px 14px 8px; }
+  .dash-panel .kpi { padding: 6px 11px; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 3px; }
+  .dash-panel .kpi-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; }
+  .dash-panel .kpi-main { display: flex; align-items: baseline; gap: 7px; min-width: 0; overflow: hidden; }
+  .dash-panel .kpi-label { font-size: 11.5px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 1; min-width: 0; }
+  .dash-panel .kpi-pct { font-size: 11px; font-weight: 650; line-height: 1.2; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; flex-shrink: 0; }
+  .dash-panel .kpi-pct.is-ok { color: var(--ok); }
+  .dash-panel .kpi-pct.is-err { color: var(--err); }
+  .dash-panel .kpi-value { font-size: 19px; line-height: 1.1; margin-top: 0; letter-spacing: -.4px; flex-shrink: 0; }
+  .dash-panel .kpi-value small { font-size: 12px; }
+  .dash-panel .kpi-sub { margin-top: 0; font-size: 11px; line-height: 1.4; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dash-panel .kpi-tags { display: flex; align-items: center; gap: 5px; flex-wrap: nowrap; overflow: hidden; min-width: 0; min-height: 16px; }
+  .dash-panel .kpi-tag {
+    display: inline-flex; align-items: center; gap: 3px;
+    padding: 0 6px; border-radius: 999px;
+    font-size: 10.5px; font-weight: 600; line-height: 1.5;
+    white-space: nowrap; flex-shrink: 0; font-variant-numeric: tabular-nums;
+  }
+  .dash-panel .kpi-tag.warn { color: var(--warn); background: var(--warn-soft); }
+  .dash-panel .kpi-tag.err { color: var(--err); background: var(--err-soft); }
+  .dash-panel .kpi-tag.ok { color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent); }
+  .dash-panel .kpi-tag.muted { color: var(--text-3); background: none; padding-left: 0; padding-right: 0; font-weight: 500; line-height: 1.4; font-size: 11px; }
+  @media (max-width: 680px) {
+    .dash-panel .toolbar { flex-wrap: wrap; }
+    .dash-panel .actions { flex-wrap: wrap; }
+    .dash-panel .kpis { grid-template-columns: minmax(0, 1fr); }
+  }
   .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 10px; }
   .kpi { background: var(--surface); border: 1px solid var(--border-subtle); border-radius: 14px; padding: 14px 16px; min-width: 0; }
   .kpi-label { color: var(--text-3); font-size: 12px; font-weight: 500; }
@@ -1395,22 +1467,26 @@
   .card:hover { background: var(--surface); border-color: var(--border-strong); }
   .ag-list .card { border-radius: var(--radius-card); }
   .kpi { border-radius: var(--radius-card); }
-  /* 仪表盘总览内的 KPI 是扁平分栏指标（不是独立悬浮卡）：覆盖全局 .kpi 卡片圆角/阴影/描边/磨砂，
-     避免直角盒子叠出阴影或狂野派双层边框 */
+  /* 仪表盘总览内的 KPI 是紧凑分格指标（不是独立悬浮卡）：去掉全局 .kpi 阴影/磨砂，
+     改用轻量底色与细边分区，兼容玻璃浅/暗色/狂野派等全部主题 */
   .dash-panel .kpi,
   html[data-theme="glass-light"] .dash-panel .kpi,
   html[data-theme="glass-dark"] .dash-panel .kpi,
   html[data-theme="brutal"] .dash-panel .kpi {
-    background: none; border: none; border-radius: 0; box-shadow: none;
+    box-shadow: none;
+    background: var(--dash-cell-bg);
+    border: 1px solid var(--dash-cell-border);
+    border-radius: 12px;
     backdrop-filter: none; -webkit-backdrop-filter: none;
   }
-  .dash-panel .kpi + .kpi,
-  html[data-theme="brutal"] .dash-panel .kpi + .kpi {
-    border-left: 1px dashed var(--border-subtle);
+  html[data-theme="brutal"] .dash-panel .kpi {
+    border-radius: 6px;
   }
-  @media (max-width: 900px) {
-    .dash-panel .kpi + .kpi,
-    html[data-theme="brutal"] .dash-panel .kpi + .kpi { border-left: none; }
+  html[data-theme="brutal"] .dash-sched-pill {
+    border-width: 1.5px; border-radius: 6px;
+  }
+  html[data-theme="brutal"] .dash-panel .kpi-tag {
+    border: 1px solid rgba(20,19,26,.22);
   }
   .pcard { border-radius: var(--radius-card); }
   /* 弹窗：胶囊圆角 + 浮起投影 */
@@ -1664,7 +1740,7 @@
   <section class="view active" id="view-dash">
     <div class="panel dash-panel">
       <div class="toolbar">
-        <div class="summary"><span class="dash-title" data-i18n="总览">总览</span></div>
+        <div class="summary"><span class="dash-title" data-i18n="总览">总览</span><span class="dash-sched-pill" id="dash-sched"></span></div>
         <div class="actions">
           <button class="btn primary" id="btn-checkin-all"></button>
           <button class="btn" id="btn-add-dash"></button>
@@ -4480,8 +4556,19 @@ function renderProd() {
   }
 }
 
-function kpi(label, value, sub, labelTitle) {
-  return '<div class="kpi"><div class="kpi-label"' + (labelTitle ? ' title="' + esc(labelTitle) + '"' : '') + '>' + label + '</div><div class="kpi-value">' + value + '</div><div class="kpi-sub" title="' + esc(sub.replace(/<[^>]+>/g, '')) + '">' + sub + '</div></div>';
+function kpi(label, value, sub, labelTitle, opts) {
+  const o = opts || {};
+  const subText = o.subTitle != null ? o.subTitle : String(sub || '').replace(/<[^>]+>/g, '');
+  const headHtml = '<div class="kpi-head"><div class="kpi-main"><div class="kpi-label"' + (labelTitle ? ' title="' + esc(labelTitle) + '"' : '') + '>' + label + '</div>'
+    + '<div class="kpi-value">' + value + '</div></div>'
+    + (o.headRight || '') + '</div>';
+  const subHtml = o.subHtml != null
+    ? o.subHtml
+    : '<div class="kpi-sub' + (o.subClass ? ' ' + o.subClass : '') + '" title="' + esc(subText) + '">' + sub + '</div>';
+  return '<div class="kpi' + (o.cls ? ' ' + o.cls : '') + '">'
+    + headHtml
+    + subHtml
+    + '</div>';
 }
 const meter = (done, total) => '<div class="meter"><span style="width:' + (total ? Math.round(done / total * 100) : 0) + '%"></span></div>';
 
@@ -4492,6 +4579,9 @@ function renderDash() {
   const signable = state.accounts.filter((a) => CHECKIN_PRODUCTS.has(a.product) || FREE_CHECKIN_SITES.has(a.product));
   const done = signable.filter(isDone).length;
   const failed = signable.filter((a) => statusOf(a).cls === 'fail').length;
+  const claimTotal = signable.length;
+  const pending = Math.max(0, claimTotal - done);
+  const donePct = claimTotal ? Math.min(100, Math.round(done / claimTotal * 100)) : 0;
   const credit = creditSum(state.accounts.filter((a) => a.product !== 'zcode'));
   const byProd = orderedVisibleComps().filter((id) => id !== 'tenrouter').map((id) => prodLabel(id) + ' ' + ofProduct(id).length).join(' · ');
   // 账号会话签到线（灵犀、豆包等）今日进度，freeDashCard 用；账号要同时在 cookieSites 视图里才算
@@ -4505,19 +4595,57 @@ function renderDash() {
   const creditByProd = PRODUCTS.filter((p) => compVisible(p.id) && !CREDIT_SUM_EXCLUDED.has(p.id) && ofProduct(p.id).length)
     .map((p) => { const c = creditSum(ofProduct(p.id)); return prodLabel(p.id) + ' ' + (c.known ? fmtNum(c.sum) : '-'); })
     .join(' · ');
-  // 今日进度：国际版 WorkBuddy 无签到动作（活跃领取线已删），signable 天然只剩可领取账号
-  $('kpis').innerHTML =
-    kpi(T('账号'), state.accounts.length, byProd)
-    + kpi(T('今日领取'), done + ' <small>/ ' + signable.length + '</small>',
-      !signable.length ? T('暂无可领取的账号')
-        : (done === signable.length ? T('今天全部签完')
-        : T('待办 ') + (signable.length - done) + (failed ? T(' · 失败 ') + failed : '')),
-      T('领取 = 每日签到'))
-    + kpi(T('剩余积分'), credit.loading ? '…' : (credit.known ? fmtNum(credit.sum) : '-'), credit.loading ? T('正在读取各账号额度…') : creditByProd)
-    + kpi(T('下次自动领取'), sch.ticking ? T('领取中…') : sch.nextTickAt ? fmtTime(sch.nextTickAt).slice(11) : '-',
-      sch.lastTick
-        ? T('上一轮 ') + fmtTime(sch.lastTick.at).slice(5) + ' · ' + esc(sch.lastTick.summaryKey ? T(sch.lastTick.summaryKey, sch.lastTick.summaryArgs) : (sch.lastTick.summary || ''))
+  // 标题旁「下次自动领取」轻量小胶囊：空值/已关闭/领取中/已调度均自然呈现，周期与上一轮摘要进 tooltip
+  const dashSched = $('dash-sched');
+  if (dashSched) {
+    const isOff = sch.enabled === false && !sch.ticking;
+    const isEmpty = !sch.ticking && !sch.nextTickAt && !isOff;
+    dashSched.classList.toggle('busy', Boolean(sch.ticking));
+    dashSched.classList.toggle('is-empty', isEmpty);
+    dashSched.classList.toggle('is-off', isOff);
+    const intervalText = isOff
+      ? T('已关闭')
+      : (sch.intervalMin === 60 ? T('每 1 小时')
+        : sch.intervalMin === 240 ? T('每 4 小时')
+        : sch.intervalMin === 480 ? T('每 8 小时')
         : T('每 ~2 小时一轮'));
+    const lastText = sch.lastTick
+      ? T('上一轮 ') + fmtTime(sch.lastTick.at).slice(5) + ' · ' + (sch.lastTick.summaryKey ? T(sch.lastTick.summaryKey, sch.lastTick.summaryArgs) : (sch.lastTick.summary || ''))
+      : '';
+    if (sch.ticking) {
+      dashSched.innerHTML = I.refresh + '<span class="dash-sched-txt">' + esc(T('领取中…')) + '</span>';
+    } else if (sch.nextTickAt) {
+      dashSched.innerHTML = I.clock + '<span class="dash-sched-txt">' + esc(T('下次自动领取')) + '</span> <b class="num">' + esc(fmtTime(sch.nextTickAt).slice(11)) + '</b>';
+    } else if (isOff) {
+      dashSched.innerHTML = I.clock + '<span class="dash-sched-txt">' + esc(T('自动领取')) + '</span> <b>' + esc(T('已关闭')) + '</b>';
+    } else {
+      dashSched.innerHTML = I.clock + '<span class="dash-sched-txt">' + esc(T('下次自动领取')) + '</span> <b class="num">-</b>';
+    }
+    dashSched.title = [intervalText, lastText].filter(Boolean).join(' · ');
+  }
+  // 今日进度：国际版 WorkBuddy 无签到动作（活跃领取线已删），signable 天然只剩可领取账号
+  const claimPctCls = !claimTotal ? '' : (done === claimTotal && !failed ? ' is-ok' : (failed > 0 && done === 0 ? ' is-err' : ''));
+  const claimHeadRight = claimTotal ? '<span class="kpi-pct' + claimPctCls + '">' + donePct + '%</span>' : '';
+  const failWord = T(' · 失败 ').replace(/^\s*·\s*/, '');
+  const claimSubTitle = !claimTotal ? T('暂无可领取的账号')
+    : (done === claimTotal && !failed ? T('今天全部签完')
+    : (pending ? T('待办 ') + pending : '') + (failed ? (pending ? T(' · 失败 ') : failWord) + failed : ''));
+  const claimSubHtml = '<div class="kpi-tags" title="' + esc(claimSubTitle) + '">'
+    + (!claimTotal
+      ? '<span class="kpi-tag muted">' + esc(T('暂无可领取的账号')) + '</span>'
+      : (done === claimTotal && !failed
+        ? '<span class="kpi-tag ok">' + esc(T('今天全部签完')) + '</span>'
+        : (pending ? '<span class="kpi-tag warn">' + esc(T('待办 ') + pending) + '</span>' : '')
+          + (failed ? '<span class="kpi-tag err">' + esc(failWord + failed) + '</span>' : '')))
+    + '</div>';
+  $('kpis').innerHTML =
+    kpi(T('账号'), state.accounts.length, esc(byProd), null, { subTitle: byProd })
+    + kpi(T('今日领取'), done + ' <small>/ ' + claimTotal + '</small>', claimSubTitle, T('领取 = 每日签到'), {
+      cls: 'kpi-claim', headRight: claimHeadRight, subHtml: claimSubHtml, subTitle: claimSubTitle,
+    })
+    + kpi(T('剩余积分'), credit.loading ? '…' : (credit.known ? fmtNum(credit.sum) : '-'),
+      esc(credit.loading ? T('正在读取各账号额度…') : creditByProd),
+      null, { subTitle: credit.loading ? T('正在读取各账号额度…') : creditByProd });
 
   // 仪表盘产品卡按组件设置里的顺序渲染（与标签栏同步），10Router 汇总卡按其顺序插入
   const prodCardHtml = (p) => {
