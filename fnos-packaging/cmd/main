@@ -97,12 +97,97 @@ start_gateway_proxy() {
     return 0
 }
 
+# ── daemon 进程定位 / 停止 ──
+# 这个 pid 真是 creditdaddy daemon 吗？pid 会被系统回收复用，只看「活着」就动手可能误伤无关进程。
+is_daemon_pid() {
+    [ -d /proc ] || return 0   # 没有 /proc 的环境不拦（本脚本只跑在 Linux NAS 上，这只是兜底）
+    [ -r "/proc/$1/cmdline" ] && tr '\0' ' ' < "/proc/$1/cmdline" 2>/dev/null | grep -q "bin/creditdaddy.js"
+}
+
+# 当前活着的 daemon pid（打到 stdout；没在跑则返回 1）。
+# 优先 pid 文件；文件缺失或其中的 pid 已死时，退回 <数据目录>/data/daemon.json——那是 daemon 进程
+# 亲手写的登记（bin/creditdaddy.js 启动即写，单实例守卫认的也是它）。面板里点「重启服务」后 daemon
+# 自我重生，不会回写 creditdaddy.pid：只认 pid 文件会把活着的实例当成死的——stop 停不掉、start 又被
+# 单实例守卫拒掉，服务就此脱管。此前的兜底 pkill -f "<绝对路径>/bin/creditdaddy.js" 永远匹配不上
+# （进程是以相对路径 bin/creditdaddy.js daemon 启动的）。
+daemon_pid() {
+    local pid="" reg="${DATA_DIR}/data/daemon.json"
+    if [ -f "${PID_FILE}" ]; then
+        pid="$(cat "${PID_FILE}" 2>/dev/null || true)"
+        if [ -n "${pid}" ] && kill -0 "${pid}" 2>/dev/null && is_daemon_pid "${pid}"; then echo "${pid}"; return 0; fi
+    fi
+    if [ -f "${reg}" ]; then
+        pid="$(grep -oE '"pid"[[:space:]]*:[[:space:]]*[0-9]+' "${reg}" 2>/dev/null | head -1 | grep -oE '[0-9]+' || true)"
+        if [ -n "${pid}" ] && kill -0 "${pid}" 2>/dev/null && is_daemon_pid "${pid}"; then echo "${pid}"; return 0; fi
+    fi
+    return 1
+}
+
+# SIGTERM 之后等进程真正退出：daemon 要停调度器、关监听、落归档日志，在途长请求会拖一会儿。
+# 最多等 15 秒，到点补 SIGKILL。不等的话紧接着的 start 会撞上端口未释放，daemon 自动漂到下一个
+# 端口，而 fnOS 网关代理固定转发 service_port，面板就打不开了（CLI 的 creditdaddy stop 本就有这一等）。
+STOP_WAIT_TRIES=60   # × 0.25s
+stop_pid() {
+    local pid="$1" i=0
+    kill "${pid}" 2>/dev/null || return 0
+    while kill -0 "${pid}" 2>/dev/null; do
+        if [ "${i}" -ge "${STOP_WAIT_TRIES}" ]; then kill -9 "${pid}" 2>/dev/null || true; return 0; fi
+        i=$((i + 1))
+        sleep 0.25 2>/dev/null || sleep 1
+    done
+    return 0
+}
+
+# 清掉面板内自设的访问密码（settings.json 的 panelKey / panelKeyHash）。
+# daemon 读 settings.json 的哈希优先于 panel_key 环境变量：向导 / 应用设置里保存新密码后不把它清掉，
+# 新密码就静默无效——用户忘了面板密码时也就没有找回入口。三个 callback 写完 panel_key 后调用。
+clear_app_panel_key() {
+    local settings="${DATA_DIR}/data/settings.json"
+    local tmp="${settings}.tmp-$$"
+    [ -f "${settings}" ] || return 0
+    # 原子替换；属主与权限照原文件抄一份（callback 与 daemon 未必是同一个用户）。
+    # 读取 / 解析 / 写入 / 替换任一步失败都返回非 0，确保上层 callback 的 || exit 1 生效。
+    "${NODE_BIN}" -e '
+const fs = require("fs");
+const [file, tmp] = process.argv.slice(1);
+let raw;
+try {
+  raw = fs.readFileSync(file, "utf8");
+} catch (e) {
+  if (e && e.code === "ENOENT") process.exit(0);
+  console.error("读取 settings.json 失败:", (e && e.message) || e);
+  process.exit(1);
+}
+if (!raw.trim()) process.exit(0);
+let s;
+try {
+  s = JSON.parse(raw);
+} catch (e) {
+  console.error("解析 settings.json 失败:", (e && e.message) || e);
+  process.exit(1);
+}
+if (!s || typeof s !== "object" || (!("panelKey" in s) && !("panelKeyHash" in s))) process.exit(0);
+delete s.panelKey; delete s.panelKeyHash;
+fs.writeFileSync(tmp, JSON.stringify(s, null, 2), { mode: 0o600 });
+' "${settings}" "${tmp}" || { rm -f "${tmp}"; return 1; }
+    [ -f "${tmp}" ] || return 0
+    chmod --reference="${settings}" "${tmp}" 2>/dev/null || true
+    chown --reference="${settings}" "${tmp}" 2>/dev/null || true
+    if ! mv -f "${tmp}" "${settings}"; then
+        rm -f "${tmp}"
+        return 1
+    fi
+    return 0
+}
+
 start() {
     mkdir -p "${DATA_DIR}"
     migrate_legacy
     start_gateway_proxy
-    if [ -f "${PID_FILE}" ] && kill -0 "$(cat "${PID_FILE}")" 2>/dev/null; then
-        echo "already running (pid $(cat "${PID_FILE}"))"
+    local running=""
+    if running="$(daemon_pid)"; then
+        echo "${running}" > "${PID_FILE}"   # pid 文件过期时以 daemon 自己的登记为准刷新
+        echo "already running (pid ${running})"
         return 0
     fi
     # 面板访问密码：优先用安装向导设置的（install_callback 已写入 panel_key；这里兜底读环境变量），
@@ -125,10 +210,13 @@ start() {
         nohup "${NODE_BIN}" bin/creditdaddy.js daemon >> "${LOG}" 2>&1 &
     echo $! > "${PID_FILE}"
     for i in $(seq 1 30); do
-        if curl -sf -H "x-qd-key: ${PW}" "http://127.0.0.1:${PORT}/api/status" >/dev/null 2>&1; then
-            echo "started (pid $(cat "${PID_FILE}"))"
-            return 0
-        fi
+        # 200 = 密码对；401 = 服务已在应答，只是面板里另设过密码（daemon 读 settings.json 的哈希，
+        # 优先于 panel_key 环境变量）——两种都算起来了。此前只认 200：在面板里改过密码的机器
+        # 每次启动都白等 30 秒，并报 health check timed out。
+        code="$(curl -s -o /dev/null -m 2 -w '%{http_code}' -H "x-qd-key: ${PW}" "http://127.0.0.1:${PORT}/api/status" 2>/dev/null || true)"
+        case "${code}" in
+            200|401) echo "started (pid $(cat "${PID_FILE}"))"; return 0 ;;
+        esac
         sleep 1
     done
     echo "started, but health check timed out (check ${LOG})"
@@ -136,11 +224,9 @@ start() {
 }
 
 stop() {
-    if [ -f "${PID_FILE}" ]; then
-        kill "$(cat "${PID_FILE}")" 2>/dev/null || true
-        rm -f "${PID_FILE}"
-    fi
-    pkill -f "${SRC_DIR}/bin/creditdaddy.js" 2>/dev/null || true
+    local pid=""
+    if pid="$(daemon_pid)"; then stop_pid "${pid}"; fi
+    rm -f "${PID_FILE}"
     # 网关反代一并停（socket 文件由代理自身 SIGTERM 清理，残留时这里兜底）
     if [ -f "${GW_PID}" ]; then
         kill "$(cat "${GW_PID}")" 2>/dev/null || true
@@ -153,7 +239,8 @@ stop() {
 }
 
 status() {
-    if [ -f "${PID_FILE}" ] && kill -0 "$(cat "${PID_FILE}")" 2>/dev/null; then
+    local pid=""
+    if pid="$(daemon_pid)"; then
         echo "running"
         return 0
     fi
@@ -165,6 +252,8 @@ case "${1:-start}" in
     start) start ;;
     stop) stop ;;
     status) status ;;
-    restart) stop; sleep 1; start ;;
+    # stop 自己会等进程退出、端口释放，不需要再隔一拍
+    restart) stop; start ;;
+    clear-app-panel-key) clear_app_panel_key ;;
     *) echo "Usage: $0 {start|stop|status|restart}"; exit 1 ;;
 esac

@@ -1,11 +1,11 @@
 [
     {
-        "stepTitle": "MIT License Agreement",
+        "stepTitle": "开源许可（AGPL-3.0）",
         "items": [
             {
                 "type": "tips",
                 "label": "",
-                "helpText": "MIT License\n\nCopyright (c) 2026 CreditDaddy contributors\n\nPermission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.",
+                "helpText": "CreditDaddy 以 GNU Affero General Public License v3.0（AGPL-3.0-only）开源授权，完整协议随安装包附带（LICENSE 文件）。\n\n你可以自由使用、复制、修改、再分发本软件；再分发修改版时必须以同一协议授权，并且让通过网络使用本服务的用户能拿到对应的源代码。本软件不提供任何担保。\n\n完整协议：https://www.gnu.org/licenses/agpl-3.0.html\n源代码：https://github.com/techysy/CreditDaddy",
                 "optional": false
             }
         ]
@@ -27,8 +27,8 @@
                         "message": "请设置面板访问密码"
                     },
                     {
-                        "min": 6,
-                        "message": "至少 6 位"
+                        "min": 8,
+                        "message": "至少 8 位"
                     },
                     {
                         "pattern": "^\\S*$",

@@ -20,6 +20,11 @@ export const TRANSFER_FORMAT = '10router-oauth-secure-v1';
 export const EXPORT_FORMAT = 'creditdaddy-accounts';
 const OWN_FORMATS = new Set([EXPORT_FORMAT, 'qoderdaddy-accounts', 'creditdaddy-backup']);   // 兼容更名前的 QoderDaddy 导出与完整备份文件
 const KDF = { alg: 'scrypt', N: 16384, r: 8, p: 1, keyLen: 32 };
+/** 导出 / 备份口令的长度下限。信封里是全部账号的 token / cookie / refresh token，scrypt(N=16384)
+ *  单次推导只要几十毫秒——4 位口令离线穷举几小时就能跑完，备份还可能落在第三方 WebDAV 上。
+ *  KDF 参数是 10router 互通格式的固定契约不能单方面加强，能抬的只有口令下限。
+ *  只约束新导出 / 新备份；旧文件（短口令）照样能打开。 */
+export const MIN_PASSPHRASE_LEN = 8;
 
 // 10router 的提供商 ID → 本工具 provider
 const PROVIDER_ALIASES = { 'codebuddy-cn': 'workbuddy', 'codebuddy-intl': 'workbuddy-intl', codebuddy: 'workbuddy' };
@@ -61,8 +66,8 @@ function checkKdf(blob) {
 }
 
 export function sealTransfer(payload, password) {
-  if (typeof password !== 'string' || password.length < 4) {
-    throw new TransferError('PASSPHRASE_TOO_SHORT', '加密口令至少 4 个字符');
+  if (typeof password !== 'string' || password.length < MIN_PASSPHRASE_LEN) {
+    throw new TransferError('PASSPHRASE_TOO_SHORT', '加密口令至少 8 个字符');
   }
   const salt = crypto.randomBytes(16);
   const iv = crypto.randomBytes(12);
@@ -170,7 +175,7 @@ export function buildExportPayload(accounts, { provider, product } = {}) {
  */
 export function exportAccounts(accounts, { password, provider, product } = {}) {
   if (typeof password !== 'string' || !password) {
-    throw new TransferError('PASSWORD_REQUIRED', '导出账号必须设置加密口令（至少 4 个字符）');
+    throw new TransferError('PASSWORD_REQUIRED', '导出账号必须设置加密口令（至少 8 个字符）');
   }
   return sealTransfer(buildExportPayload(accounts, { provider, product }), password);
 }

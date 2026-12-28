@@ -1236,7 +1236,7 @@
               <div class="field">
                 <label data-i18n="备份到 WebDAV">备份到 WebDAV</label>
                 <div style="display:flex;gap:8px;align-items:center">
-                  <input class="input" id="wd-backup-password" type="password" placeholder="备份加密口令（至少 4 位）" autocomplete="new-password" style="width:220px">
+                  <input class="input" id="wd-backup-password" type="password" placeholder="备份加密口令（至少 8 位）" autocomplete="new-password" style="width:220px">
                   <button class="btn primary" id="wd-backup-now" data-i18n="立即备份">立即备份</button>
                 </div>
                 <label class="check" style="margin-top:6px"><input type="checkbox" id="wd-backup-remember"> <span data-i18n="记住口令（本机保存，下次自动回填）">记住口令（本机保存，下次自动回填）</span></label>
@@ -1639,7 +1639,7 @@
     </div>
     <div class="field">
       <label data-i18n="加密口令（必填）">加密口令（必填）</label>
-      <input class="input" id="ex-password" type="password" placeholder="至少 4 位" autocomplete="new-password">
+      <input class="input" id="ex-password" type="password" placeholder="至少 8 位" autocomplete="new-password">
       <label class="check" style="margin-top:6px"><input type="checkbox" id="ex-remember"> <span data-i18n="记住口令（本机保存，下次自动回填）">记住口令（本机保存，下次自动回填）</span></label>
     </div>
     <div class="hint">导出文件一律加密（10router 迁移格式，scrypt + AES-256-GCM），可直接在 10router 对应提供商页导入（WorkBuddy 对应 10router 的 CodeBuddy）。10router 按提供商导入，建议按单个版本导出。<b data-i18n="勾选「记住口令」时口令只保存在本机（不上传、不落日志）">勾选「记住口令」时口令只保存在本机（不上传、不落日志）</b>，请牢记——遗失后文件无法解开、无法导入。</div>
@@ -8531,7 +8531,7 @@ function ioSavePassPref(on) { localStorage.setItem(IO_PASS_REMEMBER, on ? '1' : 
 async function doExport() {
   const password = $('ex-password').value;
   if (!password.trim()) return toast(T('导出必须设置加密口令'), false);
-  if (password.length < 4) return toast(T('口令至少 4 位'), false);
+  if (password.length < 8) return toast(T('口令至少 8 位'), false);
   try {
     const sel = $('ex-provider').value;
     const scope = sel.startsWith('p:') ? { product: sel.slice(2) } : { provider: sel || undefined };
@@ -8877,12 +8877,12 @@ async function doSecAction(action) {
   if (action === 'enable' || action === 'change') {
     const pw = await uiPrompt(action === 'enable' ? T('设置面板访问密码') : T('输入新密码'), '', {
       type: 'password', okText: action === 'enable' ? T('开启') : T('保存'),
-      placeholder: T('至少 4 位，不能包含空格'),
+      placeholder: T('至少 8 位，不能包含空格'),
       message: T('设置后每次打开面板都需要输入此密码。导出账号的加密口令是独立设置，始终必填。'),
     });
     if (!pw) return;
     const val = String(pw).trim();
-    if (val.length < 4) return toast(T('面板访问密码至少 4 位'), false);
+    if (val.length < 8) return toast(T('面板访问密码至少 8 位'), false);
     if (/\s/.test(val)) return toast(T('面板访问密码不能包含空格'), false);
     try {
       const r = await api('/api/settings', { method: 'PUT', json: { panelKey: val } });
@@ -9096,7 +9096,7 @@ $('wd-test').addEventListener('click', async () => {
 });
 $('wd-backup-now').addEventListener('click', async () => {
   const password = $('wd-backup-password').value;
-  if (!password.trim()) { toast(T('备份必须设置加密口令（至少 4 位）'), false); return; }
+  if (password.length < 8) { toast(T('备份必须设置加密口令（至少 8 位）'), false); return; }
   const btn = $('wd-backup-now');
   btn.disabled = true;
   wdState().textContent = T('正在备份到 WebDAV…');

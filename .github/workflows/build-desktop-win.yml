@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/v')
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Extract changelog for this version
         id: changelog
@@ -72,9 +72,9 @@ jobs:
     needs: [create-release]
     if: always()
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "24"
 
@@ -82,11 +82,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p desktop/server
-          cp -r bin src package.json announcements.json README.md CHANGELOG.md desktop/server/
-          for f in CHANGELOG.en.md CHANGELOG.ja.md CHANGELOG.ko.md; do [ -f $f ] && cp $f desktop/server/; done; true
-          # #21 构建身份:打进 app,随 /api/status.build 与「同版本新构建」判定使用
-          node scripts/gen-build-info.js desktop/server/build.json
+          # 拷贝清单只维护在 scripts/stage-bundle.js（与本地打包同一入口，暂存后自检），不要再手写 cp -r
+          node scripts/stage-bundle.js desktop
 
       - name: Install desktop dependencies
         run: npm install --no-audit --no-fund
@@ -132,9 +129,9 @@ jobs:
     needs: [create-release]
     if: always()
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "24"
 
@@ -142,11 +139,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p desktop/server
-          cp -r bin src package.json announcements.json README.md CHANGELOG.md desktop/server/
-          for f in CHANGELOG.en.md CHANGELOG.ja.md CHANGELOG.ko.md; do [ -f $f ] && cp $f desktop/server/; done; true
-          # #21 构建身份:打进 app,随 /api/status.build 与「同版本新构建」判定使用
-          node scripts/gen-build-info.js desktop/server/build.json
+          # 拷贝清单只维护在 scripts/stage-bundle.js（与本地打包同一入口，暂存后自检），不要再手写 cp -r
+          node scripts/stage-bundle.js desktop
           ls desktop/server/
 
       - name: Install desktop dependencies

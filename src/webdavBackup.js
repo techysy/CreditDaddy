@@ -13,7 +13,7 @@
  */
 
 import { DavTransport, DavError, assertDavUrlAllowed } from './webdav.js';
-import { sealTransfer, openTransfer, parseImport, TransferError, buildExportPayload, EXPORT_FORMAT } from './transfer.js';
+import { sealTransfer, openTransfer, parseImport, TransferError, buildExportPayload, EXPORT_FORMAT, MIN_PASSPHRASE_LEN } from './transfer.js';
 import { importAccounts } from './accounts.js';
 import { loadAccounts, loadSettings, saveSettings, loadState, withState } from './store.js';
 import { normalizeLocale } from './i18n.js';
@@ -315,8 +315,8 @@ export async function applyBackup(payload) {
 
 /** 备份：构建载荷 → 加密信封 → MKCOL 建目录 → PUT 上传；成功后记 lastBackupAt */
 export async function backupToWebdav({ password } = {}) {
-  if (typeof password !== 'string' || password.length < 4) {
-    throw new WebdavError('PASSWORD_REQUIRED', '备份必须设置加密口令（至少 4 位）');
+  if (typeof password !== 'string' || password.length < MIN_PASSPHRASE_LEN) {
+    throw new WebdavError('PASSWORD_REQUIRED', '备份必须设置加密口令（至少 8 位）');
   }
   const cfg = requireConfig(await loadWebdavConfig());
   const t = transportOf(cfg);

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseLoomyCallback, peekLoomyWechatCode, receiveLoomyWechatCode } from './loomyWechat.js';
+import { parseLoomyCallback, peekLoomyWechatCode, receiveLoomyWechatCode } from '../src/loomyWechat.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -133,7 +133,7 @@ test('check-scan-status sees the code the built-in window syncs to the daemon', 
     throw new TypeError('fetch failed');
   };
   try {
-    const daemon = await import('./daemon.js');
+    const daemon = await import('../src/daemon.js');
     // 启动阶段仍挂着桩：daemon 自己的请求（公告等）非 start 端点一律断网
     const { server, port } = await daemon.startDaemon(0, '127.0.0.1');
     try {

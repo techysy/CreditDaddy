@@ -30,7 +30,7 @@ const HELP = `CreditDaddy — Qoder / WorkBuddy / ZCode / mirasim / 妙手 / Tra
   creditdaddy checkin [--cn | --intl]                    立即领取
   creditdaddy remove <id前缀>                             删除账号
   creditdaddy export [file.json] --password 口令 [--cn|--intl]
-                                                        导出账号（口令必填，至少 4 位；与 10router 迁移文件互通）
+                                                        导出账号（口令必填，至少 8 位；与 10router 迁移文件互通）
   creditdaddy import <file.json> [--password 口令]        导入 CreditDaddy / 10router 导出文件
   creditdaddy scan                                       导入本机 Qoder / WorkBuddy / ZCode / mirasim / 妙手 / Trae 客户端已登录的账号
   creditdaddy umid [install|remove]                      Qoder 设备身份组件（Linux / fnOS 国际版领取用）
@@ -317,7 +317,7 @@ async function main() {
       const { exportAccounts, buildExportPayload, TransferError } = await import('../src/transfer.js');
       const out = args[1] && !args[1].startsWith('--') ? args[1] : 'creditdaddy-secure-backup.json';
       const password = flag('--password');
-      if (!password) { console.error('导出账号必须设置加密口令：creditdaddy export [file.json] --password 口令（至少 4 位）'); process.exit(1); }
+      if (!password) { console.error('导出账号必须设置加密口令：creditdaddy export [file.json] --password 口令（至少 8 位）'); process.exit(1); }
       const provider = args.includes('--cn') ? 'qoder-cn' : args.includes('--intl') ? 'qoder' : undefined;
       const { writeFileSync } = await import('node:fs');
       let blob, count;

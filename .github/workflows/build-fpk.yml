@@ -20,9 +20,9 @@ jobs:
     runs-on: ${{ matrix.arch == 'arm' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '24'
 
@@ -39,13 +39,9 @@ jobs:
       - name: Stage server into fnos-packaging/app/server
         run: |
           set -euo pipefail
-          rm -rf fnos-packaging/app/server
-          mkdir -p fnos-packaging/app/server
-          # CreditDaddy 零依赖：源码即产物，整包拷入
-          cp -r bin src package.json announcements.json README.md fnos-packaging/app/server/
-          # #21 构建身份
-          node scripts/gen-build-info.js fnos-packaging/app/server/build.json
-          find fnos-packaging/app/server -type d -name '.tmp-*' -exec rm -rf {} + 2>/dev/null || true
+          # CreditDaddy 零依赖：源码即产物。拷贝清单只维护在 scripts/stage-bundle.js（与本地打包同一入口，
+          # 清单含 LICENSE——AGPL-3.0：分发即须附协议全文），暂存后自检，不要再手写 cp -r
+          node scripts/stage-bundle.js fnos
           ls -la fnos-packaging/app/server/
 
       - name: Download fnpack
@@ -110,7 +106,7 @@ jobs:
           ls -lh "${OUT}"
 
       - name: Upload fpk artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: creditdaddy-fpk-${{ matrix.variant }}-${{ matrix.arch }}-${{ github.sha }}
           path: fnos-packaging/CreditDaddy-FnOS-*.fpk
@@ -123,7 +119,7 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     steps:
       - name: Download all fpk artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           path: fpk-assets
           pattern: creditdaddy-fpk-*
