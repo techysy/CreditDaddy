@@ -505,14 +505,14 @@ test('Qoder 网页端明细可用时按逐资源包展开（含各自到期时�
 });
 
 test('导入：10router codebuddy-* 映射为 WorkBuddy，兼容更名前的 QoderDaddy 导出', () => {
-  const blob = transfer.sealTransfer({ provider: 'codebuddy-cn', accounts: [{ accessToken: 'eyJ.a.b', name: 'cb' }] }, 'pw-10r');
-  const r = transfer.parseImport(blob, { password: 'pw-10r' });
+  const blob = transfer.sealTransfer({ provider: 'codebuddy-cn', accounts: [{ accessToken: 'eyJ.a.b', name: 'cb' }] }, 'pw-10router');
+  const r = transfer.parseImport(blob, { password: 'pw-10router' });
   assert.equal(r.accounts[0].provider, 'workbuddy');
   const legacy = transfer.parseImport({ format: 'qoderdaddy-accounts', accounts: [{ provider: 'qoder', token: 'dt-legacy' }] });
   assert.equal(legacy.source, 'creditdaddy');
   assert.equal(legacy.accounts[0].token, 'dt-legacy');
-  const legacySealed = transfer.sealTransfer({ format: 'qoderdaddy-accounts', accounts: [{ provider: 'qoder', token: 'dt-x' }] }, 'pw-old');
-  assert.equal(transfer.parseImport(legacySealed, { password: 'pw-old' }).source, 'creditdaddy');
+  const legacySealed = transfer.sealTransfer({ format: 'qoderdaddy-accounts', accounts: [{ provider: 'qoder', token: 'dt-x' }] }, 'pw-old-pass');
+  assert.equal(transfer.parseImport(legacySealed, { password: 'pw-old-pass' }).source, 'creditdaddy');
 });
 
 test('detectWorkbuddy：凭据目录存在但无客户端 exe 时 installed 为 false（切换守卫依据）', async () => {

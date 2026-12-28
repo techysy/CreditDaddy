@@ -10,35 +10,39 @@ import { fileURLToPath } from 'node:url';
  * 打包暂存门禁测试（1.8.4-test.25「暂无公告」事故防复发）：
  * 事故链 = 本地按 runbook 手敲的暂存命令漏拷 announcements.json（CI 的命令有它），
  * 随包兜底整份丢失 → 在线源又因未 push 全 404 → 面板拿到空列表还覆盖了 localStorage 缓存。
- * 这里锁住四件事：暂存清单与 CI 一致、公告兜底缺失/非法必定报错、漏重暂存能抓到、
+ * 这里锁住四件事：CI 暂存走同一个脚本（不再手写拷贝清单）、公告兜底缺失/非法必定报错、漏重暂存能抓到、
  * 真暂存能产出合法目录。暂存一律写到临时目录，不碰仓库里的 desktop/server/。
  */
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-/** 从 CI 的 `cp -r <源...> <目标目录>/` 里取出源清单（末项是落地目录，不算源） */
-const cpSources = (yml) => {
-  const hits = [...yml.matchAll(/^\s*cp -r (.+)$/gm)].map((m) =>
-    m[1].trim().split(/\s+/).filter((x) => x && !x.startsWith('#')).slice(0, -1));
-  return hits[hits.length - 1];
-};
+/** CI 里 `node scripts/stage-bundle.js <target>` 的调用目标列表（顺序即 job 顺序） */
+const stageTargets = (yml) =>
+  [...yml.matchAll(/^\s*node scripts\/stage-bundle\.js (desktop|fnos)[ \t]*$/gm)].map((m) => m[1]);
+/** 工作流里是否还残留手写的暂存拷贝（只盯往暂存目录里拷 / 建 / 删的行，不管 release 文件归集的 cp） */
+const inlineStage = (yml) =>
+  /^\s*(?:mkdir -p .*|rm -rf .*|cp .*) (?:desktop\/server|fnos-packaging\/app\/server)\/?[ \t]*$/m.test(yml)
+  || /^\s*cp -r bin src\b/m.test(yml);
 const { TARGETS, checkStaged, inspectAnnouncements, stageBundle, gate } = await import('../scripts/stage-bundle.js');
 
 const tmp = () => fsp.mkdtemp(path.join(os.tmpdir(), 'cd-stage-'));
 
-test('暂存清单与 CI 的 Stage 步骤一致（防止本地/CI 两套拷贝清单再次漂移）', async () => {
-  const readCp = async (f) => cpSources(await fsp.readFile(path.join(ROOT, '.github', 'workflows', f), 'utf8'));
-  const desktop = await readCp('build-desktop-win.yml');
-  const fnos = await readCp('build-fpk.yml');
-  assert.ok(desktop, 'build-desktop-win.yml 未找到 cp -r 暂存步骤，脚本与本测试需同步更新');
-  assert.ok(fnos, 'build-fpk.yml 未找到 cp -r 暂存步骤，脚本与本测试需同步更新');
+test('CI 暂存一律走 scripts/stage-bundle.js，拷贝清单只在脚本里维护一份（防止本地/CI 两套清单再次漂移）', async () => {
+  const read = async (f) => fsp.readFile(path.join(ROOT, '.github', 'workflows', f), 'utf8');
+  const desktop = await read('build-desktop-win.yml');
+  const fnos = await read('build-fpk.yml');
 
-  assert.deepEqual([...TARGETS.desktop.entries].sort(), [...desktop].sort(), 'desktop 暂存清单与 CI 不一致');
-  assert.deepEqual([...TARGETS.fnos.entries].sort(), [...fnos].sort(), 'fnos 暂存清单与 CI 不一致');
+  // 桌面：mac / windows 两个打包 job 各暂存一次；fpk：矩阵 job 暂存一次
+  assert.deepEqual(stageTargets(desktop), ['desktop', 'desktop'], 'build-desktop-win.yml 的两个打包 job 都必须用 stage-bundle.js 暂存');
+  assert.deepEqual(stageTargets(fnos), ['fnos'], 'build-fpk.yml 必须用 stage-bundle.js 暂存');
+  // 不许再手写 cp -r 往暂存目录拷（test.25 事故的根源就是本地/CI 两套清单）
+  for (const [name, yml] of [['build-desktop-win.yml', desktop], ['build-fpk.yml', fnos]]) {
+    assert.equal(inlineStage(yml), false, `${name} 里出现了手写的暂存拷贝，请改为 node scripts/stage-bundle.js`);
+  }
 
-  // 事故主角必须在两边清单里
-  assert.ok(TARGETS.desktop.entries.includes('announcements.json'));
-  assert.ok(TARGETS.fnos.entries.includes('announcements.json'));
+  // 事故主角与 AGPL 要求的 LICENSE 必须在清单里
+  for (const t of Object.keys(TARGETS)) assert.ok(TARGETS[t].entries.includes('announcements.json'), `${t} 清单缺 announcements.json`);
+  assert.ok(TARGETS.fnos.entries.includes('LICENSE'), 'fpk 清单缺 LICENSE（AGPL-3.0：分发即须附协议全文）');
 });
 
 test('inspectAnnouncements：合法/缺文件/坏 JSON/items 空数组/条目缺字段都能识别', async () => {
@@ -81,6 +85,8 @@ test('stageBundle → checkStaged：产物合法；漏拷 announcements.json 必
     assert.equal(staged.items.length, r.announcements);
     assert.ok(fs.existsSync(path.join(dest, 'build.json')), '暂存应生成构建身份 build.json');
     assert.equal(checkStaged('desktop', { dest }).ok, true, checkStaged('desktop', { dest }).problems.join(' | '));
+    // 测试文件不随包分发（loomyWechat.test.js 曾躺在 src/ 里，被打进 npm 包 / fpk / 桌面包）
+    assert.deepEqual(fs.readdirSync(path.join(dest, 'src')).filter((f) => f.endsWith('.test.js')), [], 'src/ 里不该有 *.test.js（应放 test/）');
 
     // 把兜底删掉 = test.25 的包内状态 → 必须报错并指名 announcements.json
     await fsp.rm(path.join(dest, 'announcements.json'));

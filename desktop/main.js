@@ -389,13 +389,18 @@ async function fetchLatestReleaseFromGitHub() {
   };
 }
 
-/** 下载安装包到临时目录；release 里有 SHA256SUMS-desktop.txt 就校验哈希，对不上直接放弃 */
+/** 下载安装包到临时目录；必须先从 release 取到 SHA256SUMS-desktop.txt 并校验通过才落盘。
+ *  安装包未签名，这份校验和是兜底通道唯一的完整性保障——取不到、对不上都放弃安装
+ *  （此前取不到就跳过校验直接装：这条路径上的完整性检查等于没有）。 */
 async function downloadSetupInstaller(rel, onProgress, signal) {
-  let expectedSha = null;
   const sumsRes = await net.fetch(rel.asset.url.replace(/[^/]+$/, 'SHA256SUMS-desktop.txt'), { signal }).catch(() => null);
+  let expectedSha = '';
   if (sumsRes && sumsRes.ok) {
     const line = (await sumsRes.text()).split('\n').find((l) => l.trim().endsWith(rel.asset.name));
     if (line) expectedSha = line.trim().split(/\s+/)[0].toLowerCase();
+  }
+  if (!/^[0-9a-f]{64}$/.test(expectedSha)) {
+    throw new Error(Tt('取不到安装包 {name} 的 SHA256 校验和，已放弃安装；请从 Releases 手动下载', { name: rel.asset.name }));
   }
   const res = await net.fetch(rel.asset.url, { signal });
   if (!res.ok) throw new Error(`下载安装包失败（HTTP ${res.status}）`);
@@ -408,7 +413,7 @@ async function downloadSetupInstaller(rel, onProgress, signal) {
     // 空闲 deadline：大安装包整体可能下载很久（不能一刀切超时），但连续 60s 一个字节
     // 都没有就是连接黑洞了——墙钟放行、静默掐断，弹窗回到 error 态而不是永远「下载中」。
     // 注意 reader.cancel 会把挂起的 read 按 {done:true} 收尾，必须用 stalled 标志区分
-    // 「真下完」和「掐断」，否则截断的安装包会被当完整文件（哈希缺失时更是直接安装）
+    // 「真下完」和「掐断」，否则截断的安装包会被当完整文件
     const IDLE_MS = 60_000;
     let stalled = null;
     let idle = setTimeout(() => {
@@ -437,7 +442,7 @@ async function downloadSetupInstaller(rel, onProgress, signal) {
     buf = Buffer.from(await res.arrayBuffer());
     if (onProgress) onProgress(buf.length, buf.length);
   }
-  if (expectedSha && crypto.createHash('sha256').update(buf).digest('hex') !== expectedSha) {
+  if (crypto.createHash('sha256').update(buf).digest('hex') !== expectedSha) {
     throw new Error(Tt('安装包 SHA256 校验失败，已放弃安装'));
   }
   const file = path.join(app.getPath('temp'), rel.asset.name);

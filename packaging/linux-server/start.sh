@@ -30,7 +30,7 @@ if [ "$NODE_MAJOR" -lt 20 ]; then
 fi
 
 if [ "$HOST" = "0.0.0.0" ] && [ -z "${CREDITDADDY_PASSWORD:-}" ]; then
-  echo "⚠ 监听 0.0.0.0 且未设置 CREDITDADDY_PASSWORD —— 局域网内任何人可访问账号 API，建议设置访问密钥。" >&2
+  echo "⚠ 监听 0.0.0.0 且未设置 CREDITDADDY_PASSWORD —— 账号接口与面板仅对本机开放（非本机请求一律拒绝），需要从局域网访问请先设置访问密钥。" >&2
 fi
 
 echo "CreditDaddy $(node -p "require('$APP_DIR/package.json').version") 启动中…"

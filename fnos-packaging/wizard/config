@@ -4,7 +4,7 @@
         "items": [
             {
                 "type": "tips",
-                "helpText": "修改 CreditDaddy 面板访问密码。留空则保持当前密码不变；保存后服务会自动重启。"
+                "helpText": "修改 CreditDaddy 面板访问密码。留空则保持当前密码不变；保存后服务会自动重启。若你曾在 CreditDaddy 面板里另设过访问密码，这里保存的新密码会覆盖它。"
             },
             {
                 "type": "password",
@@ -12,8 +12,8 @@
                 "label": "面板访问密码",
                 "rules": [
                     {
-                        "min": 6,
-                        "message": "至少 6 位"
+                        "min": 8,
+                        "message": "至少 8 位"
                     },
                     {
                         "pattern": "^\\S*$",

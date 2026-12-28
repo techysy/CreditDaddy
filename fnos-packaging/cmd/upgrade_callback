@@ -32,12 +32,14 @@ if [ -n "${PW}" ]; then
     case "${PW}" in
         *[[:space:]]*) echo "面板访问密码不能包含空白字符" >&2; exit 1 ;;
     esac
-    if [ "${#PW}" -lt 6 ]; then
-        echo "面板访问密码至少 6 位" >&2
+    if [ "${#PW}" -lt 8 ]; then
+        echo "面板访问密码至少 8 位" >&2
         exit 1
     fi
     ( umask 077; printf '%s' "${PW}" > "${DATA_DIR}/panel_key.tmp" ) && mv -f "${DATA_DIR}/panel_key.tmp" "${DATA_DIR}/panel_key"
     chmod 600 "${DATA_DIR}/panel_key"
+    # 面板里若另设过访问密码（settings.json 的哈希优先于 panel_key），一并清掉——否则这里存的新密码静默无效
+    "$(dirname "$0")/main" clear-app-panel-key || { echo "清除面板内访问密码失败，详见 ${LOG}" >&2; exit 1; }
     echo "[$(date '+%F %T')] ${STAGE}: panel password set from wizard" >> "${LOG}"
     PW_CHANGED=1
 fi

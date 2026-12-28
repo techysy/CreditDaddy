@@ -35,7 +35,8 @@ export const TARGETS = {
   },
   fnos: {
     dest: path.join(ROOT, 'fnos-packaging', 'app', 'server'),
-    entries: ['bin', 'src', 'package.json', 'announcements.json', 'README.md'],
+    // LICENSE：AGPL-3.0 要求分发时附协议全文，fpk 里此前漏带
+    entries: ['bin', 'src', 'package.json', 'announcements.json', 'README.md', 'LICENSE'],
     optional: [],
   },
 };
