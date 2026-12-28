@@ -3179,5 +3179,15 @@
   "，代理保持不变": ", proxy unchanged",
   "手动代理已清除，当前退回环境变量 {name}": "Manual proxy cleared; falling back to env var {name}",
   "手动代理已清除，当前仅直连": "Manual proxy cleared; direct connection only",
-  " · 环境变量 ": " · Env var "
+  " · 环境变量 ": " · Env var ",
+  "管理显示": "Manage visibility",
+  "网页会话显示管理": "Web session site visibility",
+  "选择要在网页会话页显示的站点，修改即时生效且仅保存在本机。": "Choose which sites to display on the Web Sessions page. Changes apply immediately and are stored locally.",
+  "全部隐藏": "Hide all",
+  "已显示 {shown} / {total}": "Showing {shown} / {total}",
+  "已隐藏": "Hidden",
+  "点选管理": "Choose sites",
+  "当前所有站点均已隐藏，可在「管理显示」中点选恢复": "All sites are currently hidden. Open \"Manage visibility\" to restore specific sites.",
+  "还没有豆包账号，请先在豆包桌面端登录后，点击右上角「本机导入」": "No Doubao account yet. Please sign in to Doubao desktop app first, then click \"Local Import\" in top-right.",
+  "隐藏此站点卡片（可在「管理显示」中恢复）": "Hide this site card (restore in \"Manage visibility\")"
 }

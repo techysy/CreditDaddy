@@ -254,3 +254,31 @@ test('会话池/选择会话/通用对话框/Google 会话槽统一 ap-mask + ap
   // ESC 只关最顶层可见弹窗（避免在二级改名弹窗按 ESC 连带关掉下层会话池）
   assert.match(panel, /const top = open\.reduce\(\(best, el\) => \{\s*\r?\n\s*const z = Number\.parseInt\(getComputedStyle\(el\)\.zIndex, 10\) \|\| 0;/);
 });
+
+test('网页会话紧凑卡片与站点显隐管理弹窗（m-free-sites）：统一 ap-mask + ap-modal 且防溢出', () => {
+  const panel = fs.readFileSync(path.join(ROOT, 'src/panel.html'), 'utf8');
+  assert.ok(panel.includes('<div class="mask ap-mask" id="m-free-sites">'), 'm-free-sites 必须带 ap-mask');
+  const slice = panel.slice(panel.indexOf('id="m-free-sites"'), panel.indexOf('id="m-free-sites"') + 160);
+  assert.match(slice, /class="modal ap-modal"/, 'm-free-sites 必须带 ap-modal（跟随主题实底）');
+  assert.match(panel, /#m-free-sites \.modal-title/, 'm-free-sites 标题栏应拉通到边并带底边');
+  assert.match(panel, /#free-sites-modal-list\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/, '弹窗列表需锁定单列防开关被挤出可视区');
+  assert.match(panel, /\.free-acc-risk-txt\s*\{[^}]*-webkit-line-clamp:\s*2/, '豆包风控提示内层截断防第三行渗进 padding');
+  assert.match(panel, /const FREE_HIDDEN_KEY = 'qd_hidden_free_sites';/, '必须保留原有显隐持久化存储键');
+  assert.match(panel, /id="btn-free-manage"/, '工具栏应提供「管理显示」入口');
+  assert.match(panel, /data-open-free-sites="1"/, '隐藏提示条应提供「点选管理」入口');
+  assert.match(panel, /id="fs-show-all"/, '弹窗内应保留「全部显示」快捷按钮');
+  // 10r 图标库同步的 10 个可见网页会话站点图标均须存在且与 PROD_ICONS 逐字节一致
+  const mIcons = panel.match(/const PROD_ICONS = (\{.*?\});/);
+  assert.ok(mIcons, '未找到 PROD_ICONS');
+  const icons = JSON.parse(mIcons[1]);
+  for (const id of ['tokenharbor', 'xiaomi-mimo', 'crowllm', 'modelscope', 'river', 'xiaohuanxiong', 'longcat', 'doubao', 'lingxi', 'meoo']) {
+    const file = path.join(ROOT, 'src/assets/providers', `${id}.png`);
+    assert.ok(fs.existsSync(file), `缺少网页会话站点图标文件: ${id}.png`);
+    const expected = 'data:image/png;base64,' + fs.readFileSync(file).toString('base64');
+    assert.equal(icons[id], expected, `PROD_ICONS.${id} 与 src/assets/providers/${id}.png 不一致`);
+  }
+  assert.match(panel, /prodIconImg\(site\.provider \|\| site\.id, 'free-card-ico'\)/, '网页会话卡片标题应渲染站点图标');
+  assert.match(panel, /\.free-grid\s*\{[^}]*align-items:\s*stretch/, '网页会话同行卡片应按最高高度对齐');
+  assert.match(panel, /\.free-acc-list\.is-multi\s*\{[^}]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/, '超过 2 个账号时应切为 2×2 紧凑网格');
+  assert.match(panel, /rows\.length > 2 \? 'free-acc-list is-multi' : 'free-acc-list'/);
+});
