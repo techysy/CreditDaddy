@@ -147,6 +147,7 @@ async function scryptMatchesAsync(peer, stored) {
 // 没必要每次重算。只存「验对的」——集合里至多一两把（当前密码），改密 / 重载时清空。
 // 想蹭缓存得先造出同指纹的另一把钥匙，等于先攻破 SHA-256。
 const verifiedKeyDigests = new Set();
+let panelKeyGen = 0;   // 每次 initPanelKey 递增，防止并发改密期间旧 scrypt 结果把旧密码指纹写回缓存
 const keyDigest = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
 /** 常量时间相等（长度不同直接 false；两边都按 UTF-8 字节比） */
 function constantTimeEq(a, b) {
@@ -159,6 +160,7 @@ function constantTimeEq(a, b) {
 export function panelKeyRequired() { return PANEL_KEY_MODE !== 'none'; }
 
 async function initPanelKey() {
+  panelKeyGen += 1;
   verifiedKeyDigests.clear();   // 密码来源可能变了：旧密码的指纹不许继续免检放行
   let s = {};
   try { s = await loadSettings(); } catch {}
@@ -778,7 +780,9 @@ async function keyMatches(given) {
     if (!head) return false;
     const digest = keyDigest(head);
     if (verifiedKeyDigests.has(digest)) return true;
+    const gen = panelKeyGen;
     if (!(await scryptMatchesAsync(head, PANEL_KEY_HASH))) return false;
+    if (gen !== panelKeyGen) return false;   // 等待期间密码已变更/重载：拒绝旧结果且绝不写回缓存
     verifiedKeyDigests.add(digest);
     return true;
   }

@@ -114,7 +114,7 @@ daemon_pid() {
     local pid="" reg="${DATA_DIR}/data/daemon.json"
     if [ -f "${PID_FILE}" ]; then
         pid="$(cat "${PID_FILE}" 2>/dev/null || true)"
-        if [ -n "${pid}" ] && kill -0 "${pid}" 2>/dev/null; then echo "${pid}"; return 0; fi
+        if [ -n "${pid}" ] && kill -0 "${pid}" 2>/dev/null && is_daemon_pid "${pid}"; then echo "${pid}"; return 0; fi
     fi
     if [ -f "${reg}" ]; then
         pid="$(grep -oE '"pid"[[:space:]]*:[[:space:]]*[0-9]+' "${reg}" 2>/dev/null | head -1 | grep -oE '[0-9]+' || true)"
@@ -145,20 +145,38 @@ clear_app_panel_key() {
     local settings="${DATA_DIR}/data/settings.json"
     local tmp="${settings}.tmp-$$"
     [ -f "${settings}" ] || return 0
-    # 原子替换；属主与权限照原文件抄一份（callback 与 daemon 未必是同一个用户）
+    # 原子替换；属主与权限照原文件抄一份（callback 与 daemon 未必是同一个用户）。
+    # 读取 / 解析 / 写入 / 替换任一步失败都返回非 0，确保上层 callback 的 || exit 1 生效。
     "${NODE_BIN}" -e '
 const fs = require("fs");
 const [file, tmp] = process.argv.slice(1);
+let raw;
+try {
+  raw = fs.readFileSync(file, "utf8");
+} catch (e) {
+  if (e && e.code === "ENOENT") process.exit(0);
+  console.error("读取 settings.json 失败:", (e && e.message) || e);
+  process.exit(1);
+}
+if (!raw.trim()) process.exit(0);
 let s;
-try { s = JSON.parse(fs.readFileSync(file, "utf8")); } catch { process.exit(0); }
-if (!s || typeof s !== "object" || !("panelKey" in s) && !("panelKeyHash" in s)) process.exit(0);
+try {
+  s = JSON.parse(raw);
+} catch (e) {
+  console.error("解析 settings.json 失败:", (e && e.message) || e);
+  process.exit(1);
+}
+if (!s || typeof s !== "object" || (!("panelKey" in s) && !("panelKeyHash" in s))) process.exit(0);
 delete s.panelKey; delete s.panelKeyHash;
 fs.writeFileSync(tmp, JSON.stringify(s, null, 2), { mode: 0o600 });
-' "${settings}" "${tmp}" || return 0
+' "${settings}" "${tmp}" || { rm -f "${tmp}"; return 1; }
     [ -f "${tmp}" ] || return 0
     chmod --reference="${settings}" "${tmp}" 2>/dev/null || true
     chown --reference="${settings}" "${tmp}" 2>/dev/null || true
-    mv -f "${tmp}" "${settings}" 2>/dev/null || rm -f "${tmp}"
+    if ! mv -f "${tmp}" "${settings}"; then
+        rm -f "${tmp}"
+        return 1
+    fi
     return 0
 }
 

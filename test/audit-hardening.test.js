@@ -141,6 +141,48 @@ test('新设 / 修改面板密码至少 8 位；改密后旧密钥立即失效�
   assert.equal(fresh.status, 200);
 });
 
+test('并发改密竞态：await scrypt 期间改密后，旧密码不得被写回缓存或放行', async () => {
+  // 用会话钥把密码切成未进缓存的 race-old-pass
+  const setOld = await putSettings({ panelKey: 'race-old-pass' }, daemon.getSessionKey());
+  assert.equal(setOld.status, 200);
+  const sessAfterOld = daemon.getSessionKey();
+
+  const realScrypt = crypto.scrypt;
+  let markStarted;
+  const scryptStarted = new Promise((r) => { markStarted = r; });
+  let releaseScrypt;
+  const scryptGate = new Promise((r) => { releaseScrypt = r; });
+  let intercepted = false;
+  crypto.scrypt = (password, salt, keylen, cb) => {
+    if (!intercepted && String(password) === 'race-old-pass') {
+      intercepted = true;
+      return realScrypt(password, salt, keylen, (err, key) => {
+        markStarted();
+        scryptGate.then(() => cb(err, key));
+      });
+    }
+    return realScrypt(password, salt, keylen, cb);
+  };
+  try {
+    const inflightPromise = get('/api/status', 'race-old-pass');
+    await scryptStarted;
+    // 在旧密码的 scrypt 推导尚未收尾时改密（会话钥直通，不触发 scrypt）
+    const setNew = await putSettings({ panelKey: 'race-new-pass' }, sessAfterOld);
+    assert.equal(setNew.status, 200);
+    releaseScrypt();
+    const inflightRes = await inflightPromise;
+    assert.equal(inflightRes.status, 401, '改密前发起的旧密码请求在改密后返回时应被拒');
+  } finally {
+    crypto.scrypt = realScrypt;
+  }
+
+  assert.equal((await get('/api/status', 'race-old-pass')).status, 401, '旧密码不得被在途结果写回缓存');
+  assert.equal(daemon.verifyPanelPassword('race-old-pass'), false);
+  // 恢复后续用例期望的密码
+  assert.equal((await putSettings({ panelKey: 'long-enough-pass' }, daemon.getSessionKey())).status, 200);
+  assert.equal((await get('/api/status', 'long-enough-pass')).status, 200);
+});
+
 // ── 导出 / 备份口令下限 ──
 
 test('sealTransfer：不足 8 位拒绝；旧版短口令文件照样能打开（兼容不回退）', () => {
@@ -220,6 +262,11 @@ test('fnOS 生命周期脚本：401 视为存活、restart 先停再起、应用
   assert.match(active, /restart\) stop; start ;;/, 'restart 必须先 stop 再 start（等端口释放）');
   assert.match(active, /clear-app-panel-key\) clear_app_panel_key ;;/);
   assert.match(active, /daemon\.json/, 'stop 必须有 daemon.json 的 pid 兜底');
+  assert.ok((active.match(/&& is_daemon_pid "\$\{pid\}"/g) || []).length >= 2, 'daemon_pid 的 PID_FILE 与 daemon.json 两个分支都必须校验命令行，防 PID 复用误杀');
+  const clearFn = active.slice(active.indexOf('clear_app_panel_key()'), active.indexOf('\nstart()'));
+  assert.match(clearFn, /"\$\{settings\}" "\$\{tmp\}" \|\| \{ rm -f "\$\{tmp\}"; return 1; \}/, 'clear_app_panel_key 不得吞掉 node 失败');
+  assert.match(clearFn, /JSON\.parse\(raw\)[\s\S]*process\.exit\(1\)/, 'settings.json 解析失败必须返回非 0');
+  assert.match(clearFn, /if ! mv -f "\$\{tmp\}" "\$\{settings\}"; then[\s\S]*return 1/, 'mv 失败必须返回非 0');
   assert.doesNotMatch(active, /pkill[^\n]*creditdaddy\.js/, 'pkill -f 按命令行匹配会误伤且匹配不上，必须按 pid 停');
   for (const cb of ['install_callback', 'upgrade_callback', 'config_callback']) {
     const text = await readText(`fnos-packaging/cmd/${cb}`);
