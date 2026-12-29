@@ -324,3 +324,20 @@ test('产品线开关方案 B（#m-comp-mgr + #m-comp-onboard）：ap-mask/ap-mo
   assert.match(panel, /html\[data-theme="glass-light"\] \.qw-icon-light,/);
   assert.match(panel, /html\[data-theme="glass-dark"\] \.qw-icon-dark\s*\{/);
 });
+
+test('仪表盘总览方案 A：标题旁小胶囊 + 顶栏去重 + 按内容配宽 3 列紧凑分格（无冗余进度条）', () => {
+  const panel = fs.readFileSync(path.join(ROOT, 'src/panel.html'), 'utf8');
+  // 标题旁小胶囊在场，仪表盘页隐藏顶栏重复的 #sched / .head-sep
+  assert.match(panel, /id="dash-sched"/);
+  assert.match(panel, /<body data-view="dash">/);
+  assert.match(panel, /document\.body\.dataset\.view = state\.view;/);
+  assert.match(panel, /body\[data-view="dash"\] \.sched-chip,\s*body\[data-view="dash"\] \.head-sep \{ display: none; \}/);
+  // 方案 A：中间列按内容自适应宽度、百分比紧跟数值，不再强行三等分甩空中间
+  assert.match(panel, /\.dash-panel \.kpis \{ display: grid; grid-template-columns: minmax\(0, 1\.25fr\) auto minmax\(0, 1\.35fr\);/);
+  assert.match(panel, /\.dash-panel \.kpi-claim \.kpi-head \{ justify-content: flex-start; gap: 7px; \}/);
+  // 按 #3141 拍板，总览内不再渲染重复进度条
+  assert.ok(!/\.dash-meter/.test(panel), '总览卡片不应再保留与下方产品卡重复的进度条');
+  // 右侧 5 个按钮顺序与 ID 兼容
+  const tb = panel.slice(panel.indexOf('id="view-dash"'), panel.indexOf('id="kpis"'));
+  assert.match(tb, /id="btn-checkin-all"[\s\S]*?id="btn-add-dash"[\s\S]*?id="btn-dash-comp-manage"[\s\S]*?id="btn-import-dash"[\s\S]*?id="btn-export-dash"/);
+});

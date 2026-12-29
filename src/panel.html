@@ -156,6 +156,9 @@
   .sched-chip.busy b { color: var(--accent); }
   .sched-chip:empty { display: none; }
   .head-sep { width: 1px; height: 18px; background: var(--border); flex: none; }
+  /* 仪表盘页「总览」标题旁已有 #dash-sched 小胶囊，隐藏顶栏重复的那份；切到其它产品页时顶栏照常显示 */
+  body[data-view="dash"] .sched-chip,
+  body[data-view="dash"] .head-sep { display: none; }
   /* 右上角聚合菜单：锚定在按钮下方右对齐的下拉（不是居中弹窗）。
      宽高固定、内部分区（工作区 / 外观 / 关于）——一眼能分清「设置值」与「一次性动作」。 */
   .hmenu { position: relative; display: inline-flex; }
@@ -1244,14 +1247,21 @@
   .dash-sched-pill.is-off { background: transparent; border-style: dashed; opacity: .82; }
   .dash-sched-pill[title] { cursor: help; }
   .dash-sched-pill:empty { display: none; }
-  .dash-panel .kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 7px 14px 8px; }
+  .dash-panel .kpis { display: grid; grid-template-columns: minmax(0, 1.25fr) auto minmax(0, 1.35fr); gap: 8px; margin: 0; padding: 7px 14px 8px; }
   .dash-panel .kpi { padding: 6px 11px; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 3px; }
-  .dash-panel .kpi-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; }
+  .dash-panel .kpi-claim { padding-left: 14px; padding-right: 14px; }
+  .dash-panel .kpi-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; min-height: 22px; }
+  .dash-panel .kpi-claim .kpi-head { justify-content: flex-start; gap: 7px; }
   .dash-panel .kpi-main { display: flex; align-items: baseline; gap: 7px; min-width: 0; overflow: hidden; }
   .dash-panel .kpi-label { font-size: 11.5px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 1; min-width: 0; }
-  .dash-panel .kpi-pct { font-size: 11px; font-weight: 650; line-height: 1.2; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; flex-shrink: 0; }
-  .dash-panel .kpi-pct.is-ok { color: var(--ok); }
-  .dash-panel .kpi-pct.is-err { color: var(--err); }
+  .dash-panel .kpi-pct {
+    display: inline-flex; align-items: center; height: 17px; padding: 0 6px; border-radius: 999px;
+    background: var(--dash-pill-bg); border: 1px solid var(--dash-pill-border);
+    font-size: 10.5px; font-weight: 650; line-height: 1; color: var(--text-2);
+    font-variant-numeric: tabular-nums; white-space: nowrap; flex-shrink: 0; align-self: center;
+  }
+  .dash-panel .kpi-pct.is-ok { color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent); border-color: color-mix(in srgb, var(--ok) 24%, transparent); }
+  .dash-panel .kpi-pct.is-err { color: var(--err); background: var(--err-soft); border-color: color-mix(in srgb, var(--err) 24%, transparent); }
   .dash-panel .kpi-value { font-size: 19px; line-height: 1.1; margin-top: 0; letter-spacing: -.4px; flex-shrink: 0; }
   .dash-panel .kpi-value small { font-size: 12px; }
   .dash-panel .kpi-sub { margin-top: 0; font-size: 11px; line-height: 1.4; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1488,6 +1498,9 @@
   html[data-theme="brutal"] .dash-panel .kpi-tag {
     border: 1px solid rgba(20,19,26,.22);
   }
+  html[data-theme="brutal"] .dash-panel .kpi-pct {
+    border-color: rgba(20,19,26,.28);
+  }
   .pcard { border-radius: var(--radius-card); }
   /* 弹窗：胶囊圆角 + 浮起投影 */
   .modal { border-radius: var(--radius-panel); box-shadow: var(--shadow-float); }
@@ -1519,7 +1532,7 @@
   html[data-theme="brutal"] .nav button { border-radius: 8px; }
 </style>
 </head>
-<body>
+<body data-view="dash">
 <!-- 首次加载态：数据首屏后由 boot 隐藏 -->
 <div id="boot-busy"><div class="lb-card boot"><span class="lb-spin"></span><strong>CreditDaddy</strong></div></div>
 <div class="wrap">
@@ -4284,6 +4297,7 @@ function creditSum(list) {
 }
 
 function render() {
+  if (document.body && document.body.dataset) document.body.dataset.view = state.view;
   renderAccessBanner();   // 切视图时重判：10Router 页有整块内联提示，横幅要让位
   $('z-actions').style.display = 'none';   // 兜底：切到仪表盘 / 10Router / 免费额度池 时 renderProd 不跑，先藏起来
   $('q-actions').style.display = 'none';
