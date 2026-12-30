@@ -1,33 +1,39 @@
 /**
- * WorkBuddy / CodeBuddy 浏览器登录 — 与 WorkBuddy 桌面端（platform=WorkBuddy）同一流程：
+ * WorkBuddy / CodeBuddy 浏览器登录 — 与桌面端同一流程：
  *
- *   1. POST {host}/v2/plugin/auth/state?platform=WorkBuddy        → {state, authUrl}
+ *   1. POST {host}/v2/plugin/auth/state?platform={platform}       → {state, authUrl}
  *   2. 用户在浏览器（桌面版为隐私窗口）打开 authUrl 登录
  *   3. GET  {host}/v2/plugin/auth/token?state=…                   code 11217 = 等待；成功返回 accessToken 等
  *   4. GET  {host}/v2/plugin/login/account?state=…（Bearer）       code 12151 = 等待；返回当前账号
  *   5. GET  {host}/v2/plugin/accounts（Bearer）                    账号列表（best-effort）
  *
  * 3~5 组装成与 workbuddy-desktop.info 相同结构的会话，经 sessionToAccount 入库，
- * 因此浏览器登录的账号与「本机导入」一样可签到、查积分、一键切换 WorkBuddy 客户端。
- * 国内版走 www.codebuddy.cn；国际版走 www.workbuddy.ai（WorkBuddy 海外版客户端的站点——
- * www.codebuddy.ai 是 CodeBuddy 国际版，登录页不是 WorkBuddy 的）。
+ * 因此浏览器登录的账号与「本机导入」一样可签到、查积分、一键切换 WorkBuddy / CodeBuddy IDE 客户端。
+ * 三种入口：
+ *   - workbuddy       国内版（WorkBuddy / CodeBuddy 同源，走 www.codebuddy.cn，platform=WorkBuddy）
+ *   - workbuddy-intl  WorkBuddy 国际版（走 www.workbuddy.ai，platform=WorkBuddy）
+ *   - codebuddy-intl  CodeBuddy 国际版（走 www.codebuddy.ai，platform=ide，对齐 10Router codebuddy-intl）
  */
 
 import { FETCH_TIMEOUT_MS } from './constants.js';
 import { sessionToAccount } from './workbuddyLocal.js';
 
-const HOSTS = { workbuddy: 'www.codebuddy.cn', 'workbuddy-intl': 'www.workbuddy.ai' };
-const PLATFORM = 'WorkBuddy';
 const USER_AGENT = 'CLI/2.108.1 CodeBuddy/2.108.1';
+const IDE_USER_AGENT = 'IDE/2.191.3 CodeBuddy/2.191.3';
+const LOGIN_CONFIGS = {
+  workbuddy: { host: 'www.codebuddy.cn', platform: 'WorkBuddy', userAgent: USER_AGENT },
+  'workbuddy-intl': { host: 'www.workbuddy.ai', platform: 'WorkBuddy', userAgent: USER_AGENT },
+  'codebuddy-intl': { host: 'www.codebuddy.ai', platform: 'ide', userAgent: IDE_USER_AGENT, ideFlavor: 'intl' },
+};
 const RETRY_FETCH_TOKEN = 11217;
 const RETRY_FETCH_ACCOUNT = 12151;
 const ACCOUNT_MAX_ATTEMPTS = 8;   // 拿到 token 后账号信息迟迟不就绪时，退化为仅 token 入库
 
-function headers(host, extra = {}) {
+function headers(host, extra = {}, userAgent = USER_AGENT) {
   return {
     Accept: 'application/json',
     'Content-Type': 'application/json',
-    'User-Agent': USER_AGENT,
+    'User-Agent': userAgent,
     'X-Requested-With': 'XMLHttpRequest',
     'X-Domain': host,
     'X-Product': 'SaaS',
@@ -45,10 +51,11 @@ async function fetchJson(url, init = {}) {
 }
 
 export async function startWorkbuddyLogin(provider) {
-  const host = HOSTS[provider] || HOSTS.workbuddy;
-  const { res, body } = await fetchJson(`https://${host}/v2/plugin/auth/state?platform=${PLATFORM}`, {
+  const cfg = LOGIN_CONFIGS[provider] || LOGIN_CONFIGS.workbuddy;
+  const { host, platform, userAgent, ideFlavor } = cfg;
+  const { res, body } = await fetchJson(`https://${host}/v2/plugin/auth/state?platform=${platform}`, {
     method: 'POST',
-    headers: headers(host, { 'X-No-Authorization': 'true', 'X-No-User-Id': 'true' }),
+    headers: headers(host, { 'X-No-Authorization': 'true', 'X-No-User-Id': 'true' }, userAgent),
     body: '{}',
   });
   const d = body?.data;
@@ -59,16 +66,20 @@ export async function startWorkbuddyLogin(provider) {
     url: d.authUrl,
     expiresInMs: 10 * 60e3,
     intervalMs: 3000,
-    data: { provider, host, state: d.state, token: null, accountAttempts: 0 },
+    data: {
+      provider, host, platform, userAgent,
+      ...(ideFlavor ? { ideFlavor } : {}),
+      state: d.state, token: null, accountAttempts: 0,
+    },
   };
 }
 
 /** 单次轮询（按阶段推进，状态存在 data 上）：{status:'pending'} | {status:'ok', input}；失败抛错 */
 export async function pollWorkbuddyLogin(data) {
-  const { host, state } = data;
+  const { host, state, userAgent = USER_AGENT, ideFlavor } = data;
   if (!data.token) {
     const { res, body } = await fetchJson(`https://${host}/v2/plugin/auth/token?state=${encodeURIComponent(state)}`, {
-      headers: headers(host, ANON),
+      headers: headers(host, ANON, userAgent),
     });
     if (body?.code === RETRY_FETCH_TOKEN) return { status: 'pending' };
     if (res.status >= 500 || res.status === 429) return { status: 'pending' };
@@ -91,7 +102,7 @@ export async function pollWorkbuddyLogin(data) {
   data.accountAttempts++;
   try {
     const { res, body } = await fetchJson(`https://${host}/v2/plugin/login/account?state=${encodeURIComponent(state)}`, {
-      headers: headers(host, { ...auth, 'X-No-User-Id': 'true', 'X-No-Enterprise-Id': 'true', 'X-No-Department-Info': 'true' }),
+      headers: headers(host, { ...auth, 'X-No-User-Id': 'true', 'X-No-Enterprise-Id': 'true', 'X-No-Department-Info': 'true' }, userAgent),
     });
     if (res.ok && body?.code === 0 && body.data && typeof body.data === 'object') account = body.data;
     else if (data.accountAttempts < ACCOUNT_MAX_ATTEMPTS
@@ -105,7 +116,7 @@ export async function pollWorkbuddyLogin(data) {
   let list = [];
   if (account) {
     try {
-      const { res, body } = await fetchJson(`https://${host}/v2/plugin/accounts`, { headers: headers(host, auth) });
+      const { res, body } = await fetchJson(`https://${host}/v2/plugin/accounts`, { headers: headers(host, auth, userAgent) });
       if (res.ok && Array.isArray(body?.data?.accounts)) list = body.data.accounts;
     } catch {}
   }
@@ -122,6 +133,7 @@ export async function pollWorkbuddyLogin(data) {
   const input = await sessionToAccount(session, '浏览器登录');
   if (!input) throw new Error('WorkBuddy 返回的 token 无法识别（签发方不是 CodeBuddy / WorkBuddy）');
   if (!account) delete input.meta.session;
+  if (ideFlavor) input.meta.codebuddyIdeFlavor = ideFlavor;
   input.source = 'browser';
   return { status: 'ok', input };
 }

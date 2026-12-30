@@ -3136,8 +3136,6 @@
   "验证码组件不可用，请稍后在 CreditDaddy 面板的小浣熊页点「立即签到」重试": "驗證碼元件不可用，請稍後在 CreditDaddy 面板的小浣熊頁點「立即簽到」重試",
   "定时签到已到点，但当前环境无法完成滑块验证——请在桌面版 CreditDaddy 里开启定时签到，或到面板的小浣熊页点「立即签到」手动完成": "定時簽到已到點，但目前環境無法完成滑塊驗證——請在桌面版 CreditDaddy 裡開啟定時簽到，或到面板的小浣熊頁點「立即簽到」手動完成",
   "Start Plan 已停用": "Start Plan 已停用",
-  "Start Plan 已停用 3012（200 业务码）:{err}": "{label} Start Plan 已停用 3012（200 業務碼）：{err}",
-  "Start Plan 已停用 3012 ({err})": "{label} Start Plan 已停用 3012 ({err})",
   "{label} Start Plan 已停用 3012 ({err})": "{label} Start Plan 已停用 3012 ({err})",
   "{label} 凭据已更新,解除停用标记": "{label} 憑證已更新，解除停用標記",
   "{label} 客户端指纹被拒 3012 (200 业务码):{err}": "{label} 用戶端指紋被拒 3012 (200 業務碼):{err}",
@@ -3264,5 +3262,11 @@
   "未找到办公小浣熊客户端可执行文件": "未找到辦公小浣熊用戶端可執行檔",
   "永久免费开源，仅通过 GitHub Releases 发布，付费皆非官方。": "永久免費開源，僅透過 GitHub Releases 發布，付費皆非官方。",
   "主页": "主頁",
-  "飞书群": "飛書群"
+  "飞书群": "飛書群",
+  "CodeBuddy 国际版": "CodeBuddy 國際版",
+  "WorkBuddy / CodeBuddy 国内版": "WorkBuddy / CodeBuddy 國內版",
+  "WorkBuddy / CodeBuddy / ZCode / Trae 用浏览器登录的账号同样可以一键切换客户端。": "WorkBuddy / CodeBuddy / ZCode / Trae 用瀏覽器登入的賬號同樣可以一鍵切換客戶端。",
+  "WorkBuddy 与 CodeBuddy 同源：国内版同走 www.codebuddy.cn，国际版各有独立入口；浏览器登录的账号同样可一键切换 CodeBuddy IDE。": "WorkBuddy 與 CodeBuddy 同源：國內版同走 www.codebuddy.cn，國際版各有獨立入口；瀏覽器登入的賬號同樣可一鍵切換 CodeBuddy IDE。",
+  "读取本机 WorkBuddy 客户端（CodeBuddyExtension 凭据目录）与 CodeBuddy IDE 的当前及历史会话，token 不出本机。": "讀取本機 WorkBuddy 客戶端（CodeBuddyExtension 憑據目錄）與 CodeBuddy IDE 的當前及歷史會話，token 不出本機。",
+  "还没有 WorkBuddy / CodeBuddy 账号。<br>点「添加账号」可读取本机 WorkBuddy / CodeBuddy IDE 客户端，或用浏览器登录（国内版同走 www.codebuddy.cn，国际版各有独立入口），登录后可直接一键切换。": "還沒有 WorkBuddy / CodeBuddy 賬號。<br>點「新增賬號」可讀取本機 WorkBuddy / CodeBuddy IDE 客戶端，或用瀏覽器登入（國內版同走 www.codebuddy.cn，國際版各有獨立入口），登入後可直接一鍵切換。"
 }

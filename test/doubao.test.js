@@ -131,7 +131,7 @@ const QUOTA_BALANCE = {
   },
 };
 
-/** 按 URL 分流 detail（签到状态）/ quota_balance/detail（可用额度）*/ 
+/** 按 URL 分流 detail（签到状态）/ quota_balance/detail（可用额度）*/
 const byDoubaoUrl = (url, init) => {
   const u = String(url);
   if (u.includes('/quota_balance/detail/')) return mkRes(QUOTA_BALANCE);

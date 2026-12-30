@@ -42,7 +42,8 @@ async function attachPendingWebSession(target) {
 function refreshExisting(existing, incoming) {
   let changed = false;
   const set = (k, v) => { if (v && existing[k] !== v) { existing[k] = v; changed = true; } };
-  if (existing.token !== incoming.token) {
+  const tokenChanged = existing.token !== incoming.token;
+  if (tokenChanged) {
     set('token', incoming.token);
     // 换了 token 就必须连 refreshToken 一起换：新会话没带 refreshToken（WorkBuddy 会轮换它）时，
     // 用 set 的真值判断会留下服务端已作废的旧 refreshToken，之后每次刷新都失败，而「重新导入」
@@ -78,6 +79,21 @@ function refreshExisting(existing, incoming) {
     delete existing.meta.authRecordKey;
     if (!Object.keys(existing.meta).length) delete existing.meta;
     changed = true;
+  }
+  // WorkBuddy / CodeBuddy IDE 归属边界：
+  // 1) 重登/重导 WorkBuddy（无 codebuddyIdeFlavor）时清掉旧 IDE 归属与原生快照，
+  //    避免已切回 WorkBuddy 的账号继续被面板/daemon 误导去切换 CodeBuddy IDE；
+  // 2) token 已变更且新记录未带 cbIdeSession 时清掉旧 IDE 快照，防止切换时写回过期凭据
+  //   （daemon 缺 cbIdeSession 时会按新 token 动态合成）。
+  if (existing.provider?.startsWith('workbuddy') && existing.meta) {
+    if ((incoming.source === 'browser' || incoming.source === 'local-app') && !incoming.meta?.codebuddyIdeFlavor) {
+      if (existing.meta.codebuddyIdeFlavor) { delete existing.meta.codebuddyIdeFlavor; changed = true; }
+      if (existing.meta.cbIdeSession) { delete existing.meta.cbIdeSession; changed = true; }
+    } else if (tokenChanged && existing.meta.cbIdeSession && !incoming.meta?.cbIdeSession) {
+      delete existing.meta.cbIdeSession;
+      changed = true;
+    }
+    if (!Object.keys(existing.meta).length) delete existing.meta;
   }
   if (changed) existing.updatedAt = new Date().toISOString();
   return changed;

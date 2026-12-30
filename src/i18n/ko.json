@@ -3136,8 +3136,6 @@
   "验证码组件不可用，请稍后在 CreditDaddy 面板的小浣熊页点「立即签到」重试": "인증 위젯을 사용할 수 없습니다. 잠시 후 CreditDaddy 패널의 너구리 페이지에서 \"지금 출석\"으로 다시 시도하세요",
   "定时签到已到点，但当前环境无法完成滑块验证——请在桌面版 CreditDaddy 里开启定时签到，或到面板的小浣熊页点「立即签到」手动完成": "예약 체크인 시간이 되었지만 이 환경에서는 슬라이더 인증을 완료할 수 없습니다 — 데스크톱 CreditDaddy 앱에서 예약 체크인을 켜거나 패널의 너구리 페이지에서 \"지금 체크인\"으로 직접 완료하세요",
   "Start Plan 已停用": "Start Plan 중지됨",
-  "Start Plan 已停用 3012（200 业务码）:{err}": "{label} Start Plan 중지됨 3012 (200 비즈니스 코드): {err}",
-  "Start Plan 已停用 3012 ({err})": "{label} Start Plan 중지됨 3012 ({err})",
   "{label} Start Plan 已停用 3012 ({err})": "{label} Start Plan 중지됨 3012 ({err})",
   "{label} 凭据已更新,解除停用标记": "{label} 자격 증명이 업데이트되어 정지 표시 해제",
   "{label} 客户端指纹被拒 3012 (200 业务码):{err}": "{label} 클라이언트 지문 거부 3012 (200 비즈니스 코드): {err}",
@@ -3264,5 +3262,11 @@
   "未找到办公小浣熊客户端可执行文件": "오피스 라쿤 클라이언트 실행 파일을 찾을 수 없습니다",
   "永久免费开源，仅通过 GitHub Releases 发布，付费皆非官方。": "영구 무료 오픈소스입니다. 공식 배포는 GitHub Releases뿐입니다.",
   "主页": "홈",
-  "飞书群": "Feishu"
+  "飞书群": "Feishu",
+  "CodeBuddy 国际版": "CodeBuddy 국제판",
+  "WorkBuddy / CodeBuddy 国内版": "WorkBuddy / CodeBuddy 중국판",
+  "WorkBuddy / CodeBuddy / ZCode / Trae 用浏览器登录的账号同样可以一键切换客户端。": "WorkBuddy / CodeBuddy / ZCode / Trae 브라우저 로그인 계정도 한 번의 클릭으로 클라이언트에 전환할 수 있습니다.",
+  "WorkBuddy 与 CodeBuddy 同源：国内版同走 www.codebuddy.cn，国际版各有独立入口；浏览器登录的账号同样可一键切换 CodeBuddy IDE。": "WorkBuddy와 CodeBuddy는 동일한 계정 체계를 사용합니다. 중국판은 모두 www.codebuddy.cn을 사용하며 국제판은 별도 진입점을 제공합니다. 브라우저로 로그인한 계정도 클릭 한 번으로 CodeBuddy IDE로 전환할 수 있습니다.",
+  "读取本机 WorkBuddy 客户端（CodeBuddyExtension 凭据目录）与 CodeBuddy IDE 的当前及历史会话，token 不出本机。": "로컬 WorkBuddy 클라이언트(CodeBuddyExtension 인증 디렉터리) 및 CodeBuddy IDE의 현재/이전 세션을 읽어옵니다. 토큰은 이 기기 밖으로 나가지 않습니다.",
+  "还没有 WorkBuddy / CodeBuddy 账号。<br>点「添加账号」可读取本机 WorkBuddy / CodeBuddy IDE 客户端，或用浏览器登录（国内版同走 www.codebuddy.cn，国际版各有独立入口），登录后可直接一键切换。": "아직 WorkBuddy / CodeBuddy 계정이 없습니다.<br>\"계정 추가\"를 눌러 로컬 WorkBuddy / CodeBuddy IDE 클라이언트에서 가져오거나 브라우저로 로그인하세요(중국판은 www.codebuddy.cn 공용, 국제판은 별도 진입점). 로그인 후 클릭 한 번으로 전환할 수 있습니다."
 }

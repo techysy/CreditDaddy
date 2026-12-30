@@ -179,8 +179,8 @@ const PRODUCTS = {
   },
   workbuddy: {
     label: 'WorkBuddy',
-    // 国内版走 billing daily-checkin 签到；国际版无签到动作（原「活跃领取」线已删——
-    // 逐日主动打上游对话接口博资格的机制整体下线，workbuddy-intl 产品线本身保留，额度查看照常）
+    // 国内版与国际版（WorkBuddy AI 5.12.5+ 实测同协议每日签到有效）共用 checkinWorkbuddy；
+    // 原「活跃领取」对话博资格机制已下线。
     checkin: (account, ctx) => checkinWorkbuddy(account, ctx),
     quota: (account, ctx) => fetchWorkbuddyQuota(account, ctx),
     verify: async (account) => {

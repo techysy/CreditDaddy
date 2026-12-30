@@ -831,6 +831,66 @@ test('WorkBuddy 国际版浏览器登录走 www.workbuddy.ai（不是 CodeBuddy 
   } finally { m.restore(); }
 });
 
+test('CodeBuddy 国际版浏览器登录走 www.codebuddy.ai（platform=ide）并标记 ideFlavor', async () => {
+  const ad = await import('../src/authDevice.js');
+  const wa = await import('../src/workbuddyAuth.js');
+  assert.ok(ad.LOGIN_KINDS.includes('codebuddy-intl'));
+  const token = fakeJwt({ iss: 'https://www.codebuddy.ai/auth/realms/copilot', sub: 'uid-cb-intl', exp: Math.floor(Date.now() / 1000) + 86400 });
+  const m = mockFetch([
+    [/auth\/state\?platform=ide$/, () => ({ body: { code: 0, data: { state: 'st-cb', authUrl: 'https://www.codebuddy.ai/login?platform=ide&state=st-cb' } } })],
+    [/auth\/token\?state=st-cb$/, () => ({ body: { code: 0, data: { accessToken: token, refreshToken: 'rt-cb', expiresIn: 3600, refreshExpiresIn: 7200, tokenType: 'Bearer' } } })],
+    [/login\/account\?state=st-cb$/, () => ({ body: { code: 0, data: { uid: 'uid-cb-intl', nickname: 'CB Intl', type: 'personal' } } })],
+    [/plugin\/accounts$/, () => ({ body: { code: 0, data: { accounts: [{ uid: 'uid-cb-intl', nickname: 'CB Intl', pluginEnabled: true }] } } })],
+  ]);
+  try {
+    const s = await wa.startWorkbuddyLogin('codebuddy-intl');
+    assert.equal(s.data.host, 'www.codebuddy.ai');
+    assert.equal(s.data.platform, 'ide');
+    assert.equal(s.data.ideFlavor, 'intl');
+    assert.match(m.calls[0].url, /^https:\/\/www\.codebuddy\.ai\/v2\/plugin\/auth\/state\?platform=ide$/);
+    assert.equal(m.calls[0].init.headers['X-Domain'], 'www.codebuddy.ai');
+    assert.match(m.calls[0].init.headers['User-Agent'], /^IDE\//);
+    const r = await wa.pollWorkbuddyLogin(s.data);
+    assert.equal(r.status, 'ok');
+    assert.equal(r.input.provider, 'workbuddy-intl');
+    assert.equal(r.input.meta.domain, 'www.codebuddy.ai');
+    assert.equal(r.input.meta.codebuddyIdeFlavor, 'intl');
+    assert.equal(r.input.source, 'browser');
+  } finally { m.restore(); }
+});
+
+test('WorkBuddy / CodeBuddy 国际版账号合并边界：重登清理过期 IDE 归属与原生快照', async () => {
+  const { addAccount } = await import('../src/accounts.js');
+  const { loadAccounts } = await import('../src/store.js');
+  const uid = 'uid-cb-merge-' + Date.now();
+  const tok1 = fakeJwt({ iss: 'https://www.codebuddy.ai/auth/realms/copilot', sub: uid, exp: Math.floor(Date.now() / 1000) + 86400 });
+  const tok2 = fakeJwt({ iss: 'https://www.codebuddy.ai/auth/realms/copilot', sub: uid, exp: Math.floor(Date.now() / 1000) + 90000 });
+  const tok3 = fakeJwt({ iss: 'https://www.workbuddy.ai/auth/realms/copilot', sub: uid, exp: Math.floor(Date.now() / 1000) + 95000 });
+
+  await addAccount({
+    provider: 'workbuddy-intl', uid, name: 'CB Merge', token: tok1, source: 'local-app',
+    meta: { domain: 'www.codebuddy.ai', codebuddyIdeFlavor: 'intl', cbIdeSession: { stale: true } },
+  }, { verify: false, trusted: true });
+
+  // codebuddy-intl 浏览器重登换新 token：保留 codebuddyIdeFlavor，但清掉旧 cbIdeSession
+  await addAccount({
+    provider: 'workbuddy-intl', uid, name: 'CB Merge', token: tok2, source: 'browser',
+    meta: { domain: 'www.codebuddy.ai', codebuddyIdeFlavor: 'intl' },
+  }, { verify: false, trusted: true });
+  let hit = (await loadAccounts()).find((a) => a.uid === uid && a.provider === 'workbuddy-intl');
+  assert.equal(hit.meta.codebuddyIdeFlavor, 'intl');
+  assert.equal(hit.meta.cbIdeSession, undefined, '换新 token 后旧 cbIdeSession 必须清除');
+
+  // workbuddy-intl 浏览器重登（非 IDE）：清掉 codebuddyIdeFlavor，避免继续误导去切换 CodeBuddy IDE
+  await addAccount({
+    provider: 'workbuddy-intl', uid, name: 'CB Merge', token: tok3, source: 'browser',
+    meta: { domain: 'www.workbuddy.ai' },
+  }, { verify: false, trusted: true });
+  hit = (await loadAccounts()).find((a) => a.uid === uid && a.provider === 'workbuddy-intl');
+  assert.equal(hit.meta.codebuddyIdeFlavor, undefined, '切回 WorkBuddy AI 浏览器登录后应清掉旧 codebuddyIdeFlavor');
+  assert.equal(hit.meta.domain, 'www.workbuddy.ai');
+});
+
 // ── Qoder 设备身份组件：从 qodercli 包里提取 UMID ──
 function fakeElf(machine, len = 64) {
   const b = Buffer.alloc(len, 7);

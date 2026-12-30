@@ -3136,8 +3136,6 @@
   "验证码组件不可用，请稍后在 CreditDaddy 面板的小浣熊页点「立即签到」重试": "CAPTCHA widget unavailable; please retry later via \"Check in now\" on the Raccoon page in the CreditDaddy panel",
   "定时签到已到点，但当前环境无法完成滑块验证——请在桌面版 CreditDaddy 里开启定时签到，或到面板的小浣熊页点「立即签到」手动完成": "The scheduled check-in time has arrived, but this environment cannot complete the slider verification — enable the schedule in the desktop CreditDaddy app, or finish it manually via \"Check In Now\" on the Raccoon page in the panel",
   "Start Plan 已停用": "Start Plan suspended",
-  "Start Plan 已停用 3012（200 业务码）:{err}": "{label} Start Plan suspended 3012 (200 business code): {err}",
-  "Start Plan 已停用 3012 ({err})": "{label} Start Plan suspended 3012 ({err})",
   "{label} Start Plan 已停用 3012 ({err})": "{label} Start Plan suspended 3012 ({err})",
   "{label} 凭据已更新,解除停用标记": "{label} Credentials updated, suspension flag cleared",
   "{label} 客户端指纹被拒 3012 (200 业务码):{err}": "{label} client fingerprint rejected 3012 (200 business code): {err}",
@@ -3264,5 +3262,11 @@
   "未找到办公小浣熊客户端可执行文件": "Office Raccoon client executable not found",
   "永久免费开源，仅通过 GitHub Releases 发布，付费皆非官方。": "Free & open-source. Official releases only on GitHub Releases.",
   "主页": "Home",
-  "飞书群": "Feishu"
+  "飞书群": "Feishu",
+  "CodeBuddy 国际版": "CodeBuddy International",
+  "WorkBuddy / CodeBuddy 国内版": "WorkBuddy / CodeBuddy China",
+  "WorkBuddy / CodeBuddy / ZCode / Trae 用浏览器登录的账号同样可以一键切换客户端。": "Accounts signed in via browser for WorkBuddy / CodeBuddy / ZCode / Trae can also be switched into clients with one click.",
+  "WorkBuddy 与 CodeBuddy 同源：国内版同走 www.codebuddy.cn，国际版各有独立入口；浏览器登录的账号同样可一键切换 CodeBuddy IDE。": "WorkBuddy and CodeBuddy share the same account system: China uses www.codebuddy.cn, while International has separate entries; browser-signed-in accounts can also switch into CodeBuddy IDE with one click.",
+  "读取本机 WorkBuddy 客户端（CodeBuddyExtension 凭据目录）与 CodeBuddy IDE 的当前及历史会话，token 不出本机。": "Reads current and past sessions from the local WorkBuddy client (CodeBuddyExtension auth directory) and CodeBuddy IDE. Tokens never leave this machine.",
+  "还没有 WorkBuddy / CodeBuddy 账号。<br>点「添加账号」可读取本机 WorkBuddy / CodeBuddy IDE 客户端，或用浏览器登录（国内版同走 www.codebuddy.cn，国际版各有独立入口），登录后可直接一键切换。": "No WorkBuddy / CodeBuddy accounts yet.<br>Click \"Add account\" to import from local WorkBuddy / CodeBuddy IDE clients, or sign in via browser (China shares www.codebuddy.cn; International has separate entries). Signed-in accounts can be switched with one click."
 }

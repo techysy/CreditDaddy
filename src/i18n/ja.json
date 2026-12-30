@@ -3136,8 +3136,6 @@
   "验证码组件不可用，请稍后在 CreditDaddy 面板的小浣熊页点「立即签到」重试": "認証ウィジェットが利用できません。少し後に CreditDaddy パネルのラクーンページで「今すぐ受け取り」から再試行してください",
   "定时签到已到点，但当前环境无法完成滑块验证——请在桌面版 CreditDaddy 里开启定时签到，或到面板的小浣熊页点「立即签到」手动完成": "定時チェックインの時刻になりましたが、この環境ではスライダー認証を完了できません——デスクトップ版 CreditDaddy で定時チェックインを有効にするか、パネルのラクーンページで「今すぐチェックイン」から手動完了してください",
   "Start Plan 已停用": "Start Plan 停止中",
-  "Start Plan 已停用 3012（200 业务码）:{err}": "{label} Start Plan 停止中 3012 (200 業務コード): {err}",
-  "Start Plan 已停用 3012 ({err})": "{label} Start Plan 停止中 3012 ({err})",
   "{label} Start Plan 已停用 3012 ({err})": "{label} Start Plan 停止中 3012 ({err})",
   "{label} 凭据已更新,解除停用标记": "{label} 認証情報が更新されたため、停止マークを解除しました",
   "{label} 客户端指纹被拒 3012 (200 业务码):{err}": "{label} クライアント指紋拒否 3012 (200 業務コード): {err}",
@@ -3264,5 +3262,11 @@
   "未找到办公小浣熊客户端可执行文件": "Office Raccoon クライアントの実行ファイルが見つかりません",
   "永久免费开源，仅通过 GitHub Releases 发布，付费皆非官方。": "永久無料・オープンソース。公式の配布は GitHub Releases のみ。",
   "主页": "ホーム",
-  "飞书群": "Feishu"
+  "飞书群": "Feishu",
+  "CodeBuddy 国际版": "CodeBuddy 国際版",
+  "WorkBuddy / CodeBuddy 国内版": "WorkBuddy / CodeBuddy 中国版",
+  "WorkBuddy / CodeBuddy / ZCode / Trae 用浏览器登录的账号同样可以一键切换客户端。": "WorkBuddy / CodeBuddy / ZCode / Trae をブラウザログインしたアカウントも、ワンクリックでクライアントに切り替えられます。",
+  "WorkBuddy 与 CodeBuddy 同源：国内版同走 www.codebuddy.cn，国际版各有独立入口；浏览器登录的账号同样可一键切换 CodeBuddy IDE。": "WorkBuddy と CodeBuddy は同じアカウント基盤です。中国版はどちらも www.codebuddy.cn を使用し、国際版はそれぞれ別入口です。ブラウザログインしたアカウントもワンクリックで CodeBuddy IDE に切り替えられます。",
+  "读取本机 WorkBuddy 客户端（CodeBuddyExtension 凭据目录）与 CodeBuddy IDE 的当前及历史会话，token 不出本机。": "ローカルの WorkBuddy クライアント（CodeBuddyExtension 認証ディレクトリ）と CodeBuddy IDE の現在および過去のセッションを読み込みます。トークンは端末外に出ません。",
+  "还没有 WorkBuddy / CodeBuddy 账号。<br>点「添加账号」可读取本机 WorkBuddy / CodeBuddy IDE 客户端，或用浏览器登录（国内版同走 www.codebuddy.cn，国际版各有独立入口），登录后可直接一键切换。": "WorkBuddy / CodeBuddy アカウントがまだありません。<br>「アカウント追加」からローカルの WorkBuddy / CodeBuddy IDE クライアントを読み込むか、ブラウザでログインできます（中国版はどちらも www.codebuddy.cn、国際版は別入口）。ログイン後はワンクリックで切り替え可能です。"
 }

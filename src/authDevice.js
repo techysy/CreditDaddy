@@ -2,7 +2,7 @@
  * 浏览器登录（统一入口）：面板发起 → 浏览器 / 隐私窗口里授权 → 面板轮询 → 自动入库。
  *
  *   qoder / qoder-cn            Qoder 设备码登录（PKCE + nonce，与官方 qodercli 同流程，移植自 10router）
- *   workbuddy / workbuddy-intl  WorkBuddy / CodeBuddy 登录（state 轮询，见 workbuddyAuth.js）
+ *   workbuddy / workbuddy-intl / codebuddy-intl  WorkBuddy / CodeBuddy 登录（state 轮询，见 workbuddyAuth.js）
  *   zcode-bigmodel / zcode-zai  ZCode 登录（客户端 CLI 轮询流程，见 zcodeAuth.js）
  *   minimax                     MiniMax Code 登录（OAuth 设备码 + S256 PKCE，见 minimaxAuth.js）
  *   trae                        Trae 登录（官方同款授权码 + PKCE + 本机回调监听，见 traeAuth.js）
@@ -219,6 +219,7 @@ const FLOWS = {
   'qwenwork-cn': { start: startQwenworkLogin, poll: pollQwenworkLogin },
   workbuddy: { start: startWorkbuddyLogin, poll: pollWorkbuddyLogin },
   'workbuddy-intl': { start: startWorkbuddyLogin, poll: pollWorkbuddyLogin },
+  'codebuddy-intl': { start: startWorkbuddyLogin, poll: pollWorkbuddyLogin },
   'zcode-bigmodel': { start: startZcodeLogin, poll: pollZcodeLogin },
   'zcode-zai': { start: startZcodeLogin, poll: pollZcodeLogin },
   'zcode-zai-cn': { start: startZcodeLogin, poll: pollZcodeLogin },
@@ -262,6 +263,7 @@ export async function completeLoginFromCallback(provider, raw) {
   return { status: 'ok', account: publicAccount(account), already: duplicate };
 }
 const KIND_LABEL = {
+  'codebuddy-intl': 'CodeBuddy 国际版',
   'zcode-bigmodel': 'ZCode（BigModel）',
   'zcode-zai': 'ZCode（Z.ai 国际）',
   'zcode-zai-cn': 'ZCode（Z.ai 国内 4.0）',

@@ -1148,6 +1148,10 @@
   .input:focus { border-color: #4f86ff; }
   .input:disabled { opacity: .6; cursor: not-allowed; }
   .input.mono { font-family: ui-monospace, Consolas, monospace; }
+  /* 原生下拉菜单 option 配色跟随当前主题；毛玻璃主题的 --surface-2 是半透明色，用实色兜底防叠字 */
+  select option, select optgroup { background: var(--surface-2); color: var(--text); }
+  html[data-theme="glass-light"] select option, html[data-theme="glass-light"] select optgroup { background: #f2f5fa; color: #1c1c1e; }
+  html[data-theme="glass-dark"] select option, html[data-theme="glass-dark"] select optgroup { background: #262934; color: #f2f2f7; }
   .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .hint { font-size: 11px; color: var(--text-3); line-height: 1.65; }
   .hint a { color: #4f86ff; word-break: break-all; }
@@ -1992,7 +1996,7 @@
         <label data-i18n="登录到">登录到</label>
         <select class="input" id="dev-provider">
           <option value="qoder">Qoder 国际版</option><option value="qoder-cn">Qoder 国内版</option>
-          <option value="workbuddy" data-i18n="WorkBuddy 国内版">WorkBuddy 国内版</option><option value="workbuddy-intl" data-i18n="WorkBuddy 国际版">WorkBuddy 国际版</option>
+          <option value="workbuddy" data-i18n="WorkBuddy / CodeBuddy 国内版">WorkBuddy / CodeBuddy 国内版</option><option value="workbuddy-intl" data-i18n="WorkBuddy 国际版">WorkBuddy 国际版</option><option value="codebuddy-intl" data-i18n="CodeBuddy 国际版">CodeBuddy 国际版</option>
           <option value="zcode-zai-cn" data-i18n="ZCode · Z.ai（国内 4.0）">ZCode · Z.ai（国内 4.0）</option>
           <option value="zcode-bigmodel" data-i18n="ZCode · BigModel（智谱）">ZCode · BigModel（智谱）</option><option value="zcode-zai" data-i18n="ZCode · Z.ai（国际）">ZCode · Z.ai（国际）</option>
           <option value="minimax" data-i18n="MiniMax Code 国内版">MiniMax Code 国内版</option><option value="minimax-global" data-i18n="MiniMax Code 国际版">MiniMax Code 国际版</option>
@@ -2879,6 +2883,7 @@ const PROV = {
   'qwenwork-cn': { prod: 'qwenwork', prodLabel: 'QwenWork', region: '国内版', cls: 'cn' },
   workbuddy: { prod: 'workbuddy', prodLabel: 'WorkBuddy', region: '国内版', cls: 'cn' },
   'workbuddy-intl': { prod: 'workbuddy', prodLabel: 'WorkBuddy', region: '国际版', cls: 'intl' },
+  'codebuddy-intl': { prod: 'workbuddy', prodLabel: 'WorkBuddy', region: '国际版', cls: 'intl' },
   zcode: { prod: 'zcode', prodLabel: 'ZCode', region: '', cls: '' },
   'zcode-zai-cn': { prod: 'zcode', prodLabel: 'ZCode', region: 'Z.ai 国内 4.0', cls: 'cn' },
   'zcode-bigmodel': { prod: 'zcode', prodLabel: 'ZCode', region: 'BigModel', cls: 'cn' },
@@ -4323,7 +4328,7 @@ function render() {
 
 const EMPTY_TIP = {
   qoder: '还没有 Qoder 账号。<br>点「添加账号」可一键读取本机 Qoder / Qoder CN 客户端已登录的账号，或用浏览器登录。',
-  workbuddy: '还没有 WorkBuddy 账号。<br>点「添加账号」可读取本机 WorkBuddy 客户端（当前 + 历史会话），或用浏览器登录 WorkBuddy 账号。',
+  workbuddy: '还没有 WorkBuddy / CodeBuddy 账号。<br>点「添加账号」可读取本机 WorkBuddy / CodeBuddy IDE 客户端，或用浏览器登录（国内版同走 www.codebuddy.cn，国际版各有独立入口），登录后可直接一键切换。',
   zcode: '还没有 ZCode 账号。<br>点「添加账号」可读取本机 ZCode 客户端已登录的账号，或用浏览器登录（BigModel / Z.ai），多个账号可一键切换。',
   mirasim: '还没有 mirasim 账号。<br>点「添加账号」可读取本机 mirasim 客户端当前登录的账号（本地解密，token 不出本机）。',
   catpaw: '还没有妙手账号。<br>点「添加账号」可读取本机妙手（美团 CatPaw）客户端当前登录的账号（本地解密凭据，token 不出本机）。',
@@ -4361,15 +4366,8 @@ function renderProd() {
   const canCheckin = CHECKIN_PRODUCTS.has(prod);
   $('s-count').textContent = (!acc.length && !all.length && state.loadErrors.accounts) ? '!' : acc.length;
   $('s-done-wrap').style.display = canCheckin ? 'contents' : 'none';
-  if (prod === 'workbuddy') {
-    // 国内版 = 每日签到送积分；国际版无签到动作（活跃领取线已删），只统计国内
-    const cnAcc = acc.filter((a) => a.provider === 'workbuddy');
-    $('s-done-wrap').innerHTML = (cnAcc.length ? T('<div class="stat"><span title="国内版每日签到送积分">已领（国内）</span><strong>') + cnAcc.filter(isDone).length + ' / ' + cnAcc.length + '</strong></div><div class="divider"></div>' : '');
-  } else {
-    // 从 WorkBuddy 页切回来时 s-done 可能被 innerHTML 换没了，先重建结构再写值
-    if (!$('s-done')) $('s-done-wrap').innerHTML = T('<div class="stat"><span>今日已领</span><strong id="s-done"></strong></div><div class="divider"></div>');
-    $('s-done').textContent = acc.filter(isDone).length + ' / ' + acc.length;
-  }
+  if (!$('s-done')) $('s-done-wrap').innerHTML = T('<div class="stat"><span>今日已领</span><strong id="s-done"></strong></div><div class="divider"></div>');
+  $('s-done').textContent = acc.filter(isDone).length + ' / ' + acc.length;
   const c = creditSum(acc);
   $('s-credits-label').textContent = CREDIT_VIEWS.has(prod) ? T('有效套餐') : T('剩余积分');
   $('s-credits').textContent = CREDIT_VIEWS.has(prod)
@@ -8709,7 +8707,7 @@ function switchTab(name) {
 const LOCAL_HINT = {
   '': '读取本机 Qoder 客户端（本地解密）、WorkBuddy 客户端（当前 + 历史会话）、ZCode 客户端（本地解密）、mirasim 客户端（本地解密）已登录的账号，token 不出本机；同时扫描旧版 Qoder IDE / CLI 文件。',
   qoder: '读取本机 Qoder / Qoder CN 客户端已登录的账号（本地解密 auth.v1.dat），token 不出本机；同时扫描旧版 Qoder IDE / CLI 文件。',
-  workbuddy: '读取本机 WorkBuddy 客户端的当前会话与历史会话（CodeBuddyExtension 凭据目录），token 不出本机。',
+  workbuddy: '读取本机 WorkBuddy 客户端（CodeBuddyExtension 凭据目录）与 CodeBuddy IDE 的当前及历史会话，token 不出本机。',
   zcode: '读取本机 ZCode 客户端当前登录的账号（本地解密 ~/.zcode/v2/credentials.json），token 不出本机。',
   mirasim: '读取本机 mirasim 客户端当前登录的账号（本地解密 ~/.mirasim/setting.json），token 不出本机。',
   catpaw: '读取本机妙手（美团 CatPaw）客户端当前登录的账号（本地解密 %APPDATA%\\catpaw-moon\\catx-credential.json），token 不出本机。',
@@ -8793,7 +8791,8 @@ function openAdd(product) {
     : hasIncognito() ? T('在内置隐私窗口里登录（不带出系统浏览器已登录的账号），') : T('在浏览器里登录并授权，'))
     + T('完成后账号自动添加。') + (product === 'lobsterai'
       ? T('CreditDaddy 不在这台电脑上时，登录后把浏览器跳转到的 127.0.0.1 地址粘回下方即可。')
-      : product === 'qoder' ? '' : T('WorkBuddy / ZCode / Trae 用浏览器登录的账号同样可以一键切换客户端。'));
+      : product === 'workbuddy' ? T('WorkBuddy 与 CodeBuddy 同源：国内版同走 www.codebuddy.cn，国际版各有独立入口；浏览器登录的账号同样可一键切换 CodeBuddy IDE。')
+      : product === 'qoder' ? '' : T('WorkBuddy / CodeBuddy / ZCode / Trae 用浏览器登录的账号同样可以一键切换客户端。'));
   openModal('m-add');
   if (product === 'antigravity') switchTab('device');
   else if (isLoomy) switchTab('sms');
