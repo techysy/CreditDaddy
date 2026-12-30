@@ -102,7 +102,7 @@
 ### WorkBuddy（腾讯 CodeBuddy 系）
 - **账号来源**：共享 CodeBuddy CLI / 插件凭据目录 `%LOCALAPPDATA%\CodeBuddyExtension\Data\Public\auth\`（macOS `~/Library/Application Support/CodeBuddyExtension/…`，Linux `~/.local/share/CodeBuddyExtension/…`）。按 Keycloak JWT 签发域名自动区分：`*.codebuddy.cn` / `*.workbuddy.cn` / `copilot.tencent.com` 识别为国内版，`*.codebuddy.ai` / `*.workbuddy.ai` 识别为国际版。
 - **签到与积分**：国内版调用 `/v2/billing/meter/daily-checkin` 领取积分并累计签到天数；调用 `/v2/billing/meter/get-user-resource` 查询循环额度与活动赠送包剩余量。
-- **国际版无签到**：国际版官方无签到接口（曾试过「每日有效对话保持活跃」路径，因服务端收紧识别已在 v1.8.1 下线）；积分获取走官方网页版定时任务（codebuddy.ai/agents），CreditDaddy 保留国际版的登录 / 额度 / 赠送包余量 / 到期提醒与 10Router 推送。
+- **国际版签到与 CodeBuddy IDE 入口**：WorkBuddy AI 5.12.5+ 实测与国内版同协议支持每日签到（原「活跃对话博资格」机制已在 v1.8.1 下线）；浏览器登录同时提供 WorkBuddy 国际版（`www.workbuddy.ai`）与 CodeBuddy 国际版（`www.codebuddy.ai`）独立入口，登录后可直接一键切换对应客户端。
 - **Token 续期与切号**：过期时自动通过 refreshToken 换发新 Token。若为客户端当前登录账号，会同步写回文件避免客户端掉线；切号时安全写入 `workbuddy-desktop.info` 并触发客户端热切换。
 
 ### ZCode（智谱 GLM / Z.ai）
