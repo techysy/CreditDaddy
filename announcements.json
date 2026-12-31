@@ -111,10 +111,10 @@
       "date": "2026-12-31",
       "level": "feature",
       "pinned": true,
-      "title": "1.9.0 正式发布：全量 UI 视觉统一、悬浮胶囊九档主题、设置与账号管理重构",
-      "body": "1.9.0 正式发布，重点升级视觉统一与核心稳定性：① 全量 UI 视觉统一：悬浮胶囊与九档主题（含毛玻璃与独立外观弹窗）、全部 33 个模态弹窗统一升级 ap-mask/ap-modal 规范、公告弹窗排版优化、设置重构为 3 Tab 紧凑布局、账号管理升级紧凑清单与筛选；② 体验增强：网页会话支持拖动/键盘排序且槽位上限扩至 9、CodeBuddy 国际版浏览器登录、DeepSeek 网页会话与 LobsterAI 用量接入、移除已下线 ZCode 的 10R 推送入口；③ 稳定性与安全：WebDAV 自动备份并发覆盖修复、豆包额度千分位解析修复与签到文案调整为 +200、办公小浣熊每日定时与滑块识别修复、全量安全加固及离线 npm 包交付。完整细节见更新日志。",
-      "titleEn": "1.9.0 released: unified UI visuals, 9 floating-capsule themes, redesigned Settings & Account Manager",
-      "bodyEn": "CreditDaddy 1.9.0 is officially out with unified UI visuals and stability upgrades: (1) Unified UI: floating capsule UI with 9 themes (frosted glass & standalone Appearance dialog), all 33 modals migrated to the ap-mask/ap-modal spec, announcement layout polish, 3-tab compact Settings redesign, and a cleaner Account Manager table; (2) Features: drag/keyboard reordering and up to 9 web-session slots, CodeBuddy International browser login, DeepSeek web-session balance & LobsterAI usage import, and retired ZCode 10Router push; (3) Stability & security: WebDAV auto-backup concurrency fix, Doubao comma-formatted quota parsing & +200 check-in copy, Office Raccoon schedule/slider fixes, full security hardening, and offline npm tarball delivery. Full details in the changelog.",
+      "title": "1.9.0 正式发布：全量 UI 视觉统一与核心稳定性升级",
+      "body": "全量 33 个弹窗统一视觉、悬浮胶囊九档主题、设置 3 Tab 与账号管理重构，并包含 WebDAV 并发修复、豆包额度解析修复与安全加固。完整明细见更新日志。",
+      "titleEn": "1.9.0 released: unified UI visuals & core stability upgrades",
+      "bodyEn": "All 33 modals now share one visual language alongside 9 floating-capsule themes, 3-tab Settings, and a redesigned Account Manager, plus WebDAV concurrency, Doubao quota, and security fixes. See the changelog for full details.",
       "link": "https://github.com/techysy/CreditDaddy/blob/main/CHANGELOG.md"
     }
   ]
