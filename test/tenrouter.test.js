@@ -358,13 +358,13 @@ test('妙手云端用量：按天桶增长只发差量，桶没长不重发（�
 const ta = await import('../src/tenrouterAccounts.js');
 const { openTransfer } = await import('../src/transfer.js');
 
-test('账号同步映射表：qoder / WorkBuddy 系列映射；zcode → zcode-cn（2026-11-30 接入，三渠道分流在分组循环）', () => {
+test('账号同步映射表：qoder / WorkBuddy 系列映射；zcode 已下线移除映射', () => {
   assert.equal(ta.mapProviderId('qoder'), 'qoder');
   assert.equal(ta.mapProviderId('qoder-cn'), 'qoder-cn');
   assert.equal(ta.mapProviderId('workbuddy'), 'codebuddy-cn');
   assert.equal(ta.mapProviderId('workbuddy-intl'), 'codebuddy-intl');
   assert.equal(ta.mapProviderId('trae'), 'trae-cn');
-  assert.equal(ta.mapProviderId('zcode'), 'zcode-cn');
+  assert.equal(ta.mapProviderId('zcode'), null);
   assert.equal(ta.mapProviderId('mirasim'), null);
   assert.equal(ta.mapProviderId('catpaw'), null);
 });
@@ -378,131 +378,73 @@ test('账号同步映射表：quwork 在场；croli 已下架摘除（2026-11-28
   assert.equal(ta.mapProviderId('quwork-cn'), null, 'QuWork 单线，无 -cn 变体');
 });
 
-// ── ZCode 三渠道分流（2026-11-30 接入，zcodeClient.zcodeSyncTarget 判渠道） ──
+// ── ZCode 已下线：账号同步不再推送任何 ZCode 渠道（兼容老配置与历史账号） ──
 
 const zcr = await import('../src/zcrypto.js');
 const zcSecret = zcr.defaultSecret(home);
 const encV = (v) => zcr.encryptWithSecret(v, zcSecret);
 
-test('账号同步：ZCode 国内线（zai_cn）→ 10R zcode-cn 推 plan JWT；rt 与凭据罐不出本机', async () => {
+test('账号同步：ZCode 已下线，即便凭据齐全也不再推 zcode-cn / glm，且不污染其他渠道', async () => {
   const planJwt = 'eyJhbGciOiJIUzI1NiJ9.eyJ1c2VyX2lkIjoiMzM4NCIsInRva2VuX3ZlcnNpb24iOjEsInN1YiI6InUiLCJpYXQiOjE3OTAwMDAwMDB9.x';
-  const account = {
+  const zCn = {
     id: 'z1', provider: 'zcode', token: 'zcode-creds:3384', uid: '3384', name: '国内号',
     meta: {
       loginProvider: 'zai_cn',
-      credentials: {
-        'oauth:active_provider': encV('zai_cn'),
-        zcodejwttoken: encV(planJwt),
-        'oauth:zai_cn:access_token': encV('cn-access-token-fallback'),
-        // 罐里塞一枚 rt 证明它绝不随载荷出门（zai_cn 线上游本就不发 rt，防的是快照残留）
-        'oauth:zai_cn:refresh_token': encV('leak-me-not'),
-      },
-      config: { provider: { 'builtin:bigmodel-coding-plan': { options: { apiKey: '7473key.secret' } } } },
+      credentials: { 'oauth:active_provider': encV('zai_cn'), zcodejwttoken: encV(planJwt) },
     },
   };
-  const seen = [];
-  const m = mockFetch((url, init) => {
-    seen.push({ url: String(url), init });
-    if (String(url).endsWith('/api/auth/login')) return { status: 200, body: { success: true }, headers: { 'set-cookie': 'auth_token=t1; Path=/' } };
-    if (String(url).endsWith('/api/auth/logout')) return { status: 200, body: {} };
-    return { status: 200, body: { imported: 1, updated: 0, skipped: 0, failed: 0 } };
-  });
-  try {
-    const r = await ta.syncAccountsTo10r({ endpoint: 'http://127.0.0.1:20127', adminPassword: 'pw', accounts: [account] });
-    assert.equal(r.channel, 'oauth');
-    assert.deepEqual(r.results.map((x) => x.provider), ['zcode-cn']);
-    const imp = seen.find((s) => s.url.endsWith('/api/oauth/transfer/import'));
-    assert.ok(imp, '走 transfer 通道');
-    const body = JSON.parse(imp.init.body);
-    assert.equal(body.provider, 'zcode-cn');
-    const row = openTransfer(body.blob, body.passphrase).accounts[0];
-    assert.equal(row.accessToken, planJwt, '推出去的是解出来的 plan JWT（与反代网关 claimToken 同源）');
-    assert.equal(row.refreshToken, null, 'rt 恒不外推');
-    assert.ok(!row.meta?.credentials && !row.meta?.config, '加密凭据罐 / config 不随载荷出本机');
-    assert.equal(row.meta?.loginProvider, 'zai_cn');
-    assert.ok(account.meta.credentials.zcodejwttoken.startsWith('enc:'), '原账号行不被同步行污染');
-  } finally { m.restore(); }
-});
-
-test('账号同步：ZCode 国际线（zai）→ 10R glm 推 coding-plan key，config 明文键优先', async () => {
-  const account = {
+  const zIntl = {
     id: 'z2', provider: 'zcode', token: 'zcode-creds:u2', uid: 'u2', name: '国际号',
     meta: {
       loginProvider: 'zai',
-      credentials: {
-        'oauth:active_provider': encV('zai'),
-        'oauth:zai:access_token': encV('biz-jwt-not-a-chat-credential'),
-        'account-provider:coding-plan:account:zai-individual-coding-plan:account:abc:api-key': encV('credkey.secret1'),
-      },
+      credentials: { 'oauth:active_provider': encV('zai') },
       config: { provider: { 'builtin:zai-coding-plan': { options: { apiKey: 'cfgkey.secret2' } } } },
     },
   };
-  const m = mockFetch(() => ({ status: 201, body: { connection: { id: 'x' } } }));
-  try {
-    const r = await ta.syncAccountsTo10r({ endpoint: 'http://127.0.0.1:20127', key: 'sk-x', accounts: [account] });
-    assert.deepEqual(r.results.map((x) => x.provider), ['glm'], 'glm authModes 含 apikey，apikey 通道可建');
-    const body = m.calls.map((c) => JSON.parse(c.init.body)).find((b) => b.provider === 'glm');
-    assert.equal(body.apiKey, 'cfgkey.secret2', 'config 明文键优先于 credentials 加密键');
-    assert.match(body.name, /国际号/);
-  } finally { m.restore(); }
-});
-
-test('账号同步：ZCode 国际线缺 coding-plan key（浏览器登录快照）跳过不硬推，不拖垮同轮其他渠道', async () => {
-  const naked = {
-    id: 'z3', provider: 'zcode', token: 'zcode-creds:u3', name: '国际裸号',
-    meta: {
-      loginProvider: 'zai',
-      credentials: { 'oauth:active_provider': encV('zai'), 'oauth:zai:access_token': encV('biz-jwt'), zcodejwttoken: encV('a'.repeat(40)) },
-    },
-  };
-  const cn = {
-    id: 'z4', provider: 'zcode', token: 'zcode-creds:u4', uid: 'u4', name: '国内号',
-    meta: { loginProvider: 'zai_cn', credentials: { 'oauth:active_provider': encV('zai_cn'), zcodejwttoken: encV('b'.repeat(40)) } },
-  };
+  const qoder = { id: 'q1', provider: 'qoder', token: 'q-tok', uid: 'qu1', name: 'Qoder 号' };
   const m = mockFetch((url) => {
     if (String(url).endsWith('/api/auth/login')) return { status: 200, body: { success: true }, headers: { 'set-cookie': 'auth_token=t1; Path=/' } };
     if (String(url).endsWith('/api/auth/logout')) return { status: 200, body: {} };
     return { status: 200, body: { imported: 1, updated: 0, skipped: 0, failed: 0 } };
   });
   try {
-    const r = await ta.syncAccountsTo10r({ endpoint: 'http://127.0.0.1:20127', adminPassword: 'pw', accounts: [naked, cn] });
-    assert.deepEqual(r.results.map((x) => x.provider), ['zcode-cn']);
-    assert.match(r.summary, /跳过 ZCode 账号 1 个（国际裸号——快照里没有 Z\.ai coding-plan API key/);
-    assert.match(r.summary, /导入 1/);
+    const r = await ta.syncAccountsTo10r({ endpoint: 'http://127.0.0.1:20127', adminPassword: 'pw', accounts: [zCn, zIntl, qoder] });
+    assert.deepEqual(r.results.map((x) => x.provider), ['qoder']);
+    assert.match(r.summary, /跳过 zcode ×2/);
+    assert.doesNotMatch(r.summary, /zcode-cn|glm/);
   } finally { m.restore(); }
 });
 
-test('账号同步：ZCode bigmodel 线 10R 无连接类型，明确跳过；旧快照缺 loginProvider 按凭据键分对渠道', async () => {
-  // 无 loginProvider 的旧快照：靠 oauth:zai_cn 凭据键分对渠道（zcodeLocal.switchTo 同款判别）
-  const legacy = {
-    id: 'z5', provider: 'zcode', token: 'zcode-creds:u5', uid: 'u5', name: '旧快照',
-    meta: { credentials: { 'oauth:zai_cn:access_token': encV('c'.repeat(40)) } },
+test('账号同步：只剩 ZCode 账号时安全报错「没有可同步的账号」，不发请求也不再列 ZCode', async () => {
+  const zOnly = {
+    id: 'z7', provider: 'zcode', token: 'zcode-creds:u7', name: '历史 ZCode',
+    meta: { loginProvider: 'zai_cn', credentials: { 'oauth:active_provider': encV('zai_cn'), zcodejwttoken: encV('a'.repeat(40)) } },
   };
-  const big = {
-    id: 'z6', provider: 'zcode', token: 'zcode-creds:u6', name: '智谱老平台号',
-    meta: { loginProvider: 'bigmodel', credentials: { 'oauth:active_provider': encV('bigmodel'), 'oauth:bigmodel:access_token': encV('d'.repeat(40)), zcodejwttoken: encV('e'.repeat(40)) } },
-  };
-  const m = mockFetch((url) => {
-    if (String(url).endsWith('/api/auth/login')) return { status: 200, body: { success: true }, headers: { 'set-cookie': 'auth_token=t1; Path=/' } };
-    if (String(url).endsWith('/api/auth/logout')) return { status: 200, body: {} };
-    return { status: 200, body: { imported: 1, updated: 0, skipped: 0, failed: 0 } };
-  });
+  const m = mockFetch(() => { throw new Error('不应发出任何网络请求'); });
   try {
-    const r = await ta.syncAccountsTo10r({ endpoint: 'http://127.0.0.1:20127', adminPassword: 'pw', accounts: [legacy, big] });
-    assert.deepEqual(r.results.map((x) => x.provider), ['zcode-cn'], '旧快照按凭据键分进 zai_cn');
-    assert.match(r.summary, /跳过 ZCode 账号 1 个（智谱老平台号——10R 暂不支持 bigmodel 账号线/);
+    await assert.rejects(
+      () => ta.syncAccountsTo10r({ endpoint: 'http://127.0.0.1:20127', adminPassword: 'pw', accounts: [zOnly] }),
+      (e) => {
+        assert.match(e.message, /没有可同步的账号/);
+        assert.doesNotMatch(e.message, /ZCode/);
+        return true;
+      },
+    );
+    assert.equal(m.calls.length, 0);
   } finally { m.restore(); }
 });
 
-test('账号同步：只剩 ZCode 账号且全部推不得时，报错里带明原因而非「没有可同步的账号」', async () => {
-  const naked = {
-    id: 'z7', provider: 'zcode', token: 'zcode-creds:u7', name: '国际裸号',
-    meta: { loginProvider: 'zai', credentials: { 'oauth:active_provider': encV('zai') } },
-  };
-  await assert.rejects(
-    () => ta.syncAccountsTo10r({ endpoint: 'http://127.0.0.1:20127', adminPassword: 'pw', accounts: [naked] }),
-    /本轮跳过了 ZCode 账号：1 个（国际裸号）快照里没有 Z\.ai coding-plan API key/,
-  );
+test('账号同步：旧配置 accountSync.providers 残留 zcode 时可正常读取保存、不报错', async () => {
+  const file = path.join(process.env.CREDITDADDY_HOME, 'tenrouter.json');
+  fs.mkdirSync(process.env.CREDITDADDY_HOME, { recursive: true });
+  fs.writeFileSync(file, JSON.stringify({
+    endpoint: 'http://127.0.0.1:20127',
+    key: 'sk-x',
+    accountSync: { enabled: true, providers: ['zcode', 'qoder'], providersVersion: 4 },
+  }));
+  const c = tr.loadConfig();
+  assert.deepEqual(c.accountSync.providers, ['zcode', 'qoder']);
+  assert.equal(ta.mapProviderId('zcode'), null);
 });
 
 test('账号同步：trae → trae-cn（#56），国际版账号明说跳过不误推国内站', async () => {
@@ -542,9 +484,7 @@ test('账号同步：apikey 通道逐账号建连接，同名 409 记已存在�
     assert.equal(r.results[0].imported, 1);
     assert.equal(r.results[0].skipped, 1);
     assert.match(r.summary, /apikey 通道/);
-    // 无凭据快照的 zcode 行不再按「无映射」计，而是走 zcode 分流的跳过原因
-    assert.match(r.summary, /跳过 ZCode 账号 1 个（Z——快照里没有 ZCode 凭据/);
-    assert.doesNotMatch(r.summary, /跳过 zcode ×/);
+    assert.match(r.summary, /跳过 zcode ×1/);
     assert.deepEqual(m.calls.map((c) => JSON.parse(c.init.body).provider), ['qoder', 'qoder']);
     assert.equal(m.calls[0].init.headers.Authorization, 'Bearer sk-x');
   } finally { m.restore(); }

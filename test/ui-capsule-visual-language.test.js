@@ -13,6 +13,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import vm from 'node:vm';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const html = fs.readFileSync(path.join(ROOT, 'src/panel.html'), 'utf8');
@@ -260,6 +261,10 @@ test('会话池/选择会话/通用对话框/Google 会话槽统一 ap-mask + ap
   assert.match(panel, /html\[data-theme="glass-light"\] \.modal:not\(\.ap-modal\),\s*html\[data-theme="glass-dark"\] \.modal:not\(\.ap-modal\)/);
   // 会话池槽卡使用 --ap-card-bg / --ap-card-border
   assert.match(panel, /background:var\(--ap-card-bg\);border:1px solid var\(--ap-card-border\);border-radius:10px/);
+  // 会话池默认显示 5 个槽，点击「添加会话槽」可按需扩展到 9 个
+  assert.match(panel, /const COOKIE_SLOT_DEFAULT = 5;/);
+  assert.match(panel, /const COOKIE_SLOT_MAX = 9;/);
+  assert.match(panel, /data-pool-add="1"/);
   // ESC 只关最顶层可见弹窗（避免在二级改名弹窗按 ESC 连带关掉下层会话池）
   assert.match(panel, /const top = open\.reduce\(\(best, el\) => \{\s*\r?\n\s*const z = Number\.parseInt\(getComputedStyle\(el\)\.zIndex, 10\) \|\| 0;/);
 });
@@ -322,7 +327,7 @@ test('产品线开关方案 B（#m-comp-mgr + #m-comp-onboard）：ap-mask/ap-mo
   // 统一网页会话文案（不再显示旧称「账号会话」）
   assert.match(panel, /\{ id: 'free', label: '网页会话' \}/, 'COMPONENTS 中 free 标签应为「网页会话」');
   assert.match(panel, /<button data-view="free" title="网页会话">/, '导航标题应为「网页会话」');
-  assert.match(panel, /<label data-i18n="网页会话">网页会话<\/label>/, '10Router 账号管理弹窗标签应为「网页会话」');
+  assert.match(panel, /data-am-tab="web"><span data-i18n="网页会话">网页会话<\/span>/, '10Router 账号管理弹窗标签应为「网页会话」');
   assert.ok(!/避免首次安装时 17 个入口铺满面板/.test(panel), '首次引导文案不应再停在旧表述');
   // 既有持久化契约不得破坏
   assert.match(panel, /const HIDDEN_COMP_KEY = 'qd_hidden_components';/);
@@ -348,4 +353,74 @@ test('仪表盘总览方案 A：标题旁小胶囊 + 顶栏去重 + 按内容配
   // 右侧 5 个按钮顺序与 ID 兼容
   const tb = panel.slice(panel.indexOf('id="view-dash"'), panel.indexOf('id="kpis"'));
   assert.match(tb, /id="btn-checkin-all"[\s\S]*?id="btn-add-dash"[\s\S]*?id="btn-dash-comp-manage"[\s\S]*?id="btn-import-dash"[\s\S]*?id="btn-export-dash"/);
+});
+
+test('10Router 账号管理弹窗方案 B：ap-mask/ap-modal、紧凑清单表格、分段 Tab 与保留未显示渠道配置', () => {
+  const panel = fs.readFileSync(path.join(ROOT, 'src/panel.html'), 'utf8');
+  // 迁入 ap-mask + ap-modal 且标题拉通
+  assert.ok(panel.includes('<div class="mask ap-mask" id="m-am">'), 'm-am 必须带 ap-mask');
+  const slice = panel.slice(panel.indexOf('id="m-am"'), panel.indexOf('id="m-am"') + 180);
+  assert.match(slice, /class="modal ap-modal"/, 'm-am 必须带 ap-modal');
+  assert.match(panel, /#m-am \.modal-title/, 'm-am 标题栏应拉通到边并带底边');
+  assert.match(panel, /#m-am \.modal\s*\{[^}]*width:\s*min\(720px,/, 'm-am 宽度应为方案 B 的 720px 居中规格');
+  // 固定头尾 + 分段 Tab + 密码状态胶囊 + 紧凑矩阵表格 + 筛选胶囊
+  assert.match(panel, /data-am-tab="sync"/);
+  assert.match(panel, /data-am-tab="web"/);
+  assert.match(panel, /id="am-pw-chip"/);
+  assert.match(panel, /hasAdminPassword/, '密码胶囊应读取后端真实的 hasAdminPassword');
+  assert.match(panel, /#am-pw::placeholder\s*\{[^}]*font-family:\s*-apple-system/, '密码框 placeholder 需复位无衬线字体防中文过宽截断');
+  assert.match(panel, /#am-sync \.lbl\s*\{\s*color:\s*inherit;\s*\}/, '主按钮文字需继承 --btn-fg，避免被全局 .lbl 的灰字覆盖');
+  assert.match(panel, /class="am-tbl-wrap"><table class="am-tbl">/);
+  assert.match(panel, /data-am-filter="/);
+  assert.match(panel, /orderedFreeSites\(state\.cookieSites\.filter/, '网页会话 Tab 应保持与主页面一致的排序');
+  // 陈旧副标已移除、额度卡与连接标签均已包 T()
+  assert.ok(!/把本机 Qoder \/ WorkBuddy \/ ZCode 账号推为 10Router 上游连接。/.test(panel), '陈旧顶部副标应已移除');
+  assert.match(panel, /T\('额度卡'\)/);
+  assert.match(panel, /T\('账号连接'\)/);
+  // 提取真实 AM_CHANNELS 与 buildAmSavePayload 在沙箱中核验「保留未显示渠道配置」不回归
+  const chMatch = panel.match(/const AM_CHANNELS = \[[\s\S]*?\n\];/);
+  const fnMatch = panel.match(/function buildAmSavePayload\(cfg, visibleChannels, draft\) \{[\s\S]*?\n\}/);
+  assert.ok(chMatch && fnMatch, '未找到 AM_CHANNELS 或 buildAmSavePayload');
+  const ctx = vm.createContext({ Set });
+  vm.runInContext(`${chMatch[0]}\n${fnMatch[0]}\nglobalThis.__run = (cfg, visIds, pushIds, syncIds) => {\n  const vis = AM_CHANNELS.filter(c => visIds.includes(c.provider));\n  return buildAmSavePayload(cfg, vis, { push: new Set(pushIds), sync: new Set(syncIds) });\n};`, ctx);
+  // 用例 1：qwenwork / deepseek / workbuddy-intl 当前暂无账号未渲染，但原配置里有它们
+  const res1 = ctx.__run(
+    {
+      accountSync: { enabled: false, providers: ['qoder', 'qwenwork', 'workbuddy'] },
+      quotaPushDisabledProviders: ['minimax-global', 'tokenharbor'],
+    },
+    ['qoder', 'workbuddy', 'tokenharbor'],
+    [],          // 把可见的 qoder/tokenharbor 额度卡全取消
+    ['qoder'],   // 只保留可见的 qoder 连接，取消 workbuddy 连接
+  );
+  assert.equal(res1.accountSyncEnabled, false, '应保留 accountSync.enabled=false 原值，不得硬写回 true');
+  assert.ok(res1.accountSyncProviders.includes('qwenwork'), '未显示的 qwenwork 同步白名单不得被静默移除');
+  assert.ok(res1.accountSyncProviders.includes('qoder'), '可见且勾选的 qoder 应保留');
+  assert.ok(!res1.accountSyncProviders.includes('workbuddy'), '可见且取消勾选的 workbuddy 应移除');
+  assert.ok(res1.quotaPushDisabledProviders.includes('minimax-global'), '未显示且原已排除的 minimax-global 应保留排除');
+  assert.ok(!res1.quotaPushDisabledProviders.includes('deepseek'), '未显示且原未排除的 deepseek 不得被误加入排除列表');
+  assert.ok(res1.quotaPushDisabledProviders.includes('qoder'), '可见且取消勾选的 qoder 应加入排除列表');
+  assert.ok(res1.quotaPushDisabledProviders.includes('tokenharbor'), '可见且取消勾选的 tokenharbor 应加入排除列表');
+  assert.ok(res1.quotaPushDisabledProviders.includes('workbuddy-intl'), 'pushable:false 渠道即使未显示也恒排除');
+  // 用例 2：原 accountSync.providers 为空数组（表示全部候选渠道）时，局部保存不静默丢弃未显示的 syncable 渠道
+  const res2 = ctx.__run(
+    { accountSync: { enabled: true, providers: [] }, quotaPushDisabledProviders: [] },
+    ['qoder'],
+    ['qoder'],
+    ['qoder'],
+  );
+  assert.ok(res2.accountSyncProviders.includes('workbuddy'), '空数组迁移时应保留未显示的 syncable 渠道 workbuddy');
+  assert.ok(res2.accountSyncProviders.includes('qwenwork'), '空数组迁移时应保留未显示的 syncable 渠道 qwenwork');
+  assert.ok(!res2.accountSyncProviders.includes('deepseek'), '非 syncable 渠道 deepseek 不应进连接同步白名单');
+  assert.ok(!res2.quotaPushDisabledProviders.includes('deepseek'), '未显示且原未排除的 deepseek 不得被误排除');
+  // ZCode 已下线，不再出现在 AM_CHANNELS，计数自动减 1；旧配置残留 zcode 不报错且不误伤其他渠道
+  const chList = vm.runInContext('AM_CHANNELS.map(c => c.provider)', ctx);
+  assert.ok(!chList.includes('zcode'), 'AM_CHANNELS 不应再包含已下线的 zcode');
+  const res3 = ctx.__run(
+    { accountSync: { enabled: true, providers: ['zcode', 'qoder'] }, quotaPushDisabledProviders: ['zcode'] },
+    ['qoder'],
+    ['qoder'],
+    ['qoder'],
+  );
+  assert.ok(res3.accountSyncProviders.includes('qoder'), '残留 zcode 不应影响其他渠道保存');
 });

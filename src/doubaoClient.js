@@ -205,38 +205,81 @@ async function buildRiskMessage(detail, accountId) {
 }
 
 /**
+ * 解析豆包接口里的金额字段（支持数字及带千分位逗号/空白的字符串，如 "1,366"）。
+ * 无法解析时返回 null（绝不把 NaN 当 0，也不静默截断）。
+ */
+function parseDoubaoAmount(raw) {
+  if (raw === undefined || raw === null) return null;
+  if (typeof raw === 'number') return Number.isFinite(raw) ? raw : null;
+  if (typeof raw !== 'string') return null;
+  const cleaned = raw.replace(/[,\s\u00a0\uff0c]/g, '').trim();
+  if (!cleaned) return null;
+  const num = Number(cleaned);
+  return Number.isFinite(num) ? num : null;
+}
+
+/** 将资源包 end_time 归一化为毫秒时间戳（兼容 10 位秒与 13 位毫秒；0/缺失视为无过期时间） */
+function itemExpiryMs(item) {
+  const raw = Number(item?.end_time);
+  if (!Number.isFinite(raw) || raw <= 0) return null;
+  return raw < 1e12 ? raw * 1000 : raw;
+}
+
+/**
  * 体验额度余额（官方「设置 → 订阅与额度管理」页的「可用额度」口径，issue #90）。
  *
  * 活动 v3 detail 的 progress.total_amount 是「累计领取点数」，已消耗的部分不会扣减；
  * 真实剩余额度来自 /alice/commerce/sale/subscription/quota_balance/detail/ 的
  * data.total_remaining_amount（各资源包 remaining_amount 之和，单位与签到发放均为「点」）。
- * 实测：累计领取 2600 点、已用 2200 点时，该接口返回 400，与官方界面一致。
+ * 注意：余额 ≥ 1,000 时上游会返回带千分位逗号的字符串（如 "1,366"），直接 Number() 会变 NaN。
+ * 实测：累计领取 2600 点、已用 2200 点时，该接口返回 400，与官方界面一致；
+ *       混合「活动赠送额度」(566) + 「每日签到赠送」(800) 时返回 "1,366"。
  *
  * @returns {Promise<number|null>} 余额读数；接口失败/非 JSON 返回 null（不拿累计点数冒充余额）
  */
-export async function fetchDoubaoQuotaBalance(cookie, uid = '', device = null) {
+export async function fetchDoubaoQuotaBalance(cookie, uid = '', device = null, options = {}) {
   const res = await postJson(apiUrl(QUOTA_BALANCE_URL, uid, device), cookie, { product_line: 'membership' }, device);
   let body = null;
   try { body = JSON.parse(await res.text()); } catch { return null; }
   if (!body || typeof body !== 'object' || Number(body.code) !== 0) return null;
   const data = body.data || {};
-  // 首选官方汇总字段；老版本可能只给逐包明细，退化时按包求和
-  if (data.total_remaining_amount !== undefined && data.total_remaining_amount !== null) {
-    const total = Number(data.total_remaining_amount);
-    return Number.isFinite(total) ? Math.max(0, total) : null;
-  }
+  const now = Number.isFinite(options?.now) ? options.now : Date.now();
+  const totalRem = parseDoubaoAmount(data.total_remaining_amount);
+
   const items = Array.isArray(data.groups)
     ? data.groups.flatMap((g) => (Array.isArray(g?.items) ? g.items : []))
     : [];
-  if (items.length === 0) return null;
-  let sum = 0;
+  let allParsed = items.length > 0;
+  let hasExpired = false;
+  let allItemsSum = 0;
+  let unexpiredSum = 0;
   for (const it of items) {
-    const total = Number(it?.total_amount);
-    const used = Number(it?.used_amount) || 0;
-    if (!Number.isFinite(total)) return null;
-    sum += Math.max(0, total - used);
+    const total = parseDoubaoAmount(it?.total_amount);
+    if (total === null) {
+      allParsed = false;
+      break;
+    }
+    const used = parseDoubaoAmount(it?.used_amount) ?? 0;
+    const rem = Math.max(0, total - used);
+    allItemsSum += rem;
+    const expMs = itemExpiryMs(it);
+    if (expMs !== null && expMs <= now) {
+      hasExpired = true;
+    } else {
+      unexpiredSum += rem;
+    }
   }
-  return sum;
+
+  // 首选官方汇总字段；若汇总字段包含已过期的本地明细包，则改用未过期明细之和，避免虚高也不重复扣减
+  if (totalRem !== null) {
+    if (hasExpired && allParsed && allItemsSum === totalRem) {
+      return Math.max(0, unexpiredSum);
+    }
+    return Math.max(0, totalRem);
+  }
+  // 汇总字段缺失或无法解析时，退化为逐包未过期剩余（total - used）之和
+  if (!allParsed) return null;
+  return Math.max(0, unexpiredSum);
 }
 
 /**

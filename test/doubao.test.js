@@ -729,6 +729,101 @@ test('fetchDoubaoQuotaBalance：无 total_remaining_amount 时按逐包 total_am
   } finally { restore(); }
 });
 
+test('fetchDoubaoQuotaBalance：千分位逗号 "1,366" + 活动赠送/每日签到混合 + 过期过滤', async () => {
+  const mixedPayload = {
+    code: 0,
+    msg: '',
+    data: {
+      groups: [{
+        category: 3,
+        title: '赠送',
+        items: [
+          { category: 3, display_name: '活动赠送额度', end_time: 1798728522494, total_amount: '200', used_amount: '0' },
+          { category: 3, display_name: '活动赠送额度', end_time: 1798817139898, total_amount: '200', used_amount: '0' },
+          { category: 3, display_name: '每日签到赠送', end_time: 1801055130105, total_amount: '400', used_amount: '0' },
+          { category: 3, display_name: '每日签到赠送', end_time: 1801216938660, total_amount: '200', used_amount: '0' },
+          { category: 3, display_name: '活动赠送额度', end_time: 1801217265155, total_amount: '166', used_amount: '0' },
+          { category: 3, display_name: '每日签到赠送', end_time: 1801299530242, total_amount: '200', used_amount: '0' },
+        ],
+      }],
+      summaries: [{ category: 3, remaining_amount: '1,366', title: '赠送' }],
+      total_remaining_amount: '1,366',
+    },
+  };
+  const beforeFirstExpiry = 1798728522494 - 60_000;
+  const afterFirstExpiry = 1798728522494 + 60_000;
+
+  let restore = stubFetch(async () => mkRes(mixedPayload));
+  try {
+    assert.equal(await dc.fetchDoubaoQuotaBalance('sid=ABC', '', null, { now: beforeFirstExpiry }), 1366, '全部未过期应返回 1366');
+    assert.equal(await dc.fetchDoubaoQuotaBalance('sid=ABC', '', null, { now: afterFirstExpiry }), 1166, '汇总含已过期包时应剔除过期 200');
+  } finally { restore(); }
+
+  // 服务端汇总已剔除过期包时不得重复扣减
+  restore = stubFetch(async () => mkRes({
+    ...mixedPayload,
+    data: { ...mixedPayload.data, total_remaining_amount: '1,166' },
+  }));
+  try {
+    assert.equal(await dc.fetchDoubaoQuotaBalance('sid=ABC', '', null, { now: afterFirstExpiry }), 1166, '不得重复扣减已从汇总剔除的过期包');
+  } finally { restore(); }
+
+  // 汇总不可解析/缺失 + 明细含千分位、部分已用、超用钳制、已过期（含 10 位秒时间戳）
+  restore = stubFetch(async () => mkRes({
+    code: 0,
+    data: {
+      total_remaining_amount: '--',
+      groups: [{
+        category: 3,
+        items: [
+          { display_name: '活动赠送额度', end_time: Math.floor(afterFirstExpiry / 1000) - 120, total_amount: '200', used_amount: '0' },
+          { display_name: '活动赠送额度', end_time: afterFirstExpiry + 86_400_000, total_amount: '1,000', used_amount: '250' },
+          { display_name: '每日签到赠送', end_time: afterFirstExpiry + 86_400_000, total_amount: '400', used_amount: '500' },
+          { display_name: '每日签到赠送', end_time: 0, total_amount: '166', used_amount: '0' },
+        ],
+      }],
+    },
+  }));
+  try {
+    assert.equal(await dc.fetchDoubaoQuotaBalance('sid=ABC', '', null, { now: afterFirstExpiry }), 916, '回退逐包求和：剔除过期 200，剩余 750 + 0 + 166 = 916');
+  } finally { restore(); }
+
+  // 全部过期时返回 0，不返回 null
+  restore = stubFetch(async () => mkRes({
+    code: 0,
+    data: {
+      groups: [{ category: 3, items: [{ end_time: 1798728522494, total_amount: '200', used_amount: '0' }] }],
+    },
+  }));
+  try {
+    assert.equal(await dc.fetchDoubaoQuotaBalance('sid=ABC', '', null, { now: afterFirstExpiry }), 0);
+  } finally { restore(); }
+
+  // 汇总与明细均缺失/不可解析时返回 null
+  restore = stubFetch(async () => mkRes({ code: 0, data: { total_remaining_amount: 'N/A', groups: [] } }));
+  try {
+    assert.equal(await dc.fetchDoubaoQuotaBalance('sid=ABC'), null);
+  } finally { restore(); }
+});
+
+test('fetchDoubaoStatus：千分位余额 "1,366" 与累计领取 3566 同时正确解析', async () => {
+  const restore = stubFetch(async (url) => {
+    const u = String(url);
+    if (u.includes('/quota_balance/detail/')) {
+      return mkRes({ code: 0, data: { total_remaining_amount: '1,366', groups: [] } });
+    }
+    if (u.includes('/campaign/v3/detail/')) {
+      return mkRes({ ...DETAIL_SIGNED, data: { ...DETAIL_SIGNED.data, progress: { total_amount: 3566 } } });
+    }
+    throw new Error('unexpected url ' + u);
+  });
+  try {
+    const st = await dc.fetchDoubaoStatus('sid=ABC');
+    assert.equal(st.totalAmount, 1366);
+    assert.equal(st.totalEarned, 3566);
+  } finally { restore(); }
+});
+
 test('providers.doubao.quota：余额不可用时抛 quotaUnavailable，不展示累计点数', async () => {
   const { productImpl } = await import('../src/providers.js');
   const restore = stubFetch(async (url) => {

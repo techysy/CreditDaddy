@@ -1056,9 +1056,10 @@
   .credit.pending b { color: var(--text-3); }
   .seg.pending-ghost { background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--text-3) 30%, transparent) 0 6px, transparent 6px 10px); }
   .dim { color: var(--text-3); }
-  .claim-plan { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 2px; border-bottom: 1px solid var(--border); }
-  .claim-plan:last-of-type { border-bottom: 0; }
-  .claim-plan .grants { font-size: 12px; margin-top: 2px; }
+  .claim-plan { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid var(--ap-card-border); border-radius: 12px; background: var(--ap-card-bg); }
+  .claim-plan + .claim-plan { margin-top: 8px; }
+  .claim-plan .grants { font-size: 12px; margin-top: 3px; color: var(--text-2); }
+  html[data-theme="brutal"] .claim-plan { border: 1.5px solid #14131a; border-radius: 8px; }
   #cap-holder { margin-top: 10px; min-height: 0; }
   #cap-btn { margin-top: 10px; }
   .bar { display: flex; gap: 2px; width: 100%; height: 5px; background: color-mix(in srgb, var(--tertiary) 80%, transparent); border-radius: 3px; overflow: hidden; }
@@ -1120,52 +1121,356 @@
   #m-dialog { z-index: 120; }
   #m-dialog .modal.sm { width: 440px; }
   .changelog-sec + .changelog-sec { border-top: 1px dashed var(--border-subtle); margin-top: 10px; padding-top: 10px; }
-  /* 公告按钮角标 + 公告弹窗（对齐 10Router AnnouncementsModal + 适配亮色/暗色/狂野派三主题） */
+  /* ── 更新日志弹窗：ap-mask + ap-modal 统一材质分层、宽幅阅读、Markdown 行内高亮、分类徽标与按版折叠 ── */
+  #m-changelog .cl-modal {
+    width: min(740px, calc(100vw - 32px)); max-width: calc(100vw - 32px);
+    max-height: min(78vh, 720px); padding: 0;
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  .cl-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 13px 14px 12px 18px; border-bottom: 1px solid var(--border-subtle); flex: none;
+  }
+  .cl-head-left { display: flex; align-items: center; gap: 9px; min-width: 0; flex-wrap: wrap; }
+  .cl-head-title { font-size: 15px; font-weight: 750; color: var(--text); letter-spacing: -.15px; }
+  .cl-src-badge {
+    display: inline-flex; align-items: center; gap: 4px;
+    font-size: 10.5px; font-weight: 600; line-height: 1;
+    padding: 4px 8px; border-radius: 999px;
+    border: 1px solid var(--border-subtle); background: var(--ap-card-bg); color: var(--text-2);
+  }
+  .cl-src-badge[hidden] { display: none; }
+  .cl-src-badge.online { color: var(--ok); border-color: rgba(var(--accent-rgb), .32); background: rgba(var(--accent-rgb), .10); }
+  .cl-body {
+    flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+    scroll-behavior: smooth; padding: 14px 18px 16px;
+    display: flex; flex-direction: column; gap: 12px;
+  }
+  .cl-body::-webkit-scrollbar { width: 7px; }
+  .cl-body::-webkit-scrollbar-track { background: transparent; }
+  .cl-body::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 999px; opacity: .6; }
+  .cl-state {
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    padding: 28px 12px; font-size: 12.5px; color: var(--text-2); text-align: center;
+  }
+  .cl-state .hint { color: var(--text-2); font-size: 12.5px; line-height: 1.6; margin: 0; }
+  .cl-ver {
+    border: 1px solid var(--ap-card-border); background: var(--ap-card-bg);
+    border-radius: 14px; overflow: hidden; transition: border-color .15s ease;
+    flex: none;
+  }
+  .cl-ver.is-open { border-color: var(--border); }
+  .cl-ver-head {
+    width: 100%; border: 0; background: transparent; cursor: pointer; text-align: left;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 12px 14px; color: var(--text); transition: background .14s ease;
+  }
+  .cl-ver-head:hover { background: var(--hover); }
+  .cl-ver-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1 1 auto; }
+  .cl-ver-row { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; min-width: 0; }
+  .cl-ver-num {
+    font-size: 15px; font-weight: 760; color: var(--text); letter-spacing: -.2px;
+    font-variant-numeric: tabular-nums;
+  }
+  .cl-ver-tag {
+    display: inline-flex; align-items: center; font-size: 10px; font-weight: 700;
+    line-height: 1; padding: 3px 7px; border-radius: 999px; letter-spacing: .1px;
+  }
+  .cl-ver-tag.latest { background: rgba(var(--accent-rgb), .14); color: var(--accent); border: 1px solid rgba(var(--accent-rgb), .32); }
+  .cl-ver-tag.current { background: rgba(59, 130, 246, .13); color: #2563eb; border: 1px solid rgba(59, 130, 246, .28); }
+  .cl-ver-preview {
+    font-size: 11.5px; color: var(--text-2); line-height: 1.45;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;
+  }
+  .cl-ver.is-open .cl-ver-preview { display: none; }
+  .cl-ver-meta { display: flex; align-items: center; gap: 8px; flex: none; }
+  .cl-ver-date { font-size: 11.5px; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .cl-ver-count {
+    font-size: 10.5px; font-weight: 600; color: var(--text-2);
+    padding: 2px 7px; border-radius: 999px; background: var(--hover);
+    border: 1px solid var(--border-subtle); font-variant-numeric: tabular-nums; white-space: nowrap;
+  }
+  .cl-caret {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 18px; height: 18px; color: var(--text-2); transition: transform .16s ease;
+    flex: none;
+  }
+  .cl-caret svg { width: 14px; height: 14px; }
+  .cl-ver.is-open .cl-caret { transform: rotate(180deg); }
+  .cl-ver-body {
+    display: none; border-top: 1px solid var(--border-subtle);
+    padding: 12px 14px 14px; flex-direction: column; gap: 10px;
+  }
+  .cl-ver.is-open .cl-ver-body { display: flex; }
+  .cl-theme {
+    padding: 8px 11px; border-radius: 10px;
+    background: var(--ap-follow-bg); border: 1px solid var(--ap-follow-border);
+    font-size: 12.5px; line-height: 1.6; color: var(--text);
+  }
+  .cl-topics { display: flex; flex-wrap: wrap; gap: 6px; }
+  .cl-topic {
+    font-size: 11.5px; line-height: 1.3; padding: 4px 9px; border-radius: 999px;
+    background: var(--surface); border: 1px solid var(--border-subtle); color: var(--text-2);
+  }
+  .cl-list { list-style: none; display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; }
+  .cl-entry {
+    display: flex; align-items: flex-start; gap: 9px;
+    padding: 10px 12px; border-radius: 11px;
+    background: var(--surface); border: 1px solid var(--border-subtle);
+    min-width: 0;
+  }
+  .cl-entry.is-extra { display: none; }
+  .cl-ver.show-all .cl-entry.is-extra { display: flex; }
+  .cl-cat {
+    flex: none; margin-top: 2px;
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 38px; padding: 2px 6px; border-radius: 6px;
+    font-size: 10.5px; font-weight: 700; line-height: 1.35; letter-spacing: .2px;
+    border: 1px solid transparent; white-space: nowrap;
+  }
+  .cl-cat.cat-feat { background: rgba(22, 163, 74, .12); color: #15803d; border-color: rgba(22, 163, 74, .25); }
+  .cl-cat.cat-fix { background: rgba(37, 99, 235, .11); color: #1d4ed8; border-color: rgba(37, 99, 235, .24); }
+  .cl-cat.cat-opt { background: rgba(14, 165, 233, .12); color: #0369a1; border-color: rgba(14, 165, 233, .26); }
+  .cl-cat.cat-sec { background: rgba(220, 38, 38, .11); color: #b91c1c; border-color: rgba(220, 38, 38, .25); }
+  .cl-cat.cat-retire { background: rgba(217, 119, 6, .12); color: #b45309; border-color: rgba(217, 119, 6, .26); }
+  .cl-cat.cat-change { background: rgba(100, 116, 139, .12); color: #475569; border-color: rgba(100, 116, 139, .24); }
+  .cl-entry-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+  .cl-entry-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px; min-width: 0; }
+  .cl-entry-title {
+    font-size: 13px; font-weight: 680; line-height: 1.5; color: var(--text);
+    overflow-wrap: anywhere;
+  }
+  .cl-entry-ref {
+    font-size: 10.5px; font-weight: 600; color: var(--text-2);
+    background: var(--hover); border: 1px solid var(--border-subtle);
+    padding: 1px 6px; border-radius: 999px; font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .cl-entry-desc {
+    font-size: 12.5px; line-height: 1.68; color: var(--text-2);
+    overflow-wrap: anywhere; word-break: break-word;
+  }
+  .cl-entry-desc.is-clamped {
+    display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .cl-entry-toggle {
+    align-self: flex-start; border: 0; background: transparent; padding: 1px 0;
+    font-size: 11.5px; font-weight: 650; color: var(--accent); cursor: pointer;
+  }
+  .cl-entry-toggle:hover { text-decoration: underline; }
+  .cl-code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    font-size: .88em; padding: 1px 5px; border-radius: 5px;
+    background: rgba(15, 23, 42, .065); border: 1px solid rgba(15, 23, 42, .11);
+    color: var(--text); overflow-wrap: anywhere;
+  }
+  .cl-link { color: #2563eb; text-decoration: none; font-weight: 600; }
+  .cl-link:hover { text-decoration: underline; }
+  .cl-more-btn {
+    width: 100%; border: 1px dashed var(--border-strong); border-radius: 10px;
+    background: transparent; color: var(--text-2); font-size: 12px; font-weight: 650;
+    padding: 7px 10px; cursor: pointer; transition: background .14s ease, color .14s ease;
+  }
+  .cl-more-btn:hover { background: var(--hover); color: var(--text); }
+  .cl-foot {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 11px 18px 13px; border-top: 1px solid var(--border-subtle); flex: none;
+  }
+  .cl-foot-right { display: flex; align-items: center; gap: 8px; flex: none; }
+  .cl-expand-all {
+    border: 0; background: transparent; color: var(--text-2); font-size: 12px; font-weight: 600;
+    padding: 5px 8px; border-radius: 8px; cursor: pointer; transition: background .14s ease, color .14s ease;
+  }
+  .cl-expand-all:hover { background: var(--hover); color: var(--text); }
+  /* 主题可读性校准（暗色 / Gruvbox / Nord / Dracula / 毛玻璃 / 狂野派） */
+  html[data-theme="dark"] .cl-entry,
+  html[data-theme="gruvbox"] .cl-entry,
+  html[data-theme="nord"] .cl-entry,
+  html[data-theme="dracula"] .cl-entry { background: rgba(255, 255, 255, .04); border-color: rgba(255, 255, 255, .09); }
+  html[data-theme="glass-light"] .cl-entry { background: rgba(255, 255, 255, .86); border-color: rgba(15, 23, 42, .09); }
+  html[data-theme="glass-dark"] .cl-entry { background: rgba(255, 255, 255, .07); border-color: rgba(255, 255, 255, .13); }
+  html[data-theme="glass-light"] .cl-ver { background: rgba(255, 255, 255, .64); border-color: rgba(15, 23, 42, .10); }
+  html[data-theme="glass-dark"] .cl-ver { background: rgba(255, 255, 255, .04); border-color: rgba(255, 255, 255, .13); }
+  html[data-theme="glass-light"] .cl-ver-date,
+  html[data-theme="glass-light"] .cl-entry-desc,
+  html[data-theme="glass-light"] .cl-ver-preview { color: #334155; }
+  html[data-theme="glass-dark"] .cl-ver-date,
+  html[data-theme="glass-dark"] .cl-entry-desc,
+  html[data-theme="glass-dark"] .cl-ver-preview { color: rgba(241, 245, 249, .86); }
+  html[data-theme="dark"] .cl-code,
+  html[data-theme="gruvbox"] .cl-code,
+  html[data-theme="nord"] .cl-code,
+  html[data-theme="dracula"] .cl-code,
+  html[data-theme="glass-dark"] .cl-code {
+    background: rgba(255, 255, 255, .10); border-color: rgba(255, 255, 255, .17); color: var(--text);
+  }
+  html[data-theme="dark"] .cl-link,
+  html[data-theme="gruvbox"] .cl-link,
+  html[data-theme="nord"] .cl-link,
+  html[data-theme="dracula"] .cl-link,
+  html[data-theme="glass-dark"] .cl-link { color: #7cb3ff; }
+  html[data-theme="dark"] .cl-ver-tag.current,
+  html[data-theme="gruvbox"] .cl-ver-tag.current,
+  html[data-theme="nord"] .cl-ver-tag.current,
+  html[data-theme="dracula"] .cl-ver-tag.current,
+  html[data-theme="glass-dark"] .cl-ver-tag.current { background: rgba(96, 165, 250, .18); color: #93c5fd; border-color: rgba(96, 165, 250, .34); }
+  html[data-theme="dark"] .cl-cat.cat-feat,
+  html[data-theme="gruvbox"] .cl-cat.cat-feat,
+  html[data-theme="nord"] .cl-cat.cat-feat,
+  html[data-theme="dracula"] .cl-cat.cat-feat,
+  html[data-theme="glass-dark"] .cl-cat.cat-feat { background: rgba(34, 197, 94, .18); color: #86efac; border-color: rgba(34, 197, 94, .34); }
+  html[data-theme="dark"] .cl-cat.cat-fix,
+  html[data-theme="gruvbox"] .cl-cat.cat-fix,
+  html[data-theme="nord"] .cl-cat.cat-fix,
+  html[data-theme="dracula"] .cl-cat.cat-fix,
+  html[data-theme="glass-dark"] .cl-cat.cat-fix { background: rgba(59, 130, 246, .20); color: #93c5fd; border-color: rgba(59, 130, 246, .35); }
+  html[data-theme="dark"] .cl-cat.cat-opt,
+  html[data-theme="gruvbox"] .cl-cat.cat-opt,
+  html[data-theme="nord"] .cl-cat.cat-opt,
+  html[data-theme="dracula"] .cl-cat.cat-opt,
+  html[data-theme="glass-dark"] .cl-cat.cat-opt { background: rgba(56, 189, 248, .18); color: #7dd3fc; border-color: rgba(56, 189, 248, .34); }
+  html[data-theme="dark"] .cl-cat.cat-sec,
+  html[data-theme="gruvbox"] .cl-cat.cat-sec,
+  html[data-theme="nord"] .cl-cat.cat-sec,
+  html[data-theme="dracula"] .cl-cat.cat-sec,
+  html[data-theme="glass-dark"] .cl-cat.cat-sec { background: rgba(248, 113, 113, .18); color: #fca5a5; border-color: rgba(248, 113, 113, .34); }
+  html[data-theme="dark"] .cl-cat.cat-retire,
+  html[data-theme="gruvbox"] .cl-cat.cat-retire,
+  html[data-theme="nord"] .cl-cat.cat-retire,
+  html[data-theme="dracula"] .cl-cat.cat-retire,
+  html[data-theme="glass-dark"] .cl-cat.cat-retire { background: rgba(251, 191, 36, .18); color: #fde68a; border-color: rgba(251, 191, 36, .35); }
+  html[data-theme="dark"] .cl-cat.cat-change,
+  html[data-theme="gruvbox"] .cl-cat.cat-change,
+  html[data-theme="nord"] .cl-cat.cat-change,
+  html[data-theme="dracula"] .cl-cat.cat-change,
+  html[data-theme="glass-dark"] .cl-cat.cat-change { background: rgba(148, 163, 184, .18); color: #e2e8f0; border-color: rgba(148, 163, 184, .34); }
+  html[data-theme="brutal"] .cl-head { border-bottom: 1.5px solid #14131a; }
+  html[data-theme="brutal"] .cl-foot { border-top: 1.5px solid #14131a; }
+  html[data-theme="brutal"] .cl-ver { border: 1.5px solid #14131a; border-radius: 8px; box-shadow: 2px 2px 0 0 #14131a; background: #fffaf0; }
+  html[data-theme="brutal"] .cl-ver.is-open .cl-ver-body { border-top: 1.5px solid #14131a; }
+  html[data-theme="brutal"] .cl-entry { border: 1.5px solid #14131a; border-radius: 6px; background: #fffdf7; }
+  html[data-theme="brutal"] .cl-code { background: #ffeccd; border: 1.5px solid #14131a; color: #14131a; border-radius: 4px; }
+  html[data-theme="brutal"] .cl-cat,
+  html[data-theme="brutal"] .cl-ver-tag,
+  html[data-theme="brutal"] .cl-ver-count,
+  html[data-theme="brutal"] .cl-src-badge { border-width: 1.5px; border-color: #14131a; }
+  html[data-theme="brutal"] .cl-cat.cat-feat { background: #dcfce7; color: #14532d; }
+  html[data-theme="brutal"] .cl-cat.cat-fix { background: #dbeafe; color: #1e3a8a; }
+  html[data-theme="brutal"] .cl-cat.cat-opt { background: #e0f2fe; color: #0c4a6e; }
+  html[data-theme="brutal"] .cl-cat.cat-sec { background: #fee2e2; color: #7f1d1d; }
+  html[data-theme="brutal"] .cl-cat.cat-retire { background: #fef3c7; color: #78350f; }
+  html[data-theme="brutal"] .cl-cat.cat-change { background: #f1f5f9; color: #14131a; }
+  html[data-theme="brutal"] .cl-more-btn { border: 1.5px dashed #14131a; color: #14131a; border-radius: 6px; }
+  @media (max-width: 560px) {
+    #m-changelog .cl-modal { width: calc(100vw - 16px); max-width: calc(100vw - 16px); max-height: 86vh; }
+    .cl-head, .cl-foot { padding-left: 14px; padding-right: 12px; }
+    .cl-body { padding: 12px; }
+    .cl-ver-head { align-items: flex-start; flex-wrap: wrap; gap: 6px; }
+    .cl-entry { padding: 9px 10px; gap: 8px; }
+    .cl-foot { flex-wrap: wrap; }
+  }
+  /* 公告按钮角标 + 公告弹窗（对齐 10Router AnnouncementsModal + 更新日志统一视觉语言，适配全 9 套主题） */
   .ann-btn { position: relative; }
   .ann-ico { display: inline-flex; align-items: center; justify-content: center; }
   .ann-badge { position: absolute; top: -4px; right: -4px; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 999px; background: #ef4444; color: #fff; font-size: 9.5px; font-weight: 700; line-height: 15px; text-align: center; pointer-events: none; box-sizing: border-box; font-variant-numeric: tabular-nums; }
   .ann-badge[hidden] { display: none; }
-  .ann-grid { display: grid; grid-template-columns: 1fr; gap: 8px; }
-  .ann-more { display: block; width: 100%; margin-top: 10px; padding: 7px 10px; border: 1px solid var(--border-subtle); border-radius: 10px; background: var(--ap-card-bg); color: var(--text-2); font-size: 12px; font-weight: 600; cursor: pointer; text-align: center; }
+  .ann-grid { display: grid; grid-template-columns: 1fr; gap: 10px; }
+  .ann-more { display: block; width: 100%; margin-top: 10px; padding: 8px 12px; border: 1px dashed var(--border-strong); border-radius: 10px; background: var(--ap-card-bg); color: var(--text-2); font-size: 12px; font-weight: 650; cursor: pointer; text-align: center; transition: background .14s ease, color .14s ease; }
   .ann-more:hover { background: var(--hover); color: var(--text); }
-  html[data-theme="brutal"] .ann-more { border: 1.5px solid #14131a; }
-  .ann-banner { grid-column: 1 / -1; padding: 7px 10px; border-radius: 9px; font-size: 11px; line-height: 1.45; background: var(--tertiary); color: var(--text-2); }
-  .ann-banner.warn { background: var(--warn-soft); color: var(--warn); }
-  .ann-card { border-radius: 10px; border: 1px solid var(--border); background: var(--surface-2); padding: 9px 10px; display: flex; flex-direction: column; gap: 5px; min-width: 0; }
-  .ann-card.lvl-critical { border-color: rgba(239, 68, 68, .42); background: rgba(239, 68, 68, .09); }
-  .ann-card.lvl-warning  { border-color: rgba(245, 158, 11, .42); background: rgba(245, 158, 11, .10); }
-  .ann-card.lvl-promo    { border-color: rgba(34, 197, 94, .42); background: rgba(34, 197, 94, .09); }
-  .ann-card.lvl-feature  { border-color: rgba(59, 130, 246, .42); background: rgba(59, 130, 246, .09); }
-  .ann-card.lvl-info     { border-color: var(--border); background: var(--surface-2); }
-  html[data-theme="glass-light"] .ann-card.lvl-info { background: var(--ap-card-bg); }
-  html[data-theme="glass-dark"] .ann-card.lvl-info  { background: var(--ap-card-bg); }
+  html[data-theme="brutal"] .ann-more { border: 1.5px dashed #14131a; color: #14131a; border-radius: 8px; }
+  .ann-banner { grid-column: 1 / -1; padding: 8px 11px; border-radius: 10px; font-size: 12px; line-height: 1.5; background: var(--tertiary); color: var(--text-2); border: 1px solid var(--border-subtle); }
+  .ann-banner.warn { background: var(--warn-soft); color: var(--warn); border-color: rgba(245, 158, 11, .32); }
+  .ann-card { border-radius: 12px; border: 1px solid var(--border); background: var(--surface-2); padding: 11px 13px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .ann-card.lvl-critical { border-color: rgba(239, 68, 68, .38); background: rgba(239, 68, 68, .085); }
+  .ann-card.lvl-warning  { border-color: rgba(245, 158, 11, .38); background: rgba(245, 158, 11, .09); }
+  .ann-card.lvl-promo    { border-color: rgba(34, 197, 94, .38); background: rgba(34, 197, 94, .085); }
+  .ann-card.lvl-feature  { border-color: rgba(59, 130, 246, .38); background: rgba(59, 130, 246, .085); }
+  .ann-card.lvl-info     { border-color: var(--ap-card-border); background: var(--ap-card-bg); }
+  html[data-theme="glass-light"] .ann-card.lvl-info { background: rgba(255, 255, 255, .86); border-color: rgba(15, 23, 42, .09); }
+  html[data-theme="glass-dark"] .ann-card.lvl-info  { background: rgba(255, 255, 255, .07); border-color: rgba(255, 255, 255, .13); }
+  html[data-theme="glass-light"] .ann-card.lvl-critical { background: rgba(254, 242, 242, .90); }
+  html[data-theme="glass-light"] .ann-card.lvl-warning  { background: rgba(255, 251, 235, .90); }
+  html[data-theme="glass-light"] .ann-card.lvl-promo    { background: rgba(240, 253, 244, .90); }
+  html[data-theme="glass-light"] .ann-card.lvl-feature  { background: rgba(239, 246, 255, .90); }
+  html[data-theme="glass-dark"] .ann-card.lvl-critical  { background: rgba(239, 68, 68, .15); border-color: rgba(248, 113, 113, .36); }
+  html[data-theme="glass-dark"] .ann-card.lvl-warning   { background: rgba(245, 158, 11, .14); border-color: rgba(251, 191, 36, .34); }
+  html[data-theme="glass-dark"] .ann-card.lvl-promo     { background: rgba(34, 197, 94, .14); border-color: rgba(74, 222, 128, .32); }
+  html[data-theme="glass-dark"] .ann-card.lvl-feature   { background: rgba(59, 130, 246, .15); border-color: rgba(96, 165, 250, .34); }
   html[data-theme="brutal"] .ann-badge { border: 1.5px solid #14131a; line-height: 12px; }
-  html[data-theme="brutal"] .ann-card { border: 1.5px solid #14131a; box-shadow: 2px 2px 0 0 #14131a; }
+  html[data-theme="brutal"] .ann-card { border: 1.5px solid #14131a; border-radius: 8px; box-shadow: 2px 2px 0 0 #14131a; }
   html[data-theme="brutal"] .ann-card.lvl-critical { background: #ffe5e5; }
   html[data-theme="brutal"] .ann-card.lvl-warning  { background: #fff0d1; }
   html[data-theme="brutal"] .ann-card.lvl-promo    { background: #e3f9ec; }
   html[data-theme="brutal"] .ann-card.lvl-feature  { background: #e6f0ff; }
   html[data-theme="brutal"] .ann-card.lvl-info     { background: var(--surface); }
-  .ann-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
-  .ann-card-title { font-size: 12px; font-weight: 700; line-height: 1.4; color: var(--text); min-width: 0; overflow-wrap: anywhere; }
-  .ann-card-date { flex: none; font-size: 9.5px; color: var(--text-3); font-variant-numeric: tabular-nums; padding-top: 2px; }
-  .ann-card-body { font-size: 11px; line-height: 1.55; color: var(--text-2); white-space: pre-line; }
-  .ann-card-link { display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px; font-weight: 600; color: #4f86ff; text-decoration: none; align-self: flex-start; margin-top: auto; padding-top: 2px; }
+  .ann-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+  .ann-card-title-wrap { display: flex; align-items: flex-start; gap: 7px; min-width: 0; flex: 1 1 auto; }
+  .ann-lvl-tag {
+    flex: none; margin-top: 2px; display: inline-flex; align-items: center; justify-content: center;
+    padding: 2px 6px; border-radius: 6px; font-size: 10px; font-weight: 700; line-height: 1.3;
+    letter-spacing: .2px; border: 1px solid transparent; white-space: nowrap;
+  }
+  .ann-lvl-tag.lvl-critical { background: rgba(220, 38, 38, .13); color: #b91c1c; border-color: rgba(220, 38, 38, .28); }
+  .ann-lvl-tag.lvl-warning  { background: rgba(217, 119, 6, .14); color: #b45309; border-color: rgba(217, 119, 6, .28); }
+  .ann-lvl-tag.lvl-promo    { background: rgba(22, 163, 74, .13); color: #15803d; border-color: rgba(22, 163, 74, .26); }
+  .ann-lvl-tag.lvl-feature  { background: rgba(37, 99, 235, .12); color: #1d4ed8; border-color: rgba(37, 99, 235, .26); }
+  .ann-lvl-tag.lvl-info     { background: rgba(100, 116, 139, .12); color: #475569; border-color: rgba(100, 116, 139, .24); }
+  html[data-theme="dark"] .ann-lvl-tag.lvl-critical, html[data-theme="gruvbox"] .ann-lvl-tag.lvl-critical, html[data-theme="nord"] .ann-lvl-tag.lvl-critical, html[data-theme="dracula"] .ann-lvl-tag.lvl-critical, html[data-theme="glass-dark"] .ann-lvl-tag.lvl-critical { background: rgba(248, 113, 113, .20); color: #fca5a5; border-color: rgba(248, 113, 113, .36); }
+  html[data-theme="dark"] .ann-lvl-tag.lvl-warning, html[data-theme="gruvbox"] .ann-lvl-tag.lvl-warning, html[data-theme="nord"] .ann-lvl-tag.lvl-warning, html[data-theme="dracula"] .ann-lvl-tag.lvl-warning, html[data-theme="glass-dark"] .ann-lvl-tag.lvl-warning { background: rgba(251, 191, 36, .18); color: #fde68a; border-color: rgba(251, 191, 36, .35); }
+  html[data-theme="dark"] .ann-lvl-tag.lvl-promo, html[data-theme="gruvbox"] .ann-lvl-tag.lvl-promo, html[data-theme="nord"] .ann-lvl-tag.lvl-promo, html[data-theme="dracula"] .ann-lvl-tag.lvl-promo, html[data-theme="glass-dark"] .ann-lvl-tag.lvl-promo { background: rgba(34, 197, 94, .18); color: #86efac; border-color: rgba(34, 197, 94, .34); }
+  html[data-theme="dark"] .ann-lvl-tag.lvl-feature, html[data-theme="gruvbox"] .ann-lvl-tag.lvl-feature, html[data-theme="nord"] .ann-lvl-tag.lvl-feature, html[data-theme="dracula"] .ann-lvl-tag.lvl-feature, html[data-theme="glass-dark"] .ann-lvl-tag.lvl-feature { background: rgba(59, 130, 246, .20); color: #93c5fd; border-color: rgba(59, 130, 246, .36); }
+  html[data-theme="dark"] .ann-lvl-tag.lvl-info, html[data-theme="gruvbox"] .ann-lvl-tag.lvl-info, html[data-theme="nord"] .ann-lvl-tag.lvl-info, html[data-theme="dracula"] .ann-lvl-tag.lvl-info, html[data-theme="glass-dark"] .ann-lvl-tag.lvl-info { background: rgba(148, 163, 184, .18); color: #e2e8f0; border-color: rgba(148, 163, 184, .34); }
+  html[data-theme="brutal"] .ann-lvl-tag { border: 1.5px solid #14131a; border-radius: 5px; }
+  html[data-theme="brutal"] .ann-lvl-tag.lvl-critical { background: #fee2e2; color: #7f1d1d; }
+  html[data-theme="brutal"] .ann-lvl-tag.lvl-warning  { background: #fef3c7; color: #78350f; }
+  html[data-theme="brutal"] .ann-lvl-tag.lvl-promo    { background: #dcfce7; color: #14532d; }
+  html[data-theme="brutal"] .ann-lvl-tag.lvl-feature  { background: #dbeafe; color: #1e3a8a; }
+  html[data-theme="brutal"] .ann-lvl-tag.lvl-info     { background: #f1f5f9; color: #14131a; }
+  .ann-pin-tag {
+    flex: none; font-size: 9.5px; font-weight: 700; line-height: 1;
+    padding: 3px 6px; border-radius: 999px; color: var(--text-2);
+    background: var(--hover); border: 1px solid var(--border-subtle); white-space: nowrap;
+  }
+  .ann-card-title { font-size: 13px; font-weight: 700; line-height: 1.45; color: var(--text); min-width: 0; overflow-wrap: anywhere; }
+  .ann-card-meta { display: flex; align-items: center; gap: 6px; flex: none; padding-top: 2px; }
+  .ann-card-date { flex: none; font-size: 11px; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .ann-card-body { font-size: 12.5px; line-height: 1.62; color: var(--text-2); white-space: pre-line; overflow-wrap: anywhere; }
+  html[data-theme="glass-light"] .ann-card-body, html[data-theme="glass-light"] .ann-card-date { color: #334155; }
+  html[data-theme="glass-dark"] .ann-card-body, html[data-theme="glass-dark"] .ann-card-date  { color: rgba(241, 245, 249, .86); }
+  .ann-card-link { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: #2563eb; text-decoration: none; align-self: flex-start; margin-top: 2px; }
   .ann-card-link:hover { text-decoration: underline; }
+  html[data-theme="dark"] .ann-card-link, html[data-theme="gruvbox"] .ann-card-link, html[data-theme="nord"] .ann-card-link, html[data-theme="dracula"] .ann-card-link, html[data-theme="glass-dark"] .ann-card-link { color: #7cb3ff; }
+  html[data-theme="brutal"] .ann-card-link { color: #1d4ed8; }
   .ann-card-link svg { width: 12px; height: 12px; flex-shrink: 0; }
+  .ann-head-left { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+  .ann-head-refresh { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; padding: 5px 10px; }
+  .ann-head-refresh svg { width: 13px; height: 13px; }
+  .ann-head-refresh.is-loading svg { animation: spin .8s linear infinite; }
   .donate-anti-resale { margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: var(--warn-soft); border: 1px solid rgba(245, 158, 11, .35); font-size: 11px; line-height: 1.55; color: var(--text); }
   html[data-theme="brutal"] .donate-anti-resale { background: #fff0d1; border: 1.5px solid #14131a; box-shadow: 2px 2px 0 0 #14131a; }
   /* 公告弹窗随内容自适应高度、封顶视口可用高度：默认只显示装得下的条目，底部「更多」展开；
      展开后弹窗封顶且仅内容区滚动，默认态绝不留下大片空白（2026-12-27）。 */
   #m-announcements .modal { overflow: hidden; display: flex; flex-direction: column; max-height: min(680px, calc(100vh - 72px)); }
-  #m-announcements #announcements-body { overflow-y: auto; flex: 0 1 auto; min-height: 0; padding: 0 2px; }
+  #m-announcements #announcements-body { overflow-y: auto; overscroll-behavior: contain; scroll-behavior: smooth; flex: 0 1 auto; min-height: 0; padding: 2px 2px 4px; }
+  #m-announcements .modal-actions {
+    margin: 12px -18px -16px; padding: 11px 18px 13px;
+    border-top: 1px solid var(--border-subtle); flex: none;
+  }
+  html[data-theme="brutal"] #m-announcements .modal-actions { border-top: 1.5px solid #14131a; }
+  #m-announcements #ann-mark-read-btn { margin-right: auto; }
   .modal-title { display: flex; align-items: center; justify-content: space-between; font-size: 14px; font-weight: 700; margin-bottom: 12px; }
   /* 公告 / 捐赠 / 会话池 / 会话选择 / 通用对话框 / Google 会话槽统一用 ap-modal（底色 = 外观弹窗那套主题 token）：
      整窗滚动模态，标题拉通到边并加底边，和外观弹窗头部同一节奏。必须排在 .modal-title 之后才能盖住它的 margin-bottom。 */
   #m-donate .modal-title, #m-announcements .modal-title,
   #m-dialog .modal-title, #m-pool .modal-title, #m-pick .modal-title, #m-google .modal-title,
   #m-free-sites .modal-title, #m-comp-mgr .modal-title, #m-comp-onboard .modal-title,
-  #m-znet .modal-title, #m-webdav .modal-title {
+  #m-znet .modal-title, #m-webdav .modal-title, #m-am .modal-title,
+  #m-zac .modal-title, #m-xhx-plan .modal-title, #m-free-settings .modal-title, #m-trsync .modal-title,
+  #m-mgw .modal-title, #m-tgw .modal-title, #m-zgw .modal-title, #m-claim .modal-title,
+  #m-10r .modal-title, #m-add .modal-title, #m-export .modal-title, #m-pass .modal-title,
+  #m-update .modal-title, #m-free-notice .modal-title, #m-ac-note .modal-title,
+  #m-xhx-act .modal-title, #m-my-invite .modal-title, #m-ac-invite-cfg .modal-title,
+  #m-client-dirs .modal-title {
     margin: -16px -18px 12px; padding: 13px 14px 12px 18px;
     border-bottom: 1px solid var(--border-subtle);
   }
@@ -1174,7 +1479,18 @@
   html[data-theme="brutal"] #m-pick .modal-title, html[data-theme="brutal"] #m-google .modal-title,
   html[data-theme="brutal"] #m-free-sites .modal-title, html[data-theme="brutal"] #m-comp-mgr .modal-title,
   html[data-theme="brutal"] #m-comp-onboard .modal-title,
-  html[data-theme="brutal"] #m-znet .modal-title, html[data-theme="brutal"] #m-webdav .modal-title { border-bottom: 1.5px solid #14131a; }
+  html[data-theme="brutal"] #m-znet .modal-title, html[data-theme="brutal"] #m-webdav .modal-title,
+  html[data-theme="brutal"] #m-am .modal-title,
+  html[data-theme="brutal"] #m-zac .modal-title, html[data-theme="brutal"] #m-xhx-plan .modal-title,
+  html[data-theme="brutal"] #m-free-settings .modal-title, html[data-theme="brutal"] #m-trsync .modal-title,
+  html[data-theme="brutal"] #m-mgw .modal-title, html[data-theme="brutal"] #m-tgw .modal-title,
+  html[data-theme="brutal"] #m-zgw .modal-title, html[data-theme="brutal"] #m-claim .modal-title,
+  html[data-theme="brutal"] #m-10r .modal-title, html[data-theme="brutal"] #m-add .modal-title,
+  html[data-theme="brutal"] #m-export .modal-title, html[data-theme="brutal"] #m-pass .modal-title,
+  html[data-theme="brutal"] #m-update .modal-title, html[data-theme="brutal"] #m-free-notice .modal-title,
+  html[data-theme="brutal"] #m-ac-note .modal-title, html[data-theme="brutal"] #m-xhx-act .modal-title,
+  html[data-theme="brutal"] #m-my-invite .modal-title, html[data-theme="brutal"] #m-ac-invite-cfg .modal-title,
+  html[data-theme="brutal"] #m-client-dirs .modal-title { border-bottom: 1.5px solid #14131a; }
   .modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
   .close { border: none; background: none; color: var(--text-3); font-size: 16px; cursor: pointer; padding: 2px 6px; border-radius: 6px; }
   .close:hover { background: var(--hover); color: var(--text); }
@@ -1204,8 +1520,118 @@
   input[type="checkbox"].tz::after { content: ''; position: absolute; top: 2px; left: 2px; width: 17px; height: 17px; border-radius: 50%; background: #fff; transition: left .15s; box-shadow: 0 1px 2px rgba(0,0,0,.25); }
   input[type="checkbox"].tz:checked::after { left: 19px; }
   input[type="checkbox"].tz:disabled { opacity: .45; cursor: not-allowed; }
-  .st-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border-subtle); color: var(--text-3); white-space: nowrap; }
-  .st-chip.on { color: var(--ok); border-color: rgba(var(--accent-rgb), .45); background: rgba(var(--accent-rgb), .08); }
+  .st-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 600; padding: 2.5px 8.5px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text-2); white-space: nowrap; }
+  .st-chip.on { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 42%, transparent); background: color-mix(in srgb, var(--ok) 11%, transparent); }
+  /* ── 自动领取 / 定时计划 / 推送与同步 / 本地接口 统一模态布局（ap-modal + 紧凑网格 + 高对比校准） ── */
+  #m-zac .modal { width: min(540px, calc(100vw - 24px)); }
+  #m-xhx-plan .modal, #m-free-settings .modal, #m-zgw .modal { width: min(460px, calc(100vw - 24px)); }
+  #m-trsync .modal { width: min(480px, calc(100vw - 24px)); }
+  #m-mgw .modal, #m-tgw .modal { width: min(490px, calc(100vw - 24px)); }
+  #m-claim .modal { width: min(540px, calc(100vw - 24px)); }
+  #m-add .modal { width: min(620px, calc(100vw - 24px)); }
+  #m-export .modal { width: min(440px, calc(100vw - 24px)); }
+  #m-pass .modal { width: min(400px, calc(100vw - 24px)); }
+  #m-update .modal { width: min(420px, calc(100vw - 24px)); }
+  #m-free-notice .modal { width: min(500px, calc(100vw - 24px)); }
+  #m-10r .modal { width: min(540px, calc(100vw - 24px)); }
+  #m-ac-note .modal, #m-xhx-act .modal { width: min(520px, calc(100vw - 24px)); }
+  #m-my-invite .modal { width: min(480px, calc(100vw - 24px)); }
+  #m-ac-invite-cfg .modal { width: min(440px, calc(100vw - 24px)); }
+  #m-client-dirs .modal { width: min(560px, calc(100vw - 24px)); }
+  .ap-modal .input.mono::placeholder { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  .pm-card-sec { font-size: 12px; line-height: 1.68; color: var(--text-2); }
+  .pm-card-sec b { display: block; color: var(--text); font-size: 12.5px; margin-bottom: 2px; }
+  .pm-invite-row { display: flex; align-items: center; gap: 8px; border: 1px solid var(--ap-card-border); border-radius: 10px; padding: 8px 10px; background: var(--ap-card-bg); margin-top: 10px; }
+  .pm-invite-row #xhx-invite-url { flex: 1; min-width: 0; font-size: 11px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, Consolas, monospace; }
+  .pm-card { border: 1px solid var(--ap-card-border); border-radius: 12px; padding: 12px 14px; background: var(--ap-card-bg); }
+  .pm-card + .pm-card { margin-top: 10px; }
+  .pm-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+  .pm-card-head.solo { margin-bottom: 0; }
+  .pm-card-title { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: var(--text); white-space: nowrap; min-width: 0; }
+  .pm-card-right { display: inline-flex; align-items: center; gap: 8px; flex: none; }
+  .pm-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .pm-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+  .pm-field label, .pm-lbl { font-size: 12px; font-weight: 600; color: var(--text-2); display: inline-flex; align-items: center; gap: 5px; }
+  .pm-field .input { width: 100%; }
+  .pm-inline-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .pm-inline-row + .pm-inline-row, .pm-sub { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--border-subtle); }
+  .pm-sub .pm-field { margin-top: 8px; }
+  .pm-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; padding-top: 9px; border-top: 1px dashed var(--border-subtle); }
+  .pm-status { font-size: 11.5px; color: var(--text-2); line-height: 1.45; min-width: 0; }
+  .pm-acts { display: inline-flex; align-items: center; gap: 8px; flex: none; }
+  .pm-card-foot .btn { padding: 6px 12px; font-size: 12px; white-space: nowrap; }
+  .pm-note { font-size: 11.5px; color: var(--text-2); line-height: 1.5; margin-top: 10px; }
+  .pm-url { font-size: 11.5px; color: var(--text-2); line-height: 1.55; padding: 9px 11px; border-radius: 10px; border: 1px solid var(--ap-card-border); background: var(--ap-card-bg); margin-bottom: 10px; overflow-wrap: anywhere; word-break: normal; }
+  .pm-url code { font-family: ui-monospace, Consolas, monospace; font-size: 11px; padding: 1px 5px; border-radius: 5px; background: var(--hover); color: var(--text); }
+  .pm-sources { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 8px; }
+  .pm-sources .check { display: flex; align-items: center; gap: 6px; padding: 6px 9px; border-radius: 9px; border: 1px solid var(--ap-card-border); background: var(--surface); font-size: 12px; font-weight: 500; color: var(--text); cursor: pointer; min-width: 0; }
+  .pm-sources .check:hover { border-color: var(--border-strong); }
+  .pm-sources .check input { flex: none; margin: 0; }
+  /* 主题对比度校准：毛玻璃 / 暗色系 / 狂野派 */
+  html[data-theme="dark"] .ap-modal .hint,
+  html[data-theme="gruvbox"] .ap-modal .hint,
+  html[data-theme="nord"] .ap-modal .hint,
+  html[data-theme="dracula"] .ap-modal .hint,
+  html[data-theme="dark"] .ap-modal .dim,
+  html[data-theme="gruvbox"] .ap-modal .dim,
+  html[data-theme="nord"] .ap-modal .dim,
+  html[data-theme="dracula"] .ap-modal .dim { color: var(--text-2); }
+  html[data-theme="dark"] .pm-sources .check,
+  html[data-theme="gruvbox"] .pm-sources .check,
+  html[data-theme="nord"] .pm-sources .check,
+  html[data-theme="dracula"] .pm-sources .check { background: rgba(255, 255, 255, .05); border-color: rgba(255, 255, 255, .11); }
+  html[data-theme="glass-light"] .pm-card,
+  html[data-theme="glass-light"] .pm-url { background: rgba(255, 255, 255, .66); border-color: rgba(15, 23, 42, .11); }
+  html[data-theme="glass-light"] .pm-sources .check { background: rgba(255, 255, 255, .82); border-color: rgba(15, 23, 42, .12); color: #1c1c1e; }
+  html[data-theme="glass-light"] .ap-modal .hint,
+  html[data-theme="glass-light"] .ap-modal .dim,
+  html[data-theme="glass-light"] .pm-note,
+  html[data-theme="glass-light"] .pm-status,
+  html[data-theme="glass-light"] .pm-url,
+  html[data-theme="glass-light"] .pm-field label,
+  html[data-theme="glass-light"] .pm-lbl { color: #334155; }
+  html[data-theme="glass-light"] .ap-modal .input { background: rgba(255, 255, 255, .88); border-color: rgba(15, 23, 42, .18); color: #1c1c1e; }
+  html[data-theme="glass-light"] .ap-modal .box { background: rgba(255, 255, 255, .66); border-color: rgba(15, 23, 42, .11); }
+  html[data-theme="glass-light"] .ap-modal .tab:not(.active) { background: rgba(15, 23, 42, .055); color: #334155; }
+  html[data-theme="glass-light"] .ap-modal .field label,
+  html[data-theme="glass-light"] .ap-modal .check,
+  html[data-theme="glass-light"] .ap-modal .pm-card-sec { color: #334155; }
+  html[data-theme="glass-light"] .pm-invite-row { background: rgba(255, 255, 255, .68); border-color: rgba(15, 23, 42, .11); }
+  html[data-theme="glass-light"] .ap-modal .st-chip { color: #334155; border-color: rgba(15, 23, 42, .18); background: rgba(255, 255, 255, .68); }
+  html[data-theme="glass-light"] .ap-modal .st-chip.on { color: #15803d; border-color: rgba(22, 163, 74, .42); background: rgba(22, 163, 74, .12); }
+  html[data-theme="glass-light"] .ap-modal .set-tip { color: #334155; border-color: rgba(15, 23, 42, .22); background: rgba(255, 255, 255, .8); }
+  html[data-theme="glass-light"] .ap-modal input[type="checkbox"].tz:not(:checked) { background: rgba(15, 23, 42, .22); }
+  html[data-theme="glass-dark"] .pm-card,
+  html[data-theme="glass-dark"] .pm-url { background: rgba(255, 255, 255, .06); border-color: rgba(255, 255, 255, .14); }
+  html[data-theme="glass-dark"] .pm-sources .check { background: rgba(255, 255, 255, .07); border-color: rgba(255, 255, 255, .14); color: #f2f2f7; }
+  html[data-theme="glass-dark"] .ap-modal .hint,
+  html[data-theme="glass-dark"] .ap-modal .dim,
+  html[data-theme="glass-dark"] .pm-note,
+  html[data-theme="glass-dark"] .pm-status,
+  html[data-theme="glass-dark"] .pm-url,
+  html[data-theme="glass-dark"] .pm-field label,
+  html[data-theme="glass-dark"] .pm-lbl { color: rgba(241, 245, 249, .86); }
+  html[data-theme="glass-dark"] .ap-modal .input { background: rgba(255, 255, 255, .08); border-color: rgba(255, 255, 255, .20); color: #f2f2f7; }
+  html[data-theme="glass-dark"] .ap-modal .box { background: rgba(255, 255, 255, .06); border-color: rgba(255, 255, 255, .14); }
+  html[data-theme="glass-dark"] .ap-modal .tab:not(.active) { background: rgba(255, 255, 255, .07); color: rgba(241, 245, 249, .86); }
+  html[data-theme="glass-dark"] .ap-modal .field label,
+  html[data-theme="glass-dark"] .ap-modal .check,
+  html[data-theme="glass-dark"] .ap-modal .pm-card-sec { color: rgba(241, 245, 249, .86); }
+  html[data-theme="glass-dark"] .pm-invite-row { background: rgba(255, 255, 255, .06); border-color: rgba(255, 255, 255, .14); }
+  html[data-theme="glass-dark"] .ap-modal .st-chip { color: rgba(241, 245, 249, .86); border-color: rgba(255, 255, 255, .22); background: rgba(255, 255, 255, .08); }
+  html[data-theme="glass-dark"] .ap-modal .st-chip.on { color: #5eead4; border-color: rgba(46, 229, 157, .42); background: rgba(46, 229, 157, .15); }
+  html[data-theme="glass-dark"] .ap-modal .set-tip { color: rgba(241, 245, 249, .86); border-color: rgba(255, 255, 255, .26); background: rgba(255, 255, 255, .10); }
+  html[data-theme="glass-dark"] .ap-modal input[type="checkbox"].tz:not(:checked) { background: rgba(255, 255, 255, .22); }
+  html[data-theme="brutal"] .pm-card,
+  html[data-theme="brutal"] .pm-url { border: 1.5px solid #14131a; border-radius: 8px; }
+  html[data-theme="brutal"] .pm-sources .check { border: 1.5px solid #14131a; border-radius: 6px; background: #fffdf7; }
+  html[data-theme="brutal"] .ap-modal .st-chip { border: 1.5px solid #14131a; }
+  html[data-theme="brutal"] .pm-invite-row { border: 1.5px solid #14131a; border-radius: 8px; }
+  @media (max-width: 460px) {
+    .pm-grid-2, .pm-sources { grid-template-columns: minmax(0, 1fr); }
+    .pm-card-foot { flex-wrap: wrap; }
+    .pm-acts { margin-left: auto; }
+  }
   .znet-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .znet-badge { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 600; line-height: 1; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--border-subtle); color: var(--text-3); background: var(--surface-2); white-space: nowrap; }
   .znet-badge::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
@@ -1259,8 +1685,180 @@
   html[data-theme="light"] .dot.qw-icon-light,
   html[data-theme="glass-light"] .dot.qw-icon-light,
   html:not([data-theme]) .dot.qw-icon-light { display: inline-block !important; }
-  .am-ch-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
-  .am-ch-card { border: 1px solid var(--border-subtle); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; background: var(--surface); }
+  /* ── 10Router 账号管理弹窗（方案 B：紧凑清单表格 + 筛选胶囊 + 分段 Tab + 固定头尾）── */
+  #m-am .modal {
+    width: min(720px, calc(100vw - 32px)); max-height: min(680px, calc(100vh - 40px));
+    padding: 0; display: flex; flex-direction: column; overflow: hidden;
+  }
+  #m-am .modal-title { flex: none; margin: 0; padding: 13px 16px 12px 20px; }
+  .am-title-left { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+  .am-tabs { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 20px 0; flex-wrap: wrap; }
+  .am-seg { display: inline-flex; align-items: center; gap: 4px; padding: 3px; border-radius: 999px; background: var(--hover); border: 1px solid var(--border-subtle); }
+  .am-seg-btn {
+    height: 28px; padding: 0 13px; border: none; border-radius: 999px; background: transparent;
+    color: var(--text-2); font-size: 12px; font-weight: 600; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 6px; transition: background .15s, color .15s, box-shadow .15s;
+  }
+  .am-seg-btn:hover { color: var(--text); }
+  .am-seg-btn.active { background: var(--ap-bg); color: var(--text); box-shadow: 0 1px 3px rgba(15, 23, 42, .12); }
+  html[data-theme="dark"] .am-seg-btn.active,
+  html[data-theme="gruvbox"] .am-seg-btn.active,
+  html[data-theme="nord"] .am-seg-btn.active,
+  html[data-theme="dracula"] .am-seg-btn.active,
+  html[data-theme="glass-dark"] .am-seg-btn.active { background: rgba(255, 255, 255, .14); box-shadow: 0 1px 3px rgba(0, 0, 0, .4); }
+  html[data-theme="brutal"] .am-seg { border: 1.5px solid #14131a; border-radius: 9px; background: var(--surface-2); }
+  html[data-theme="brutal"] .am-seg-btn { border-radius: 6px; }
+  html[data-theme="brutal"] .am-seg-btn.active { background: #14131a; color: #fff6e5; box-shadow: none; }
+  .am-seg-cnt {
+    font-size: 10.5px; font-weight: 650; padding: 0 6px; height: 16px; line-height: 16px;
+    border-radius: 999px; background: rgba(15, 23, 42, .07); color: var(--text-3);
+    font-variant-numeric: tabular-nums;
+  }
+  html[data-theme="dark"] .am-seg-cnt,
+  html[data-theme="gruvbox"] .am-seg-cnt,
+  html[data-theme="nord"] .am-seg-cnt,
+  html[data-theme="dracula"] .am-seg-cnt,
+  html[data-theme="glass-dark"] .am-seg-cnt { background: rgba(255, 255, 255, .12); }
+  .am-seg-btn.active .am-seg-cnt { background: color-mix(in srgb, var(--ok) 15%, transparent); color: var(--ok); }
+  html[data-theme="brutal"] .am-seg-btn.active .am-seg-cnt { background: rgba(255, 246, 229, .22); color: #fff6e5; }
+  .am-tab-note { font-size: 11px; color: var(--text-3); margin-left: auto; }
+  .am-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 10px 20px 12px; display: flex; flex-direction: column; gap: 8px; }
+  .am-pane { display: none; flex-direction: column; gap: 8px; min-width: 0; }
+  .am-pane.active { display: flex; }
+  .am-pw-row { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
+  #am-pw { flex: 1 1 auto; min-width: 0; height: 34px; padding: 0 12px; border-radius: 10px; background: var(--ap-card-bg); border: 1px solid var(--ap-card-border); font-size: 12.5px; }
+  #am-pw::placeholder { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif; color: var(--text-3); }
+  #am-pw:focus { border-color: #4f86ff; }
+  .am-pw-chip {
+    flex: none; height: 34px; padding: 0 11px; border-radius: 10px;
+    display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+    border: 1px solid var(--ap-card-border); background: var(--ap-card-bg);
+    font-size: 11.5px; color: var(--text-3);
+  }
+  .am-pw-chip.on { color: var(--text-2); }
+  .am-pw-chip .am-pw-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--text-3); opacity: .45; flex: none; }
+  .am-pw-chip.on .am-pw-dot { background: var(--ok); opacity: 1; }
+  html[data-theme="brutal"] #am-pw,
+  html[data-theme="brutal"] .am-pw-chip { border: 1.5px solid #14131a; border-radius: 8px; }
+  .am-filter-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .am-filters { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+  .am-f-pill {
+    height: 24px; padding: 0 10px; border-radius: 999px; cursor: pointer;
+    display: inline-flex; align-items: center; font-size: 11px; font-weight: 600;
+    color: var(--text-2); border: 1px solid var(--ap-card-border); background: var(--ap-card-bg);
+    transition: all .15s; white-space: nowrap;
+  }
+  .am-f-pill:hover { color: var(--text); border-color: var(--border-strong); }
+  .am-f-pill.active { background: var(--btn-bg); color: var(--btn-fg); border-color: var(--btn-bg); }
+  html[data-theme="brutal"] .am-f-pill { border: 1.5px solid #14131a; border-radius: 7px; }
+  .am-tbl-note { font-size: 11px; color: var(--text-3); }
+  .am-tbl-wrap { border: 1px solid var(--ap-card-border); border-radius: 13px; overflow: hidden; background: var(--ap-card-bg); }
+  html[data-theme="brutal"] .am-tbl-wrap { border: 1.5px solid #14131a; border-radius: 8px; box-shadow: 2px 2px 0 0 #14131a; }
+  table.am-tbl { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  table.am-tbl th {
+    text-align: left; font-size: 11px; font-weight: 650; color: var(--text-3);
+    padding: 6px 12px; border-bottom: 1px solid var(--border-subtle);
+    background: rgba(15, 23, 42, .025);
+  }
+  html[data-theme="dark"] table.am-tbl th,
+  html[data-theme="gruvbox"] table.am-tbl th,
+  html[data-theme="nord"] table.am-tbl th,
+  html[data-theme="dracula"] table.am-tbl th,
+  html[data-theme="glass-dark"] table.am-tbl th { background: rgba(255, 255, 255, .035); }
+  table.am-tbl td { padding: 5.5px 12px; border-bottom: 1px solid var(--border-subtle); font-size: 12px; vertical-align: middle; line-height: 1.25; }
+  table.am-tbl tbody tr:last-child td { border-bottom: none; }
+  table.am-tbl tbody tr:hover td { background: var(--hover); }
+  table.am-tbl th.c, table.am-tbl td.c { text-align: center; width: 86px; }
+  table.am-tbl th.r, table.am-tbl td.r { text-align: right; width: 128px; }
+  .am-ch-cell { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .am-ch-ico { width: 19px; height: 19px; border-radius: 5px; flex: none; object-fit: contain; display: inline-block; }
+  .am-ch-name { font-weight: 600; color: var(--text); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .am-ch-cnt { flex: none; font-size: 10.5px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+  .am-chk-wrap { display: inline-flex; align-items: center; justify-content: center; cursor: pointer; padding: 2px; }
+  input[type="checkbox"].am-chk {
+    appearance: none; -webkit-appearance: none; width: 16px; height: 16px; margin: 0;
+    border-radius: 5px; border: 1.5px solid var(--border-strong); background: transparent;
+    cursor: pointer; position: relative; transition: background .12s, border-color .12s; flex: none;
+  }
+  input[type="checkbox"].am-chk:checked { background: #0d9488; border-color: #0d9488; }
+  input[type="checkbox"].am-chk:checked::after {
+    content: ''; position: absolute; left: 4.5px; top: 1.5px; width: 4.5px; height: 8px;
+    border-right: 1.8px solid #fff; border-bottom: 1.8px solid #fff; transform: rotate(42deg);
+  }
+  input[type="checkbox"].am-chk:disabled { opacity: .45; cursor: not-allowed; }
+  html[data-theme="dark"] input[type="checkbox"].am-chk:checked,
+  html[data-theme="gruvbox"] input[type="checkbox"].am-chk:checked,
+  html[data-theme="nord"] input[type="checkbox"].am-chk:checked,
+  html[data-theme="dracula"] input[type="checkbox"].am-chk:checked,
+  html[data-theme="glass-dark"] input[type="checkbox"].am-chk:checked { background: #2dd4bf; border-color: #2dd4bf; }
+  html[data-theme="dark"] input[type="checkbox"].am-chk:checked::after,
+  html[data-theme="gruvbox"] input[type="checkbox"].am-chk:checked::after,
+  html[data-theme="nord"] input[type="checkbox"].am-chk:checked::after,
+  html[data-theme="dracula"] input[type="checkbox"].am-chk:checked::after,
+  html[data-theme="glass-dark"] input[type="checkbox"].am-chk:checked::after { border-color: #0f172a; }
+  .am-na { color: var(--text-3); opacity: .7; font-size: 12px; user-select: none; }
+  .am-type-badge { display: inline-flex; align-items: center; height: 19px; padding: 0 7px; border-radius: 999px; font-size: 10.5px; font-weight: 600; white-space: nowrap; }
+  .am-type-badge.dual { background: rgba(13, 148, 136, .12); color: #0f766e; }
+  .am-type-badge.conn { background: rgba(59, 130, 246, .11); color: #2563eb; }
+  .am-type-badge.quota { background: rgba(245, 158, 11, .13); color: #b45309; }
+  html[data-theme="dark"] .am-type-badge.dual,
+  html[data-theme="gruvbox"] .am-type-badge.dual,
+  html[data-theme="nord"] .am-type-badge.dual,
+  html[data-theme="dracula"] .am-type-badge.dual,
+  html[data-theme="glass-dark"] .am-type-badge.dual { color: #2dd4bf; background: rgba(45, 212, 191, .15); }
+  html[data-theme="dark"] .am-type-badge.conn,
+  html[data-theme="gruvbox"] .am-type-badge.conn,
+  html[data-theme="nord"] .am-type-badge.conn,
+  html[data-theme="dracula"] .am-type-badge.conn,
+  html[data-theme="glass-dark"] .am-type-badge.conn { color: #60a5fa; background: rgba(96, 165, 250, .15); }
+  html[data-theme="dark"] .am-type-badge.quota,
+  html[data-theme="gruvbox"] .am-type-badge.quota,
+  html[data-theme="nord"] .am-type-badge.quota,
+  html[data-theme="dracula"] .am-type-badge.quota,
+  html[data-theme="glass-dark"] .am-type-badge.quota { color: #fbbf24; background: rgba(251, 191, 36, .15); }
+  html[data-theme="brutal"] .am-type-badge { border: 1px solid #14131a; border-radius: 5px; }
+  .am-ws-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .am-ws-card {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 9px 12px; border-radius: 12px; min-width: 0;
+    background: var(--ap-card-bg); border: 1px solid var(--ap-card-border);
+  }
+  .am-ws-card:hover { background: var(--ap-card-hover-bg); border-color: var(--ap-card-hover-border); }
+  html[data-theme="brutal"] .am-ws-card { border: 1.5px solid #14131a; border-radius: 8px; }
+  .am-ws-main { display: flex; align-items: center; gap: 9px; min-width: 0; flex: 1 1 auto; }
+  .am-ws-ico { width: 22px; height: 22px; border-radius: 6px; object-fit: contain; flex: none; }
+  .am-ws-meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .am-ws-name { font-size: 12.5px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .am-ws-sub { font-size: 11px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .am-ws-sub .am-ws-ok { color: var(--ok); margin-right: 4px; }
+  .am-ws-warn { grid-column: 1 / -1; font-size: 11px; color: var(--err); margin-top: 2px; }
+  .am-ws-card .btn { flex: none; padding: 4px 11px; font-size: 11.5px; }
+  .am-ws-card-wrap { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .am-ws-hint { font-size: 10.5px; color: var(--text-3); line-height: 1.4; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; }
+  .am-foot {
+    flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 11px 20px; border-top: 1px solid var(--border-subtle);
+    background: rgba(15, 23, 42, .018); flex-wrap: wrap;
+  }
+  html[data-theme="dark"] .am-foot,
+  html[data-theme="gruvbox"] .am-foot,
+  html[data-theme="nord"] .am-foot,
+  html[data-theme="dracula"] .am-foot,
+  html[data-theme="glass-dark"] .am-foot { background: rgba(255, 255, 255, .02); }
+  html[data-theme="brutal"] .am-foot { border-top: 1.5px solid #14131a; }
+  .am-foot-msg { font-size: 11.5px; color: var(--text-3); min-width: 0; flex: 1 1 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .am-foot-msg.is-dirty { color: var(--warn); font-weight: 600; }
+  .am-foot-msg.is-err { color: var(--err); }
+  .am-foot-msg.is-ok { color: var(--ok); }
+  .am-foot-acts { display: flex; align-items: center; gap: 8px; flex: none; margin-left: auto; }
+  #am-sync .lbl { color: inherit; }
+  @media (max-width: 640px) {
+    #m-am .modal { width: calc(100vw - 16px); max-height: calc(100vh - 20px); }
+    .am-pw-row { flex-wrap: wrap; }
+    .am-ws-grid { grid-template-columns: minmax(0, 1fr); }
+    table.am-tbl th.r, table.am-tbl td.r { display: none; }
+    table.am-tbl th.c, table.am-tbl td.c { width: 64px; }
+  }
   .dot.prod-mark-img { width: 20px; height: 20px; border-radius: 5px; flex-shrink: 0; display: inline-block; object-fit: contain; vertical-align: middle; }
   .nav .nav-ico { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; flex-shrink: 0; }
   /* 账号数角标：图标右侧的小灰胶囊（低调不抢视觉，此前是主题色大胶囊太显眼、右上角角标又太跳） */
@@ -2019,9 +2617,9 @@
 </div>
 
 <!-- 添加账号 -->
-<div class="mask" id="m-add">
-  <div class="modal">
-    <div class="modal-title"><span data-i18n="添加账号">添加账号</span><button class="close" data-close>✕</button></div>
+<div class="mask ap-mask" id="m-add">
+  <div class="modal ap-modal" role="dialog" aria-labelledby="add-modal-title">
+    <div class="modal-title"><span id="add-modal-title" data-i18n="添加账号">添加账号</span><button class="close" data-close>✕</button></div>
     <div class="tabs">
       <button class="tab active" data-tab="local" data-i18n="本机导入">本机导入</button>
       <button class="tab" data-tab="qr" data-i18n="扫码登录">扫码登录</button>
@@ -2178,9 +2776,9 @@
 </div>
 
 <!-- 导出 -->
-<div class="mask" id="m-export">
-  <div class="modal sm">
-    <div class="modal-title"><span data-i18n="导出账号">导出账号</span><button class="close" data-close>✕</button></div>
+<div class="mask ap-mask" id="m-export">
+  <div class="modal ap-modal" role="dialog" aria-labelledby="export-modal-title">
+    <div class="modal-title"><span id="export-modal-title" data-i18n="导出账号">导出账号</span><button class="close" data-close>✕</button></div>
     <div class="field">
       <label data-i18n="范围">范围</label>
       <select class="input" id="ex-provider"><option value="" data-i18n="全部账号">全部账号</option><option value="p:qoder" data-i18n="Qoder（全部）">Qoder（全部）</option><option value="qoder" data-i18n="仅 Qoder 国际版">仅 Qoder 国际版</option><option value="qoder-cn" data-i18n="仅 Qoder 国内版">仅 Qoder 国内版</option><option value="p:qwenwork" data-i18n="QwenWork（全部）">QwenWork（全部）</option><option value="qwenwork" data-i18n="仅 QwenWork 国际版">仅 QwenWork 国际版</option><option value="qwenwork-cn" data-i18n="仅 QwenWork 国内版">仅 QwenWork 国内版</option><option value="p:workbuddy" data-i18n="WorkBuddy（全部）">WorkBuddy（全部）</option><option value="workbuddy" data-i18n="仅 WorkBuddy 国内版">仅 WorkBuddy 国内版</option><option value="workbuddy-intl" data-i18n="仅 WorkBuddy 国际版">仅 WorkBuddy 国际版</option><option value="zcode">ZCode</option><option value="p:mirasim">mirasim</option><option value="p:catpaw" data-i18n="妙手">妙手</option><option value="p:trae">Trae</option><option value="p:minimax">MiniMax</option><option value="p:loomy">Loomy</option><option value="p:dumate">DuMate</option><option value="p:autoclaw">AutoClaw</option></select>
@@ -2197,9 +2795,9 @@
 </div>
 
 <!-- 口令输入 -->
-<div class="mask" id="m-pass">
-  <div class="modal sm">
-    <div class="modal-title"><span data-i18n="输入口令">输入口令</span><button class="close" data-close>✕</button></div>
+<div class="mask ap-mask" id="m-pass">
+  <div class="modal ap-modal" role="dialog" aria-labelledby="pass-modal-title">
+    <div class="modal-title"><span id="pass-modal-title" data-i18n="输入口令">输入口令</span><button class="close" data-close>✕</button></div>
     <div class="hint" id="pass-hint" data-i18n="该文件已加密，请输入导出时设置的口令。">该文件已加密，请输入导出时设置的口令。</div>
     <div class="field" style="margin-top:10px"><input class="input" id="pass-input" type="password"></div>
     <label class="check" style="margin-top:6px"><input type="checkbox" id="pass-remember"> <span data-i18n="记住口令（本机保存，下次自动回填）">记住口令（本机保存，下次自动回填）</span></label>
@@ -2208,20 +2806,33 @@
 </div>
 
 <!-- 检查更新（桌面版）：状态由主进程 update:state 推送 -->
-<div class="mask" id="m-update">
-  <div class="modal sm">
-    <div class="modal-title"><span>检查更新</span><button class="close" data-close>✕</button></div>
+<div class="mask ap-mask" id="m-update">
+  <div class="modal ap-modal" role="dialog" aria-labelledby="upd-modal-title">
+    <div class="modal-title"><span id="upd-modal-title">检查更新</span><button class="close" data-close>✕</button></div>
     <div id="upd-body"></div>
     <div class="modal-actions" id="upd-actions"></div>
   </div>
 </div>
 
-<!-- 更新日志（简要版）：解析随包 CHANGELOG.md，主题行 + 板块标题 -->
-<div class="mask" id="m-changelog">
-  <div class="modal sm">
-    <div class="modal-title"><span>更新日志</span><button class="close" data-close>✕</button></div>
-    <div id="changelog-body" style="max-height:56vh;overflow-y:auto"></div>
-    <div class="modal-actions"><button class="btn" id="btn-changelog-full" data-i18n="GitHub 完整日志">GitHub 完整日志</button><button class="btn primary" data-close>关闭</button></div>
+<!-- 更新日志（可读优化版）：优先在线 GitHub Releases，回落随包 CHANGELOG[.<lang>].md；完整安全渲染行内 Markdown -->
+<div class="mask ap-mask" id="m-changelog">
+  <div class="modal ap-modal cl-modal" role="dialog" aria-labelledby="cl-modal-title">
+    <div class="cl-head">
+      <div class="cl-head-left">
+        <span class="ap-head-ico" id="cl-head-ico"></span>
+        <span class="cl-head-title" id="cl-modal-title" data-i18n="更新日志">更新日志</span>
+        <span class="cl-src-badge" id="cl-src-badge" hidden></span>
+      </div>
+      <button class="close" data-close>✕</button>
+    </div>
+    <div class="cl-body" id="changelog-body"></div>
+    <div class="cl-foot">
+      <button type="button" class="cl-expand-all" id="btn-changelog-toggle-all" hidden data-i18n="全部展开">全部展开</button>
+      <div class="cl-foot-right">
+        <button class="btn" id="btn-changelog-full" data-i18n="GitHub 完整日志">GitHub 完整日志</button>
+        <button class="btn primary" data-close data-i18n="关闭">关闭</button>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -2262,13 +2873,16 @@
   </div>
 </div>
 
-<!-- 公告弹窗（对齐 10Router AnnouncementsModal：等级色卡、90 天自动隐藏、最多展示 10 条、未读角标与本地持久化） -->
+<!-- 公告弹窗（对齐 10Router AnnouncementsModal：等级色卡+语义徽标、永久声明免过期、最多展示 10 条、未读角标与本地持久化） -->
 <div class="mask ap-mask" id="m-announcements">
-  <div class="modal ap-modal" style="width:480px;max-width:calc(100vw - 32px)">
+  <div class="modal ap-modal" style="width:min(580px, calc(100vw - 32px));max-width:calc(100vw - 32px)">
     <div class="modal-title">
-      <span data-i18n="公告">公告</span>
+      <span class="ann-head-left">
+        <span class="ap-head-ico" id="ann-head-ico"></span>
+        <span data-i18n="公告">公告</span>
+      </span>
       <div class="row" style="gap:6px">
-        <button class="btn" id="ann-refresh-btn" title="检查最新公告" data-i18n="刷新">刷新</button>
+        <button class="btn ann-head-refresh" id="ann-refresh-btn" title="检查最新公告" data-i18n="刷新">刷新</button>
         <button class="close" data-close>✕</button>
       </div>
     </div>
@@ -2347,13 +2961,15 @@
 
 <!-- 首次启动免费声明（反倒卖）：只弹一次，确认后落盘 settings.freeNoticeShown。
      文案三段：免费开源声明 / 唯一官方渠道 / 付费购买处置指引。只读展示，不改任何设置。 -->
-<div class="mask" id="m-free-notice">
-  <div class="modal">
-    <div class="modal-title"><span data-i18n="使用前必读">使用前必读</span></div>
-    <div class="hint" style="line-height:1.8">
-      <p style="margin:0 0 10px;font-weight:700;color:var(--text)" data-i18n="CreditDaddy 是永久免费开源软件（AGPL-3.0），不售卖、没有付费版。">CreditDaddy 是永久免费开源软件（AGPL-3.0），不售卖、没有付费版。</p>
-      <p style="margin:0 0 10px" data-i18n="唯一官方发布渠道是 GitHub Releases（github.com/techysy/CreditDaddy），安装包一律免费下载。">唯一官方发布渠道是 GitHub Releases（github.com/techysy/CreditDaddy），安装包一律免费下载。</p>
-      <p style="margin:0" data-i18n="如果你付费购买了本软件，那是倒卖行为——与本项目无关，请立即申请退款并向平台举报卖家。">如果你付费购买了本软件，那是倒卖行为——与本项目无关，请立即申请退款并向平台举报卖家。</p>
+<div class="mask ap-mask" id="m-free-notice">
+  <div class="modal ap-modal" role="dialog" aria-labelledby="free-notice-title">
+    <div class="modal-title"><span id="free-notice-title" data-i18n="使用前必读">使用前必读</span></div>
+    <div class="pm-card">
+      <div class="hint" style="font-size:12px;line-height:1.75">
+        <p style="margin:0 0 10px;font-weight:700;color:var(--text)" data-i18n="CreditDaddy 是永久免费开源软件（AGPL-3.0），不售卖、没有付费版。">CreditDaddy 是永久免费开源软件（AGPL-3.0），不售卖、没有付费版。</p>
+        <p style="margin:0 0 10px" data-i18n="唯一官方发布渠道是 GitHub Releases（github.com/techysy/CreditDaddy），安装包一律免费下载。">唯一官方发布渠道是 GitHub Releases（github.com/techysy/CreditDaddy），安装包一律免费下载。</p>
+        <p style="margin:0" data-i18n="如果你付费购买了本软件，那是倒卖行为——与本项目无关，请立即申请退款并向平台举报卖家。">如果你付费购买了本软件，那是倒卖行为——与本项目无关，请立即申请退款并向平台举报卖家。</p>
+      </div>
     </div>
     <div class="modal-actions"><button class="btn primary" id="free-notice-ok" data-i18n="我知道了">我知道了</button></div>
   </div>
@@ -2402,9 +3018,9 @@
 </div>
 
 <!-- 10Router 设置 -->
-<div class="mask" id="m-10r">
-  <div class="modal">
-    <div class="modal-title"><span data-i18n="10Router 连接设置">10Router 连接设置</span><button class="close" data-close>✕</button></div>
+<div class="mask ap-mask" id="m-10r">
+  <div class="modal ap-modal" role="dialog" aria-labelledby="tr10r-modal-title">
+    <div class="modal-title"><span id="tr10r-modal-title" data-i18n="10Router 连接设置">10Router 连接设置</span><button class="close" data-close>✕</button></div>
     <div class="hint" id="tr-load-note" style="display:none;color:var(--warn)"></div>
     <div class="hint">填 10Router 的访问地址和仪表盘里创建的<b data-i18n="虚拟 key（sk-…）">虚拟 key（sk-…）</b>。key 只保存在 CreditDaddy 守护进程的数据目录（0600），面板里只显示脱敏值。</div>
     <div class="field" style="margin-top:12px"><label data-i18n="10Router 地址">10Router 地址</label><input class="input mono" id="tr-endpoint" placeholder="http://127.0.0.1:20128（站点根地址，不要带 /v1）"></div>
@@ -2423,36 +3039,63 @@
 </div>
 
 <!-- 10Router 用量同步 -->
-<div class="mask" id="m-trsync">
-  <div class="modal sm">
-    <div class="modal-title"><span data-i18n="用量同步（同 10router-sync 插件）">用量同步（同 10router-sync 插件）</span><button class="close" data-close>✕</button></div>
-    <div class="field"><label class="check"><input type="checkbox" id="tr-auto"> <span data-i18n="每小时自动同步本机用量到 10Router">每小时自动同步本机用量到 10Router</span></label></div>
-    <div class="field"><label data-i18n="同步来源">同步来源</label><div id="tr-sources"></div></div>
-    <div class="hint" data-i18n="ZCode 只同步官方渠道；经 10Router 中转的 mirasim 调用会跳过，避免重复计数。「10Router 本机」只把实例原生产生的行标记为网关同步。10Router 按行签名去重，重复同步不会产生重复数据。">ZCode 只同步官方渠道；经 10Router 中转的 mirasim 调用会跳过，避免重复计数。「10Router 本机」只把实例原生产生的行标记为网关同步。10Router 按行签名去重，重复同步不会产生重复数据。</div>
-    <div class="hint" id="tr-sync-status" style="margin-top:8px"></div>
-    <div class="modal-actions"><button class="btn" style="margin-right:auto" id="tr-sync-now" data-i18n="立即同步一次">立即同步一次</button><button class="btn" data-close data-i18n="取消">取消</button><button class="btn primary" id="tr-sync-save" data-i18n="保存">保存</button></div>
+<div class="mask ap-mask" id="m-trsync">
+  <div class="modal ap-modal" role="dialog" aria-labelledby="trsync-modal-title">
+    <div class="modal-title"><span id="trsync-modal-title" data-i18n="用量同步">用量同步</span><button class="close" data-close>✕</button></div>
+    <div class="pm-card">
+      <div class="pm-card-head">
+        <span class="pm-card-title">
+          <span data-i18n="每小时自动同步">每小时自动同步</span>
+          <span class="set-tip" tabindex="0" title="同 10router-sync 插件。ZCode 只同步官方渠道，跳过经 10Router 中转的 mirasim 调用；按行签名去重。" data-i18n="同 10router-sync 插件。ZCode 只同步官方渠道，跳过经 10Router 中转的 mirasim 调用；按行签名去重。">?</span>
+        </span>
+        <span class="pm-card-right"><input type="checkbox" class="tz" id="tr-auto"></span>
+      </div>
+      <div class="pm-sub">
+        <div class="pm-field">
+          <label data-i18n="同步来源">同步来源</label>
+          <div id="tr-sources" class="pm-sources"></div>
+        </div>
+      </div>
+      <div class="pm-card-foot">
+        <span class="pm-status" id="tr-sync-status"></span>
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn" style="margin-right:auto" id="tr-sync-now" data-i18n="立即同步一次">立即同步一次</button>
+      <button class="btn" data-close data-i18n="取消">取消</button>
+      <button class="btn primary" id="tr-sync-save" data-i18n="保存">保存</button>
+    </div>
   </div>
 </div>
 
 <!-- 免费额度池：推送设置 -->
-<div class="mask" id="m-free-settings">
-  <div class="modal sm">
-    <div class="modal-title"><span data-i18n="额度卡片推送设置">额度卡片推送设置</span><button class="close" data-close>✕</button></div>
-    <div class="field">
-      <label class="check"><input type="checkbox" id="free-push-auto"> <span data-i18n="自动推送额度卡片到 10Router（Token Harbor / MiniMax / LongCat 等）">自动推送额度卡片到 10Router（Token Harbor / MiniMax / LongCat 等）</span></label>
+<div class="mask ap-mask" id="m-free-settings">
+  <div class="modal ap-modal" role="dialog" aria-labelledby="free-settings-modal-title">
+    <div class="modal-title"><span id="free-settings-modal-title" data-i18n="额度卡片推送设置">额度卡片推送设置</span><button class="close" data-close>✕</button></div>
+    <div class="pm-card">
+      <div class="pm-card-head solo">
+        <span class="pm-card-title">
+          <span data-i18n="自动推送额度卡片">自动推送额度卡片</span>
+          <span class="set-tip" tabindex="0" title="仅推送解析后的额度数字（不含凭据）到 10Router 配额页（Token Harbor / MiniMax / LongCat 等），卡片有效期 7 天。" data-i18n="仅推送解析后的额度数字（不含凭据）到 10Router 配额页（Token Harbor / MiniMax / LongCat 等），卡片有效期 7 天。">?</span>
+        </span>
+        <span class="pm-card-right"><input type="checkbox" class="tz" id="free-push-auto"></span>
+      </div>
+      <div class="pm-sub">
+        <div class="pm-inline-row">
+          <label class="pm-lbl" for="free-push-interval" data-i18n="推送频率">推送频率</label>
+          <select class="input" id="free-push-interval" style="width:140px">
+            <option value="15" data-i18n="每 15 分钟">每 15 分钟</option>
+            <option value="30" data-i18n="每 30 分钟">每 30 分钟</option>
+            <option value="60" data-i18n="每 1 小时">每 1 小时</option>
+            <option value="120" data-i18n="每 2 小时">每 2 小时</option>
+            <option value="240" data-i18n="每 4 小时">每 4 小时</option>
+          </select>
+        </div>
+      </div>
+      <div class="pm-card-foot">
+        <span class="pm-status" id="free-settings-status"></span>
+      </div>
     </div>
-    <div class="field">
-      <label data-i18n="推送频率">推送频率</label>
-      <select class="input" id="free-push-interval" style="width:auto">
-        <option value="15" data-i18n="每 15 分钟">每 15 分钟</option>
-        <option value="30" data-i18n="每 30 分钟">每 30 分钟</option>
-        <option value="60" data-i18n="每 1 小时">每 1 小时</option>
-        <option value="120" data-i18n="每 2 小时">每 2 小时</option>
-        <option value="240" data-i18n="每 4 小时">每 4 小时</option>
-      </select>
-    </div>
-    <div class="hint" data-i18n="把 CreditDaddy 解析的额度数字（不含凭据）推到 10Router 配额页出卡；卡片在 10Router 具 7 天有效期。点「立即同步一次」或 10Router 页「刷新额度」也会立即推送。">把 CreditDaddy 解析的额度数字（不含凭据）推到 10Router 配额页出卡；卡片在 10Router 具 7 天有效期。点「立即同步一次」或 10Router 页「刷新额度」也会立即推送。</div>
-    <div class="hint" id="free-settings-status" style="margin-top:8px"></div>
     <div class="modal-actions">
       <button class="btn" style="margin-right:auto" id="free-settings-push-now" data-i18n="立即推送一次">立即推送一次</button>
       <button class="btn" data-close data-i18n="取消">取消</button>
@@ -2462,32 +3105,53 @@
 </div>
 
 <!-- ZCode 活动领取 -->
-<div class="mask" id="m-claim">
-  <div class="modal">
-    <div class="modal-title"><span data-i18n="活动领取">活动领取</span><button class="close" data-close>✕</button></div>
-    <div class="hint" data-i18n="从 ZCode 官方活动接口领取（billing/preview → billing/claim）。领取时通常静默通过人机验证；触发风控时会弹出验证码，按提示完成即可。">从 ZCode 官方活动接口领取（billing/preview → billing/claim）。领取时通常静默通过人机验证；触发风控时会弹出验证码，按提示完成即可。</div>
+<div class="mask ap-mask" id="m-claim">
+  <div class="modal ap-modal" role="dialog" aria-labelledby="claim-modal-title">
+    <div class="modal-title"><span id="claim-modal-title" data-i18n="活动领取">活动领取</span><button class="close" data-close>✕</button></div>
+    <div class="pm-note" style="margin-top:0" data-i18n="从 ZCode 官方活动接口领取，通常静默通过验证；触发风控时按提示完成即可。">从 ZCode 官方活动接口领取，通常静默通过验证；触发风控时按提示完成即可。</div>
     <div id="claim-body" style="margin-top:10px"></div>
   </div>
 </div>
 
-<!-- 10Router 账号管理：账号同步 + 网页会话 Cookie 捕获（原「Cookie 会话」按钮与「设置」里的账号同步合并） -->
-<div class="mask" id="m-am">
-  <div class="modal">
-    <div class="modal-title"><span data-i18n="账号管理">账号管理</span><button class="close" data-close>✕</button></div>
-    <div class="field"><label data-i18n="账号同步">账号同步</label>
-      <div class="hint" style="margin-bottom:8px" data-i18n="把本机 Qoder / WorkBuddy / ZCode 账号推为 10Router 上游连接。">把本机 Qoder / WorkBuddy / ZCode 账号推为 10Router 上游连接。</div>
-      <input class="input mono" id="am-pw" type="password" autocomplete="new-password">
-      <div style="display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap">
-        <button class="btn" id="am-sync"><span class="dot"></span><span class="lbl">同步账号到 10R</span></button>
-        <span class="hint" id="am-sync-msg"></span>
+<!-- 10Router 账号管理（方案 B）：紧凑清单表格 + 筛选胶囊 + 分段 Tab（账号同步 / 网页会话）+ 固定头尾 -->
+<div class="mask ap-mask" id="m-am">
+  <div class="modal ap-modal" role="dialog" aria-labelledby="am-modal-title">
+    <div class="modal-title">
+      <span class="am-title-left"><span id="am-modal-title" data-i18n="账号管理">账号管理</span></span>
+      <button class="close" data-close>✕</button>
+    </div>
+    <div class="am-tabs">
+      <div class="am-seg" role="tablist">
+        <button type="button" class="am-seg-btn active" role="tab" aria-selected="true" data-am-tab="sync"><span data-i18n="账号同步">账号同步</span><span class="am-seg-cnt" id="am-sync-cnt">0</span></button>
+        <button type="button" class="am-seg-btn" role="tab" aria-selected="false" data-am-tab="web"><span data-i18n="网页会话">网页会话</span><span class="am-seg-cnt" id="am-web-cnt">0</span></button>
       </div>
-      <div style="margin-top:10px" id="am-sync-channels"></div>
+      <span class="am-tab-note" id="am-tab-note" data-i18n="勾选同步渠道，保存时保留未显示渠道配置">勾选同步渠道，保存时保留未显示渠道配置</span>
     </div>
-    <div class="field" style="margin-top:14px"><label data-i18n="网页会话">网页会话</label>
-      <div class="hint" data-i18n="为「额度只在网页 dashboard」的供应商捕获登录会话(cookie),同步给 10Router 点亮配额卡片;凭据全程只存本机(账号库加密)。">为「额度只在网页 dashboard」的供应商捕获登录会话(cookie),同步给 10Router 点亮配额卡片;凭据全程只存本机(账号库加密)。</div>
-      <div id="cookie-sites-body" style="margin-top:10px;display:grid;gap:8px"></div>
+    <div class="am-body">
+      <div class="am-pane active" id="am-pane-sync">
+        <div class="am-pw-row">
+          <input class="input mono" id="am-pw" type="password" autocomplete="new-password">
+          <span class="am-pw-chip" id="am-pw-chip"><span class="am-pw-dot"></span><span id="am-pw-chip-lbl" data-i18n="未存面板密码">未存面板密码</span></span>
+        </div>
+        <div id="am-sync-channels"></div>
+      </div>
+      <div class="am-pane" id="am-pane-web">
+        <div class="hint" data-i18n="为「额度只在网页 dashboard」的供应商捕获登录会话(cookie),同步给 10Router 点亮配额卡片;凭据全程只存本机(账号库加密)。">为「额度只在网页 dashboard」的供应商捕获登录会话(cookie),同步给 10Router 点亮配额卡片;凭据全程只存本机(账号库加密)。</div>
+        <div id="cookie-sites-body" class="am-ws-grid"></div>
+      </div>
     </div>
-    <div class="modal-actions"><button class="btn" data-close data-i18n="关闭">关闭</button></div>
+    <div class="am-foot">
+      <span class="am-foot-msg" id="am-sync-msg"></span>
+      <div class="am-foot-acts" id="am-foot-sync">
+        <button type="button" class="btn" data-close data-i18n="关闭">关闭</button>
+        <button type="button" class="btn" id="am-channels-save" data-i18n="保存设置">保存设置</button>
+        <button type="button" class="btn primary" id="am-sync"><span class="lbl" data-i18n="同步账号到 10R">同步账号到 10R</span></button>
+      </div>
+      <div class="am-foot-acts" id="am-foot-web" style="display:none">
+        <button type="button" class="btn" id="am-web-refresh" data-i18n="刷新状态">刷新状态</button>
+        <button type="button" class="btn primary" data-close data-i18n="完成">完成</button>
+      </div>
+    </div>
   </div>
 </div>
 <!-- 通用对话框 -->
@@ -2534,50 +3198,58 @@
 </div>
 
 <!-- AutoClaw 产品说明（顶部信息条只留一行摘要，全文放这里：2026-11-26 用户要求精简） -->
-<div class="mask" id="m-ac-note">
-  <div class="modal" style="width:520px">
-    <div class="modal-title"><span data-i18n="AutoClaw 说明">AutoClaw 说明</span><button class="close" data-close>✕</button></div>
-    <div class="hint" style="line-height:1.75;display:flex;flex-direction:column;gap:10px">
-      <div><b data-i18n="本机凭据">本机凭据</b><br><span data-i18n="由本机 AutoClaw（智谱澳龙）客户端本地解密导入（safeStorage 凭据不出本机）。每日签到按全局自动签到轮领积分；额度是积分账面（没有总量与重置周期）。国际版与国内版是两套独立账号体系，按凭据自动归线。">由本机 AutoClaw（智谱澳龙）客户端本地解密导入（safeStorage 凭据不出本机）。每日签到按全局自动签到轮领积分；额度是积分账面（没有总量与重置周期）。国际版与国内版是两套独立账号体系，按凭据自动归线。</span></div>
-      <div><b data-i18n="凭据刷新">凭据刷新</b><br><span data-i18n="刷新凭据是单次轮换制：CD 优先用客户端当前登录的那一对，两边都过期才代刷——代刷之后客户端下次刷新会要求重新登录。因此本线不同步 10Router（避免客户端、CD、10R 三副本互相刷废），请在 10R 侧单独登录该账号。">刷新凭据是单次轮换制：CD 优先用客户端当前登录的那一对，两边都过期才代刷——代刷之后客户端下次刷新会要求重新登录。因此本线不同步 10Router（避免客户端、CD、10R 三副本互相刷废），请在 10R 侧单独登录该账号。</span></div>
-      <div><b data-i18n="换号">换号</b><br><span data-i18n="不支持从 CreditDaddy 写回客户端（只读收割）：请在 AutoClaw 客户端登录目标账号，再点「添加账号 → 本机导入」，面板会自动识别客户端当前登录的账号并打上「客户端当前」徽章。">不支持从 CreditDaddy 写回客户端（只读收割）：请在 AutoClaw 客户端登录目标账号，再点「添加账号 → 本机导入」，面板会自动识别客户端当前登录的账号并打上「客户端当前」徽章。</span></div>
+<div class="mask ap-mask" id="m-ac-note">
+  <div class="modal ap-modal" role="dialog" aria-labelledby="ac-note-title">
+    <div class="modal-title"><span id="ac-note-title" data-i18n="AutoClaw 说明">AutoClaw 说明</span><button class="close" data-close>✕</button></div>
+    <div class="pm-card">
+      <div class="pm-card-sec"><b data-i18n="本机凭据">本机凭据</b><span data-i18n="由本机 AutoClaw（智谱澳龙）客户端本地解密导入（safeStorage 凭据不出本机）。每日签到按全局自动签到轮领积分；额度是积分账面（没有总量与重置周期）。国际版与国内版是两套独立账号体系，按凭据自动归线。">由本机 AutoClaw（智谱澳龙）客户端本地解密导入（safeStorage 凭据不出本机）。每日签到按全局自动签到轮领积分；额度是积分账面（没有总量与重置周期）。国际版与国内版是两套独立账号体系，按凭据自动归线。</span></div>
+    </div>
+    <div class="pm-card">
+      <div class="pm-card-sec"><b data-i18n="凭据刷新">凭据刷新</b><span data-i18n="刷新凭据是单次轮换制：CD 优先用客户端当前登录的那一对，两边都过期才代刷——代刷之后客户端下次刷新会要求重新登录。因此本线不同步 10Router（避免客户端、CD、10R 三副本互相刷废），请在 10R 侧单独登录该账号。">刷新凭据是单次轮换制：CD 优先用客户端当前登录的那一对，两边都过期才代刷——代刷之后客户端下次刷新会要求重新登录。因此本线不同步 10Router（避免客户端、CD、10R 三副本互相刷废），请在 10R 侧单独登录该账号。</span></div>
+    </div>
+    <div class="pm-card">
+      <div class="pm-card-sec"><b data-i18n="换号">换号</b><span data-i18n="不支持从 CreditDaddy 写回客户端（只读收割）：请在 AutoClaw 客户端登录目标账号，再点「添加账号 → 本机导入」，面板会自动识别客户端当前登录的账号并打上「客户端当前」徽章。">不支持从 CreditDaddy 写回客户端（只读收割）：请在 AutoClaw 客户端登录目标账号，再点「添加账号 → 本机导入」，面板会自动识别客户端当前登录的账号并打上「客户端当前」徽章。</span></div>
     </div>
     <div class="modal-actions"><button class="btn primary" data-close data-i18n="我知道了">我知道了</button></div>
   </div>
 </div>
 
 <!-- Loomy / DuMate 我的邀请码 -->
-<div class="mask" id="m-xhx-act">
-  <div class="modal" style="width:520px">
-    <div class="modal-title"><span data-i18n="办公小浣熊推荐活动">办公小浣熊推荐活动</span><button class="close" data-close>✕</button></div>
-    <div class="hint" style="line-height:1.75;display:flex;flex-direction:column;gap:10px">
-      <div><b data-i18n="每日积分签到">每日积分签到</b><br><span data-i18n="每日积分每天 00:00 发放（默认当日 24:00 清零，当天登录后有效期延长至 7 天）。设好「每日定时」后 CD 会在到点自动领取；需要滑块时弹出验证窗，随手一划即可。">每日积分每天 00:00 发放（默认当日 24:00 清零，当天登录后有效期延长至 7 天）。设好「每日定时」后 CD 会在到点自动领取；需要滑块时弹出验证窗，随手一划即可。</span></div>
-      <div><b data-i18n="新人任务">新人任务</b><br><span data-i18n="注册礼包 / 桌面端登录 / 移动端登录三项新人任务完成后由服务端自动发放积分，具体进度可到官网活动页查看。">注册礼包 / 桌面端登录 / 移动端登录三项新人任务完成后由服务端自动发放积分，具体进度可到官网活动页查看。</span></div>
-      <div><b data-i18n="邀请有礼">邀请有礼</b><br><span data-i18n="拉新每人可得积分奖励（有名额上限），邀请链接见余额卡备注。活动细则以官方活动页为准。">拉新每人可得积分奖励（有名额上限），邀请链接见余额卡备注。活动细则以官方活动页为准。</span></div>
-      <!-- 小浣熊邀请链接（2026-12-24 用户提供）：默认复制，另可在内置浏览窗仅查看 -->
-      <div style="display:flex;align-items:center;gap:8px;border:1px solid var(--border-subtle);border-radius:10px;padding:8px 10px">
-        <span style="flex:0 0 auto;font-size:12px;color:var(--text-2)" data-i18n="我的邀请链接">我的邀请链接</span>
-        <span style="flex:1;min-width:0;font-size:11px;color:var(--text-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap" id="xhx-invite-url">https://xiaohuanxiong.com/events/refer?code=e91c1334d7574d83bef9227110158ebb</span>
-        <button class="btn" style="padding:4px 10px;font-size:12px" id="xhx-invite-copy" data-i18n="复制邀请链接">复制邀请链接</button>
-        <button class="btn" style="padding:4px 10px;font-size:12px" id="xhx-invite-open" data-i18n="打开活动页">打开活动页</button>
-      </div>
+<div class="mask ap-mask" id="m-xhx-act">
+  <div class="modal ap-modal" role="dialog" aria-labelledby="xhx-act-title">
+    <div class="modal-title"><span id="xhx-act-title" data-i18n="办公小浣熊推荐活动">办公小浣熊推荐活动</span><button class="close" data-close>✕</button></div>
+    <div class="pm-card">
+      <div class="pm-card-sec"><b data-i18n="每日积分签到">每日积分签到</b><span data-i18n="每日积分每天 00:00 发放（默认当日 24:00 清零，当天登录后有效期延长至 7 天）。设好「每日定时」后 CD 会在到点自动领取；需要滑块时弹出验证窗，随手一划即可。">每日积分每天 00:00 发放（默认当日 24:00 清零，当天登录后有效期延长至 7 天）。设好「每日定时」后 CD 会在到点自动领取；需要滑块时弹出验证窗，随手一划即可。</span></div>
+    </div>
+    <div class="pm-card">
+      <div class="pm-card-sec"><b data-i18n="新人任务">新人任务</b><span data-i18n="注册礼包 / 桌面端登录 / 移动端登录三项新人任务完成后由服务端自动发放积分，具体进度可到官网活动页查看。">注册礼包 / 桌面端登录 / 移动端登录三项新人任务完成后由服务端自动发放积分，具体进度可到官网活动页查看。</span></div>
+    </div>
+    <div class="pm-card">
+      <div class="pm-card-sec"><b data-i18n="邀请有礼">邀请有礼</b><span data-i18n="拉新每人可得积分奖励（有名额上限），邀请链接见余额卡备注。活动细则以官方活动页为准。">拉新每人可得积分奖励（有名额上限），邀请链接见余额卡备注。活动细则以官方活动页为准。</span></div>
+    </div>
+    <!-- 小浣熊邀请链接（2026-12-24 用户提供）：默认复制，另可在内置浏览窗仅查看 -->
+    <div class="pm-invite-row">
+      <span style="flex:0 0 auto;font-size:12px;font-weight:600;color:var(--text-2)" data-i18n="我的邀请链接">我的邀请链接</span>
+      <span id="xhx-invite-url">https://xiaohuanxiong.com/events/refer?code=e91c1334d7574d83bef9227110158ebb</span>
+      <button class="btn" style="padding:4px 10px;font-size:12px;flex:none" id="xhx-invite-copy" data-i18n="复制邀请链接">复制邀请链接</button>
+      <button class="btn" style="padding:4px 10px;font-size:12px;flex:none" id="xhx-invite-open" data-i18n="打开活动页">打开活动页</button>
     </div>
     <div class="modal-actions"><button class="btn primary" data-close data-i18n="我知道了">我知道了</button></div>
   </div>
 </div>
-<div class="mask" id="m-my-invite">
-  <div class="modal sm" style="width:480px">
-    <div class="modal-title"><span data-i18n="我的邀请码">我的邀请码</span><button class="close" data-close>✕</button></div>
+<div class="mask ap-mask" id="m-my-invite">
+  <div class="modal ap-modal" role="dialog" aria-labelledby="my-invite-title">
+    <div class="modal-title"><span id="my-invite-title" data-i18n="我的邀请码">我的邀请码</span><button class="close" data-close>✕</button></div>
     <div class="hint" id="my-invite-hint" style="white-space:pre-wrap"></div>
     <div id="my-invite-list" style="margin-top:10px;display:flex;flex-direction:column;gap:8px"></div>
-    <div class="hint" id="my-invite-foot" style="margin-top:10px" data-i18n="好友用邀请码注册并登录后，双方各得 +5000 永久积分（每个邀请码名额有限，用完即止）。">好友用邀请码注册并登录后，双方各得 +5000 永久积分（每个邀请码名额有限，用完即止）。</div>
+    <div class="pm-note" id="my-invite-foot" data-i18n="好友用邀请码注册并登录后，双方各得 +5000 永久积分（每个邀请码名额有限，用完即止）。">好友用邀请码注册并登录后，双方各得 +5000 永久积分（每个邀请码名额有限，用完即止）。</div>
   </div>
 </div>
 
 <!-- AutoClaw 邀请码预填（从面板设置移入 AutoClaw 产品线内：2026-12-07） -->
-<div class="mask" id="m-ac-invite-cfg">
-  <div class="modal sm" style="width:440px">
-    <div class="modal-title"><span data-i18n="AutoClaw 邀请码预填">AutoClaw 邀请码预填</span><button class="close" data-close>✕</button></div>
+<div class="mask ap-mask" id="m-ac-invite-cfg">
+  <div class="modal ap-modal" role="dialog" aria-labelledby="ac-invite-cfg-title">
+    <div class="modal-title"><span id="ac-invite-cfg-title" data-i18n="AutoClaw 邀请码预填">AutoClaw 邀请码预填</span><button class="close" data-close>✕</button></div>
     <div class="field" style="margin-bottom:0">
       <label data-i18n="默认预填邀请码">默认预填邀请码</label>
       <input class="input" id="cfg-ac-invite-default" placeholder="CN5RTLJH">
@@ -2591,9 +3263,9 @@
 </div>
 
 <!-- 自定义客户端安装目录（2026-12-07 由设置面板内联平铺拆为独立弹窗） -->
-<div class="mask" id="m-client-dirs">
-  <div class="modal">
-    <div class="modal-title"><span data-i18n="自定义安装目录">自定义安装目录</span><button class="close" data-close>✕</button></div>
+<div class="mask ap-mask" id="m-client-dirs">
+  <div class="modal ap-modal" role="dialog" aria-labelledby="client-dirs-title">
+    <div class="modal-title"><span id="client-dirs-title" data-i18n="自定义安装目录">自定义安装目录</span><button class="close" data-close>✕</button></div>
     <div class="hint" data-i18n="客户端装在非常规位置（如 D:\Apps）导致「本机扫描不到」时，在这里手填各产品的安装目录（含 exe 的那一级）。留空 = 用默认探测。">客户端装在非常规位置（如 D:\Apps）导致「本机扫描不到」时，在这里手填各产品的安装目录（含 exe 的那一级）。留空 = 用默认探测。</div>
     <div id="cfg-client-dirs" style="display:flex;flex-direction:column;gap:6px;margin-top:10px"></div>
     <div class="modal-actions">
@@ -2680,126 +3352,168 @@
 </div>
 
 <!-- ZCode 自动领取计划：每日定时与单次窗口两条独立路径、各自保存；开关即存（2026-11-17 实测：底部孤零零的「取消」无解） -->
-<div class="mask" id="m-zac">
-  <div class="modal sm">
-    <div class="modal-title"><span data-i18n="ZCode 自动领取计划">ZCode 自动领取计划</span><button class="close" data-close>✕</button></div>
-    <div style="border:1px solid var(--border-subtle);border-radius:10px;padding:10px 12px;margin-bottom:10px">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
-        <span style="font-size:12.5px;font-weight:650" data-i18n="每日定时">每日定时</span>
-        <span style="display:flex;align-items:center;gap:8px">
+<div class="mask ap-mask" id="m-zac">
+  <div class="modal ap-modal" role="dialog" aria-labelledby="zac-modal-title">
+    <div class="modal-title"><span id="zac-modal-title" data-i18n="ZCode 自动领取计划">ZCode 自动领取计划</span><button class="close" data-close>✕</button></div>
+    <div class="pm-card">
+      <div class="pm-card-head">
+        <span class="pm-card-title">
+          <span data-i18n="每日定时">每日定时</span>
+          <span class="set-tip" tabindex="0" title="周末不排（ZCode 周末集成在 WEEKEND BUILD 活动里）；清空某栏 = 该段不排。开关即时生效，到点按下方单次窗口参数自动开跑。" data-i18n="周末不排（ZCode 周末集成在 WEEKEND BUILD 活动里）；清空某栏 = 该段不排。开关即时生效，到点按下方单次窗口参数自动开跑。">?</span>
+        </span>
+        <span class="pm-card-right">
           <span class="st-chip" id="zac-daily-state"></span>
           <input type="checkbox" id="zac-daily-on" class="tz" title="开关即时生效：开=按当前时间排计划；关=取消计划">
         </span>
       </div>
-      <div id="zac-daily-fields" style="margin-top:8px">
-        <div style="display:flex;flex-direction:column;gap:6px">
-          <span style="display:flex;align-items:center;gap:8px">
-            <span class="dim" style="font-size:12px;flex:none" data-i18n="工作日（周一~周四）">工作日（周一~周四）</span>
-            <input class="input" id="zac-wd-time" type="time" style="width:130px">
-          </span>
-          <span style="display:flex;align-items:center;gap:8px">
-            <span class="dim" style="font-size:12px;flex:none" data-i18n="休息日（周五）">休息日（周五）</span>
-            <input class="input" id="zac-rd-time" type="time" style="width:130px">
-          </span>
+      <div id="zac-daily-fields">
+        <div class="pm-grid-2">
+          <div class="pm-field">
+            <label for="zac-wd-time" data-i18n="工作日（周一~周四）">工作日（周一~周四）</label>
+            <input class="input" id="zac-wd-time" type="time">
+          </div>
+          <div class="pm-field">
+            <label for="zac-rd-time" data-i18n="休息日（周五）">休息日（周五）</label>
+            <input class="input" id="zac-rd-time" type="time">
+          </div>
         </div>
-        <div style="display:flex;gap:10px;align-items:center;margin-top:10px">
-          <button class="btn primary" id="zac-daily-save" style="flex:none" data-i18n="保存定时">保存定时</button>
-          <span class="hint" style="flex:1" data-i18n="周六周日不排：ZCode 周末集成在 WEEKEND BUILD 活动里；清空某栏 = 该段不排">周六周日不排：ZCode 周末集成在 WEEKEND BUILD 活动里；清空某栏 = 该段不排</span>
+        <div class="pm-card-foot">
+          <span class="pm-status" data-i18n="开关即时生效，改时间后点保存">开关即时生效，改时间后点保存</span>
+          <div class="pm-acts">
+            <button class="btn primary" id="zac-daily-save" data-i18n="保存定时">保存定时</button>
+          </div>
         </div>
       </div>
-      <div class="hint" style="margin-top:6px" data-i18n="开关即保存：开=按上面两栏的时间排上计划，关=取消计划。改时间后点「保存定时」；到点自动开跑一轮（按下面单次窗口的参数），无需再点其他按钮。">开关即保存：开=按上面两栏的时间排上计划，关=取消计划。改时间后点「保存定时」；到点自动开跑一轮（按下面单次窗口的参数），无需再点其他按钮。</div>
     </div>
-    <div style="border:1px solid var(--border-subtle);border-radius:10px;padding:10px 12px">
-      <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
-        <span style="font-size:12.5px;font-weight:650" data-i18n="单次窗口：现在立即开跑（与每日定时互不影响）">单次窗口：现在立即开跑（与每日定时互不影响）</span>
-        <span style="flex:1"></span>
-        <span class="st-chip" id="zac-window-state"></span>
+    <div class="pm-card">
+      <div class="pm-card-head">
+        <span class="pm-card-title">
+          <span data-i18n="单次窗口">单次窗口</span>
+          <span class="set-tip" tabindex="0" title="立即按下方参数开跑一轮，与每日定时互不影响。" data-i18n="立即按下方参数开跑一轮，与每日定时互不影响。">?</span>
+        </span>
+        <span class="pm-card-right">
+          <span class="st-chip" id="zac-window-state"></span>
+        </span>
       </div>
-      <div class="field">
-        <label data-i18n="轮询周期（分钟，1–720）">轮询周期（分钟，1–720）</label>
-        <input class="input" id="zac-interval" type="number" min="1" max="720" step="1">
+      <div class="pm-grid-2">
+        <div class="pm-field">
+          <label for="zac-interval" data-i18n="轮询周期（1–720 分）">轮询周期（1–720 分）</label>
+          <input class="input num" id="zac-interval" type="number" min="1" max="720" step="1">
+        </div>
+        <div class="pm-field">
+          <label for="zac-window" data-i18n="运行时长（0 = 常驻）">运行时长（0 = 常驻）</label>
+          <input class="input num" id="zac-window" type="number" min="0" max="1440" step="5">
+        </div>
       </div>
-      <div class="field">
-        <label data-i18n="单次运行时长（分钟，0 = 一直运行直到手动关闭）">单次运行时长（分钟，0 = 一直运行直到手动关闭）</label>
-        <input class="input" id="zac-window" type="number" min="0" max="1440" step="5">
+      <div class="pm-card-foot">
+        <span class="pm-status" id="zac-window-hint"></span>
+        <div class="pm-acts">
+          <button class="btn" id="zac-off" data-i18n="停止运行" title="停止单次窗口（每日定时计划不受影响）">停止运行</button>
+          <button class="btn primary" id="zac-ok" data-i18n="立即开跑">立即开跑</button>
+        </div>
       </div>
-      <div style="display:flex;gap:8px;align-items:center">
-        <button class="btn primary" id="zac-ok" data-i18n="立即开跑">立即开跑</button>
-        <button class="btn" id="zac-off" data-i18n="停止运行" title="停止单次窗口（每日定时计划不受影响）">停止运行</button>
-      </div>
-      <div class="hint" style="margin-top:6px" data-i18n="马上按上面参数开跑一轮；只影响本次，不改每日定时。">马上按上面参数开跑一轮；只影响本次，不改每日定时。</div>
-      <div class="hint" id="zac-window-hint" style="margin-top:4px"></div>
     </div>
-    <div class="hint" style="margin-top:10px" data-i18n="活动包由服务端在每日 0 点左右刷新放出，运行时段没覆盖 0 点会错过当次领取（建议时长设 0 或跨过 0 点）。需要验证码时无法自动通过，卡片上会提示手动领取。">活动包由服务端在每日 0 点左右刷新放出，运行时段没覆盖 0 点会错过当次领取（建议时长设 0 或跨过 0 点）。需要验证码时无法自动通过，卡片上会提示手动领取。</div>
+    <div class="pm-note" data-i18n="活动包每日 0 点左右刷新，建议时长设 0 或跨过 0 点；需验证码时请在卡片手动领取。">活动包每日 0 点左右刷新，建议时长设 0 或跨过 0 点；需验证码时请在卡片手动领取。</div>
   </div>
 </div>
 
 <!-- 办公小浣熊每日定时签到（1.9.0）：到点自动过阿里云滑块并领取每日积分 -->
-<div class="mask" id="m-xhx-plan">
-  <div class="modal sm">
-    <div class="modal-title"><span data-i18n="办公小浣熊每日定时签到">办公小浣熊每日定时签到</span><button class="close" data-close>✕</button></div>
-    <div style="border:1px solid var(--border-subtle);border-radius:10px;padding:10px 12px;margin-bottom:10px">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
-        <span style="font-size:12.5px;font-weight:650" data-i18n="每日定时签到">每日定时签到</span>
-        <span style="display:flex;align-items:center;gap:8px">
+<div class="mask ap-mask" id="m-xhx-plan">
+  <div class="modal ap-modal" role="dialog" aria-labelledby="xhx-plan-modal-title">
+    <div class="modal-title"><span id="xhx-plan-modal-title" data-i18n="办公小浣熊每日定时签到">办公小浣熊每日定时签到</span><button class="close" data-close>✕</button></div>
+    <div class="pm-card">
+      <div class="pm-card-head">
+        <span class="pm-card-title">
+          <span data-i18n="每日定时签到">每日定时签到</span>
+          <span class="set-tip" tabindex="0" title="上游强制阿里云滑块，只在到点时跑一轮，不进全局自动签到；建议选你在电脑前的时间，手动「立即领取」随时可用。" data-i18n="上游强制阿里云滑块，只在到点时跑一轮，不进全局自动签到；建议选你在电脑前的时间，手动「立即领取」随时可用。">?</span>
+        </span>
+        <span class="pm-card-right">
           <span class="st-chip" id="xhx-plan-state"></span>
           <input type="checkbox" id="xhx-plan-on" class="tz" title="开关即时生效：开=按下面时刻排上计划；关=取消计划">
         </span>
       </div>
-      <div style="display:flex;align-items:center;gap:8px;margin-top:8px">
-        <span class="dim" style="font-size:12px;flex:none" data-i18n="每天签到时刻">每天签到时刻</span>
-        <input class="input" id="xhx-plan-time" type="time" style="width:130px">
-        <button class="btn primary" id="xhx-plan-save" style="flex:none" data-i18n="保存定时">保存定时</button>
+      <div class="pm-inline-row">
+        <label class="pm-lbl" for="xhx-plan-time" data-i18n="每天签到时刻">每天签到时刻</label>
+        <input class="input" id="xhx-plan-time" type="time" style="width:140px">
       </div>
-      <div class="hint" style="margin-top:6px" data-i18n="开关即保存：开=按上面的时刻排上计划，关=取消计划。建议选你电脑前的时间（如早上 9 点或下班后 20 点）：到点后桌面版会弹出验证窗口，需要滑块时你随手一划即可；电脑不在时静默验证能过就自动领。">开关即保存：开=按上面的时刻排上计划，关=取消计划。建议选你电脑前的时间（如早上 9 点或下班后 20 点）：到点后桌面版会弹出验证窗口，需要滑块时你随手一划即可；电脑不在时静默验证能过就自动领。</div>
+      <div class="pm-card-foot">
+        <span class="pm-status" data-i18n="开关即时生效，改时间后点保存">开关即时生效，改时间后点保存</span>
+        <div class="pm-acts">
+          <button class="btn primary" id="xhx-plan-save" data-i18n="保存定时">保存定时</button>
+        </div>
+      </div>
     </div>
-    <div class="hint" data-i18n="小浣熊每日积分领取上游强制阿里云滑块，所以只在到点这一刻跑一轮，不进「全局自动签到」的定时轮；手动「立即领取」随时可用。">小浣熊每日积分领取上游强制阿里云滑块，所以只在到点这一刻跑一轮，不进「全局自动签到」的定时轮；手动「立即领取」随时可用。</div>
+    <div class="pm-note" data-i18n="到点触发一轮（不进全局自动签到）；需滑块时由桌面验证窗完成。">到点触发一轮（不进全局自动签到）；需滑块时由桌面验证窗完成。</div>
   </div>
 </div>
 
 <!-- ZCode 体验包接口（已下架，仅说明） -->
-<div class="mask" id="m-zgw">
-  <div class="modal sm">
-    <div class="modal-title"><span data-i18n="ZCode 体验包接口已下架">ZCode 体验包接口已下架</span><button class="close" data-close>✕</button></div>
-    <div class="hint" id="zgw-url" style="margin-bottom:10px"></div>
-    <div class="hint">上游 Start Plan 禁止把额度代理到非 ZCode 客户端，违规代理会被直接停用账号（3012）。本版起 CreditDaddy 不再提供这个本地补全接口：/gateway/zcode/v1/messages 已下线，10Router 的 zcode-free 节点指向本机时会收到 410。</div>
-    <div class="hint" style="margin-top:6px">ZCode 的签到、活动领取、额度查询与用量同步不受影响，照常可用。</div>
+<div class="mask ap-mask" id="m-zgw">
+  <div class="modal ap-modal" role="dialog" aria-labelledby="zgw-modal-title">
+    <div class="modal-title"><span id="zgw-modal-title" data-i18n="ZCode 体验包接口已下架">ZCode 体验包接口已下架</span><button class="close" data-close>✕</button></div>
+    <div class="pm-url" id="zgw-url"></div>
+    <div class="pm-card">
+      <div class="hint" style="font-size:12px;line-height:1.6">上游 Start Plan 禁止把额度代理到非 ZCode 客户端，违规代理会被直接停用账号（3012）。本版起 CreditDaddy 不再提供这个本地补全接口：/gateway/zcode/v1/messages 已下线，10Router 的 zcode-free 节点指向本机时会收到 410。</div>
+    </div>
+    <div class="pm-note">ZCode 的签到、活动领取、额度查询与用量同步不受影响，照常可用。</div>
     <div class="modal-actions"><button class="btn primary" data-close>好的</button></div>
   </div>
 </div>
 
 <!-- MiniMax 本地接口 -->
-<div class="mask" id="m-mgw">
-  <div class="modal sm">
-    <div class="modal-title"><span data-i18n="MiniMax 本地接口">MiniMax 本地接口</span><button class="close" data-close>✕</button></div>
-    <div class="hint" id="mgw-url" style="margin-bottom:10px"></div>
-    <div class="field">
-      <label class="check"><input type="checkbox" id="mgw-on"> 启用本地接口（/gateway/minimax/v1/messages）</label>
+<div class="mask ap-mask" id="m-mgw">
+  <div class="modal ap-modal" role="dialog" aria-labelledby="mgw-modal-title">
+    <div class="modal-title"><span id="mgw-modal-title" data-i18n="MiniMax 本地接口">MiniMax 本地接口</span><button class="close" data-close>✕</button></div>
+    <div class="pm-url" id="mgw-url"></div>
+    <div class="pm-card">
+      <div class="pm-card-head solo">
+        <span class="pm-card-title">
+          <span data-i18n="启用本地接口">启用本地接口</span>
+          <span class="set-tip" tabindex="0" title="开启后可通过本机 /gateway/minimax/v1/messages 提供原生 Anthropic Messages 补全接口，供 10Router 或 Claude Code 等调用。" data-i18n="开启后可通过本机 /gateway/minimax/v1/messages 提供原生 Anthropic Messages 补全接口，供 10Router 或 Claude Code 等调用。">?</span>
+        </span>
+        <span class="pm-card-right"><input type="checkbox" class="tz" id="mgw-on"></span>
+      </div>
+      <div class="pm-sub" id="mgw-lan-fields">
+        <div class="pm-inline-row">
+          <label class="pm-lbl" for="mgw-lan" data-i18n="对局域网开放（重启后生效）">对局域网开放（重启后生效）</label>
+          <input type="checkbox" class="tz" id="mgw-lan">
+        </div>
+        <div class="pm-field">
+          <label for="mgw-allow">IP 白名单（每行一个，支持 192.168.31.* 通配）</label>
+          <textarea class="input mono" id="mgw-allow" rows="3" placeholder="192.168.31.101"></textarea>
+        </div>
+      </div>
     </div>
-    <div class="field" id="mgw-lan-fields">
-      <label class="check"><input type="checkbox" id="mgw-lan"> 对局域网开放（重启后绑定 0.0.0.0）</label>
-      <label>IP 白名单（每行一个，支持 192.168.31.* 通配）</label>
-      <textarea class="input" id="mgw-allow" rows="4" placeholder="192.168.31.101"></textarea>
-    </div>
-    <div class="hint">开启后，MiniMax 积分与模型能力变成本机的一个原生 Anthropic Messages 补全接口——在 10Router 或 Claude Code 等工具中建一个 anthropic-compatible 节点指向本机 <code>/gateway/minimax/v1/messages</code> 即可调用。支持多账号自动轮转、429 限流自动冷却 5 分钟、凭据失效自动静默刷新。白名单内的机器<b>免密直连</b>；本机回环（127.0.0.1）始终放行。</div>
+    <div class="pm-note" data-i18n="支持多账号轮转、429 冷却与凭据静默刷新；白名单免密直连，本机始终放行。">支持多账号轮转、429 冷却与凭据静默刷新；白名单免密直连，本机始终放行。</div>
     <div class="modal-actions"><button class="btn" data-close>取消</button><button class="btn primary" id="mgw-ok">保存</button></div>
   </div>
 </div>
 
 <!-- Trae 本地接口 -->
-<div class="mask" id="m-tgw">
-  <div class="modal sm">
-    <div class="modal-title"><span data-i18n="Trae 本地接口">Trae 本地接口</span><button class="close" data-close>✕</button></div>
-    <div class="hint" id="tgw-url" style="margin-bottom:10px"></div>
-    <div class="field">
-      <label class="check"><input type="checkbox" id="tgw-on"> 启用本地接口（/gateway/trae/v1/messages）</label>
+<div class="mask ap-mask" id="m-tgw">
+  <div class="modal ap-modal" role="dialog" aria-labelledby="tgw-modal-title">
+    <div class="modal-title"><span id="tgw-modal-title" data-i18n="Trae 本地接口">Trae 本地接口</span><button class="close" data-close>✕</button></div>
+    <div class="pm-url" id="tgw-url"></div>
+    <div class="pm-card">
+      <div class="pm-card-head solo">
+        <span class="pm-card-title">
+          <span data-i18n="启用本地接口">启用本地接口</span>
+          <span class="set-tip" tabindex="0" title="开启后可通过本机 /gateway/trae/v1/messages 提供原生 Anthropic Messages 补全接口，透传官方目录任意合法模型 ID。" data-i18n="开启后可通过本机 /gateway/trae/v1/messages 提供原生 Anthropic Messages 补全接口，透传官方目录任意合法模型 ID。">?</span>
+        </span>
+        <span class="pm-card-right"><input type="checkbox" class="tz" id="tgw-on"></span>
+      </div>
+      <div class="pm-sub" id="tgw-lan-fields">
+        <div class="pm-inline-row">
+          <label class="pm-lbl" for="tgw-lan" data-i18n="对局域网开放（重启后生效）">对局域网开放（重启后生效）</label>
+          <input type="checkbox" class="tz" id="tgw-lan">
+        </div>
+        <div class="pm-field">
+          <label for="tgw-allow">IP 白名单（每行一个，支持 192.168.31.* 通配）</label>
+          <textarea class="input mono" id="tgw-allow" rows="3" placeholder="192.168.31.101"></textarea>
+        </div>
+      </div>
     </div>
-    <div class="field" id="tgw-lan-fields">
-      <label class="check"><input type="checkbox" id="tgw-lan"> 对局域网开放（重启后绑定 0.0.0.0）</label>
-      <label>IP 白名单（每行一个，支持 192.168.31.* 通配）</label>
-      <textarea class="input" id="tgw-allow" rows="4" placeholder="192.168.31.101"></textarea>
-    </div>
-    <div class="hint">开启后，Trae SOLO 积分与模型能力（官方目录持续更新，网关透传任意合法模型 ID——如 GLM-5.3 / DeepSeek-V4.1-Flash / MiMo-V2.6 / Kimi-K3）变成本机的一个原生 Anthropic Messages 补全接口——在 10Router 或 Claude Code 等工具中建一个 anthropic-compatible 节点指向本机 <code>/gateway/trae/v1/messages</code> 即可调用。支持多账号自动加权轮转、429 限流自动冷却 5 分钟、流式增量与完整思考过程（thinking_delta）。白名单内的机器<b>免密直连</b>；本机回环（127.0.0.1）始终放行。</div>
+    <div class="pm-note" data-i18n="支持多账号加权轮转、429 冷却与流式思考；白名单免密直连，本机始终放行。">支持多账号加权轮转、429 冷却与流式思考；白名单免密直连，本机始终放行。</div>
     <div class="modal-actions"><button class="btn" data-close>取消</button><button class="btn primary" id="tgw-ok">保存</button></div>
   </div>
 </div>
@@ -6131,7 +6845,7 @@ function renderFreePool() {
       // 「粘贴捕获」：部分站点（小米账号 SSO）登录态挂设备指纹，CD 无痕窗也会被静默 SSO
       // 拉回同一账号——多号并存走系统浏览器登录新号后手动粘 cookie（不依赖登录窗）。
       const pasteBtn = ' <button class="btn" data-paste-capture="' + esc(site.id) + '" title="' + T('在其他浏览器登录该站点后，把会话 cookie 粘贴进来捕获（多账号并存的可靠路径）') + '">' + T('粘贴捕获') + '</button>';
-      // 「会话池」：Chrome 多 profile 式登录槽管理——同一站点最多 6 个独立持久登录分区，
+      // 「会话池」：Chrome 多 profile 式登录槽管理——默认显示 5 个独立持久登录分区，需要时可手动添加至 9 个，
       // 每槽可登录不同账号并排养号（换号 = 选另一槽开窗，不再来回清除登录态）。
       // 原「清除已存会话」收进池子（每槽单独清），主行不再占一个按钮位。
       const poolBtn = canCapture
@@ -6373,9 +7087,15 @@ function renderCookieSites() {
   const body = $('cookie-sites-body');
   if (!body) return;
   const canCapture = Boolean(window.creditdaddy && typeof window.creditdaddy.openAuthWindow === 'function');
-  if (!state.cookieSites) { body.innerHTML = T('<div class="dim">加载中…</div>'); loadCookieSites().then(() => renderCookieSites()); return; }
-  // hideFromWebPage（DuMate）：登录入口在其自身产品页，账号会话页不再列出（捕获机制仍走全量列表）
+  if (!state.cookieSites) {
+    body.innerHTML = T('<div class="dim">加载中…</div>');
+    loadCookieSites().then(() => renderCookieSites());
+    return;
+  }
+  // hideFromWebPage（DuMate / 办公小浣熊）：登录入口在其自身产品页，账号会话页不再列出
   const sites = orderedFreeSites(state.cookieSites.filter((s) => !s.hideFromWebPage));
+  const webCnt = $('am-web-cnt');
+  if (webCnt) webCnt.textContent = String(sites.length);
   if (!sites.length) {
     body.innerHTML = state.loadErrors.cookieSites
       ? accessNoticeHtml('读不到网页会话站点', state.loadErrors.cookieSites)
@@ -6384,27 +7104,29 @@ function renderCookieSites() {
   }
   body.innerHTML = sites.map((site) => {
     const rows = site.accounts || [];
+    const latestAt = rows.reduce((best, acc) => (acc.capturedAt && acc.capturedAt > best ? acc.capturedAt : best), '');
     const stateTxt = rows.length
-      ? T('<span class="dim">已捕获 ') + rows.length + T(' 个会话</span>')
-      : T('<span class="dim">未捕获</span>');
+      ? '<span class="am-ws-ok">●</span>' + T('已捕获 {n} 个会话', { n: rows.length }) + (latestAt ? ' · ' + esc(fmtTime(latestAt)) : '')
+      : T('未捕获');
     const isLocalImportOnly = site.localImportOnly === true || site.id === 'doubao';
+    const subTxt = isLocalImportOnly && !rows.length ? T('未捕获 · 仅支持本机导入') : stateTxt;
     const btn = isLocalImportOnly
-      ? '<button class="btn" data-local-import-site="' + esc(site.id) + '">' + T('本机导入') + '</button>'
+      ? '<button type="button" class="btn" data-local-import-site="' + esc(site.id) + '">' + T('本机导入') + '</button>'
       : canCapture
-        ? '<button class="btn" data-capture-site="' + esc(site.id) + '">' + T('网页版') + '</button>'
+        ? '<button type="button" class="btn" data-capture-site="' + esc(site.id) + '">' + T('网页版') + '</button>'
         : T('<button class="btn" disabled title="需要桌面版 CreditDaddy(无痕登录窗)">网页版</button>');
-    const warn = site.warnHtml ? '<div style="font-size:12px;font-weight:600;color:var(--danger,#e5484d)">' + site.warnHtml + '</div>' : '';
-    // hint 两行截断（同 renderFreePool）：悬浮 title 看全量
-    const hint = site.hint ? T('<div class="hint" style="display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;cursor:default" title="{t}">{t}</div>', { t: esc(site.hint) }) : '';
-    const accRows = rows.map((acc) =>
-      '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12px">'
-      + '<span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + esc(acc.name) + '">' + esc(acc.name) + (Number(acc.cookieSlot) >= 1 ? ' <span class="pill">' + T('会话 {n}', { n: acc.cookieSlot }) + '</span>' : '') + '</span>'
-      + '<span class="dim" style="flex:none">' + (acc.capturedAt ? esc(fmtTime(acc.capturedAt)) : '–') + '</span></div>').join('');
-    return '<div style="border:1px solid var(--border-subtle);border-radius:10px;padding:10px 12px;display:grid;gap:6px">'
-      + '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px">'
-      + '<span><b>' + esc(site.label || site.name) + '</b> · ' + stateTxt + '</span>' + btn + '</div>'
-      + warn + hint + accRows + '</div>';
+    const ico = prodIconImg(site.provider || site.id, 'am-ws-ico');
+    const extraTitle = [site.hint || '', ...rows.map((a) => a.name + (Number(a.cookieSlot) >= 1 ? ' (' + T('会话 {n}', { n: a.cookieSlot }) + ')' : ''))]
+      .filter(Boolean).join('\n');
+    const warn = site.warnHtml ? '<div class="am-ws-warn">' + site.warnHtml + '</div>' : '';
+    return '<div class="am-ws-card-wrap">'
+      + '<div class="am-ws-card"' + (extraTitle ? ' title="' + esc(extraTitle) + '"' : '') + '>'
+      + '<div class="am-ws-main">' + ico
+      + '<div class="am-ws-meta"><div class="am-ws-name">' + esc(site.label || site.name) + '</div>'
+      + '<div class="am-ws-sub">' + subTxt + '</div></div></div>'
+      + btn + '</div>' + warn + '</div>';
   }).join('');
+  if (amTab === 'web') updateAmFooterMsg();
 }
 /**
  * 「账号管理」弹窗：把两件同性质的事收在一处——
@@ -6459,10 +7181,8 @@ const AM_CHANNELS = [
   // 额度卡不推：10R 的 autoclaw 连接自身出卡（services/usage/autoclaw.js），CD 再推纯属重复。
   { provider: 'autoclaw', label: 'AutoClaw 国际版', syncable: true, pushable: false },
   { provider: 'autoclaw-cn', label: 'AutoClaw 国内版', syncable: true, pushable: false },
-  // ZCode：三渠道分流同步（2026-11-30 接入）——zai_cn → 10R zcode-cn（plan JWT）、
-  // zai → 10R glm（coding-plan key），见 tenrouterAccounts.js / zcodeClient.zcodeSyncTarget；
-  // 额度卡不推：10R 的 zcode-cn 连接凭据自身出卡（features.usage），CD 再推纯属重复
-  { provider: 'zcode', label: 'ZCode', syncable: true, pushable: false },
+  // ZCode 不再推送到 10Router / 出现在账号同步列表（本地 ZCode 账号管理、切换与活动领取保留）；
+  // 老配置 accountSync.providers 快照里残留的 'zcode' 无害（后端映射表已摘除，同步自动跳过）
 ];
 
 /** 10Router 配置「可用」判定：读不到时的提示要说「读不到」，不能写成「请先保存设置」——
@@ -6475,118 +7195,309 @@ function trReadyOrTip() {
     : T('请先保存 10Router 设置'), false);
   return false;
 }
+let amTab = 'sync';
+let amFilter = 'all';
+let amDraft = { push: new Set(), sync: new Set(), dirty: false };
+let amLastSyncText = '';
+let amLastSyncKind = '';
+
+function amChannelKind(ch) {
+  const pushable = ch.pushable !== false;
+  const syncable = ch.syncable !== false;
+  if (pushable && syncable) return 'dual';
+  if (syncable) return 'conn';
+  return 'quota';
+}
+function amVisibleChannels() {
+  const have = new Set((state.accounts || []).map((a) => a.provider));
+  const order = { dual: 0, conn: 1, quota: 2 };
+  return AM_CHANNELS
+    .filter((ch) => have.has(ch.provider))
+    .slice()
+    .sort((a, b) => order[amChannelKind(a)] - order[amChannelKind(b)]);
+}
+function initAmDraftFromConfig() {
+  const c = tr.config || {};
+  const enabled = c.accountSync?.enabled !== false;
+  const syncProviders = Array.isArray(c.accountSync?.providers) ? c.accountSync.providers : [];
+  const excluded = new Set(Array.isArray(c.quotaPushDisabledProviders) ? c.quotaPushDisabledProviders : []);
+  const push = new Set();
+  const sync = new Set();
+  for (const ch of amVisibleChannels()) {
+    const pushable = ch.pushable !== false;
+    const syncable = ch.syncable !== false;
+    if (pushable && !excluded.has(ch.provider)) push.add(ch.provider);
+    if (syncable) {
+      const on = syncProviders.length ? syncProviders.includes(ch.provider) : true;
+      if (on && enabled) sync.add(ch.provider);
+      // 总开关关闭时：仍记录白名单原意，避免后续保存意外清空既有白名单
+      if (!enabled && (syncProviders.length ? syncProviders.includes(ch.provider) : true)) sync.add(ch.provider);
+    }
+  }
+  amDraft = { push, sync, dirty: false };
+}
+function buildAmSavePayload(cfg, visibleChannels, draft) {
+  const prevCfg = cfg || {};
+  const prevEnabled = prevCfg.accountSync?.enabled !== false;
+  const prevSync = Array.isArray(prevCfg.accountSync?.providers) ? prevCfg.accountSync.providers : [];
+  const prevExcluded = Array.isArray(prevCfg.quotaPushDisabledProviders) ? prevCfg.quotaPushDisabledProviders : [];
+  const visibleSet = new Set(visibleChannels.map((ch) => ch.provider));
+
+  // 合并保留「当前未显示（暂无账号）」渠道的原有白名单配置，避免保存时静默覆盖
+  const hiddenSync = prevSync.length
+    ? prevSync.filter((p) => !visibleSet.has(p))
+    : AM_CHANNELS.filter((ch) => !visibleSet.has(ch.provider) && ch.syncable !== false).map((ch) => ch.provider);
+  const visibleCheckedSync = visibleChannels
+    .filter((ch) => ch.syncable !== false && draft.sync.has(ch.provider))
+    .map((ch) => ch.provider);
+  const accountSyncProviders = [...new Set([...hiddenSync, ...visibleCheckedSync])];
+
+  // 合并保留未显示渠道的额度卡排除状态；pushable:false 的渠道恒排除（10R 自身出卡）
+  const hiddenExcluded = prevExcluded.filter((p) => !visibleSet.has(p));
+  const hiddenNonPushable = AM_CHANNELS
+    .filter((ch) => !visibleSet.has(ch.provider) && ch.pushable === false)
+    .map((ch) => ch.provider);
+  const visibleExcluded = visibleChannels
+    .filter((ch) => ch.pushable === false || !draft.push.has(ch.provider))
+    .map((ch) => ch.provider);
+  const quotaPushDisabledProviders = [...new Set([...hiddenExcluded, ...hiddenNonPushable, ...visibleExcluded])];
+
+  return {
+    accountSyncEnabled: prevEnabled,
+    accountSyncProviders,
+    quotaPushDisabledProviders,
+  };
+}
+function updateAmPwChip() {
+  const chip = $('am-pw-chip');
+  const lbl = $('am-pw-chip-lbl');
+  if (!chip || !lbl) return;
+  const hasPw = Boolean(tr.config && tr.config.hasAdminPassword);
+  chip.classList.toggle('on', hasPw);
+  lbl.textContent = hasPw ? T('已存面板密码') : T('未存面板密码');
+}
+function updateAmFooterMsg() {
+  const msg = $('am-sync-msg');
+  if (!msg) return;
+  msg.className = 'am-foot-msg';
+  if (amTab === 'web') {
+    const sites = (state.cookieSites || []).filter((s) => !s.hideFromWebPage);
+    const captured = sites.filter((s) => (s.accounts || []).length > 0).length;
+    msg.textContent = sites.length
+      ? T('已捕获 {c} / {t} 个站点 · 更多会话池管理请前往顶栏「网页会话」页', { c: captured, t: sites.length })
+      : '';
+    return;
+  }
+  if (amDraft.dirty) {
+    msg.classList.add('is-dirty');
+    msg.textContent = T('● 未保存改动 · 同步时将自动先保存');
+    return;
+  }
+  if (amLastSyncText) {
+    if (amLastSyncKind === 'err') msg.classList.add('is-err');
+    else if (amLastSyncKind === 'ok') msg.classList.add('is-ok');
+    msg.textContent = amLastSyncText;
+    return;
+  }
+  const visible = amVisibleChannels();
+  const enabledCnt = visible.filter((ch) =>
+    (ch.pushable !== false && amDraft.push.has(ch.provider))
+    || (ch.syncable !== false && amDraft.sync.has(ch.provider))).length;
+  msg.textContent = visible.length
+    ? T('已开启 {on} / {total} 个渠道 · 未显示渠道配置保持不变', { on: enabledCnt, total: visible.length })
+    : '';
+}
+function setAmTab(tab) {
+  amTab = tab === 'web' ? 'web' : 'sync';
+  document.querySelectorAll('#m-am [data-am-tab]').forEach((b) => {
+    const on = b.dataset.amTab === amTab;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+  $('am-pane-sync')?.classList.toggle('active', amTab === 'sync');
+  $('am-pane-web')?.classList.toggle('active', amTab === 'web');
+  const fs = $('am-foot-sync');
+  const fw = $('am-foot-web');
+  if (fs) fs.style.display = amTab === 'sync' ? 'flex' : 'none';
+  if (fw) fw.style.display = amTab === 'web' ? 'flex' : 'none';
+  const note = $('am-tab-note');
+  if (note) {
+    note.textContent = amTab === 'sync'
+      ? T('勾选同步渠道，保存时保留未显示渠道配置')
+      : T('与顶栏「网页会话」页排序同步，凭据仅存本机');
+  }
+  updateAmFooterMsg();
+}
 function openTrAccountManage() {
   if (!trReadyOrTip()) return;
-  $('am-sync-msg').textContent = '';
+  amLastSyncText = '';
+  amLastSyncKind = '';
+  amFilter = 'all';
   $('am-pw').value = '';
-  $('am-pw').placeholder = T('填 10Router 面板密码，走 OAuth 通道（带 refreshToken 自动续期）；不填则按已保存的走');
+  $('am-pw').placeholder = T('10Router 面板密码（选填，走 OAuth 自动续期）');
   const btn = $('am-sync');
   btn.disabled = false;
-  btn.querySelector('.dot').className = 'dot' + (tr.config.configured ? ' on' : '');
   btn.querySelector('.lbl').textContent = T('同步账号到 10R');
+  initAmDraftFromConfig();
+  updateAmPwChip();
   renderAmChannels();
+  setAmTab('sync');
+  if (state.cookieSites) renderCookieSites();
+  else {
+    const webCnt = $('am-web-cnt');
+    if (webCnt) webCnt.textContent = '…';
+  }
   loadCookieSites(true).then(() => renderCookieSites()).catch(() => {});
   openModal('m-am');
 }
 
 function renderAmChannels() {
   const c = tr.config || {};
-  const enabled = c.accountSync?.enabled !== false;
-  const excluded = (c.quotaPushDisabledProviders || []);
-  const have = new Set((state.accounts || []).map((a) => a.provider));
+  const syncEnabled = c.accountSync?.enabled !== false;
   const box = $('am-sync-channels');
   if (!box) return;
-  const rows = AM_CHANNELS.filter((ch) => have.has(ch.provider)).map((ch) => {
-    // 勾选语义 = 推送该渠道：账号同步看 accountSync（总开关关了整组禁用），
-    // 额度卡看 quotaPushDisabledProviders 反集；pushable:false 的渠道（dumate / meoo / lingxi）
-    // 不出「额度卡」开关——额度卡由 10R 连接凭据自身出卡，CD 推一份纯属重复
-    const syncOn = enabled && ((c.accountSync?.providers || []).length
-      ? (c.accountSync.providers.includes(ch.provider)) : ch.syncable);
+  const visible = amVisibleChannels();
+  const syncCnt = $('am-sync-cnt');
+  if (syncCnt) syncCnt.textContent = String(visible.length);
+  if (!visible.length) {
+    box.innerHTML = '<div class="muted-empty" style="padding:18px 12px">' + T('暂无已添加的可同步渠道账号') + '</div>';
+    updateAmFooterMsg();
+    return;
+  }
+  const counts = {};
+  for (const a of (state.accounts || [])) counts[a.provider] = (counts[a.provider] || 0) + 1;
+  const kCount = { all: visible.length, dual: 0, conn: 0, quota: 0 };
+  for (const ch of visible) kCount[amChannelKind(ch)]++;
+  const filtered = amFilter === 'all' ? visible : visible.filter((ch) => amChannelKind(ch) === amFilter);
+  const filtersHtml = [
+    ['all', T('全部') + ' ' + kCount.all],
+    ['dual', T('双推') + ' ' + kCount.dual],
+    ['conn', T('仅连接') + ' ' + kCount.conn],
+    ['quota', T('仅额度') + ' ' + kCount.quota],
+  ].filter(([k]) => k === 'all' || kCount[k] > 0).map(([k, txt]) =>
+    '<button type="button" class="am-f-pill' + (amFilter === k ? ' active' : '') + '" data-am-filter="' + k + '">' + esc(txt) + '</button>'
+  ).join('');
+
+  const rows = filtered.map((ch) => {
+    const kind = amChannelKind(ch);
     const pushable = ch.pushable !== false;
     const syncable = ch.syncable !== false;
-    const pushOn = !excluded.includes(ch.provider);
-        // 无产品图标的渠道不画占位——灰方块形似禁用勾选框，观感即「有选项但不可用」
-    const mark = prodIconImg(ch.provider.replace(/-(cn|intl|global)$/, ''), 'nav-mark-img', 'width:20px;height:20px;border-radius:5px');
-    // pushable:false（dumate / meoo / lingxi）：卡片上不出现「额度卡」字样——纯连接，
-    // 额度由 10R 连接凭据自身出卡；再渲染一个灰掉的「额度卡」位等于暗示还有额度选项
-    const pushCtl = pushable
-      ? '<label class="check" style="gap:5px"><input type="checkbox" data-am-push="' + ch.provider + '"' + (pushOn ? ' checked' : '') + '> <span>额度卡</span></label>'
-      : '';
-    // 「连接」只在真正可同步的渠道出现（tokenharbor 是 key 来源、小米/River/魔搭/LongCat 是
-    // 账号会话额度源——都没有连接概念，不渲染禁用勾选框装样子）
-    const syncCtl = syncable
-      ? '<label class="check" style="gap:5px"><input type="checkbox" data-am-sync="' + ch.provider + '"' + (syncOn ? ' checked' : '') + (!enabled ? ' disabled' : '') + '> <span>连接</span></label>'
-      : '';
-    // 渠道形态角标：纯连接渠道「10R 自身出卡」；纯额度卡来源（Key / 账号会话）「仅额度卡」
-    const badge = !pushable
-      ? '<span class="dim" style="font-size:11px;margin-left:auto;flex:none">' + T('10R 自身出卡') + '</span>'
-      : (!syncable ? '<span class="dim" style="font-size:11px;margin-left:auto;flex:none">' + T('仅额度卡') + '</span>' : '');
-    return '<div class="am-ch-card">'
-      + '<div style="display:flex;align-items:center;gap:8px;min-width:0">' + mark
-      + '<span style="font-weight:600;font-size:13px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(T(ch.label)) + '</span>' + badge + '</div>'
-      + (pushCtl ? '<div style="display:flex;gap:16px;align-items:center">' + pushCtl + syncCtl + '</div>'
-                 : '<div style="display:flex;align-items:center">' + syncCtl + '</div>')
-      + '</div>';
-  });
-  box.innerHTML = rows.length
-    ? '<div class="hint" style="margin-bottom:4px">' + T('勾选 = 同步该渠道：「连接」= 账号连接，「额度卡」= 额度卡推送。10Router 已单独配了同源渠道时，取消对应渠道即可去掉重复卡片。') + '</div>'
-      + '<div class="am-ch-grid">' + rows.join('') + '</div>'
-      + '<div style="margin-top:6px"><button class="btn" id="am-channels-save">' + T('保存渠道设置') + '</button></div>'
-    : '';
-  $('am-channels-save')?.addEventListener('click', saveAmChannels);
+    const pushOn = amDraft.push.has(ch.provider);
+    const syncOn = syncEnabled && amDraft.sync.has(ch.provider);
+    const mark = prodIconImg(ch.provider.replace(/-(cn|intl|global)$/, ''), 'am-ch-ico');
+    const n = counts[ch.provider] || 0;
+    const pushCell = pushable
+      ? '<label class="am-chk-wrap"><input type="checkbox" class="am-chk" data-am-push="' + ch.provider + '"' + (pushOn ? ' checked' : '') + ' aria-label="' + esc(T(ch.label) + ' ' + T('额度卡')) + '"></label>'
+      : '<span class="am-na">—</span>';
+    const syncCell = syncable
+      ? '<label class="am-chk-wrap"><input type="checkbox" class="am-chk" data-am-sync="' + ch.provider + '"' + (syncOn ? ' checked' : '') + (!syncEnabled ? ' disabled' : '') + ' aria-label="' + esc(T(ch.label) + ' ' + T('账号连接')) + '"></label>'
+      : '<span class="am-na">—</span>';
+    const badgeTxt = kind === 'dual' ? T('双推') : (kind === 'conn' ? T('10R 自身出卡') : T('仅额度卡'));
+    return '<tr>'
+      + '<td><div class="am-ch-cell">' + mark + '<span class="am-ch-name" title="' + esc(T(ch.label)) + '">' + esc(T(ch.label)) + '</span><span class="am-ch-cnt">' + esc(T('{n} 号', { n })) + '</span></div></td>'
+      + '<td class="c">' + pushCell + '</td>'
+      + '<td class="c">' + syncCell + '</td>'
+      + '<td class="r"><span class="am-type-badge ' + kind + '">' + esc(badgeTxt) + '</span></td>'
+      + '</tr>';
+  }).join('');
+
+  box.innerHTML =
+    '<div class="am-filter-bar">'
+    + '<div class="am-filters">' + filtersHtml + '</div>'
+    + '<span class="am-tbl-note">' + T('「—」表示该渠道不支持对应同步方式') + '</span>'
+    + '</div>'
+    + '<div class="am-tbl-wrap"><table class="am-tbl">'
+    + '<thead><tr><th>' + T('渠道') + '</th><th class="c">' + T('额度卡') + '</th><th class="c">' + T('账号连接') + '</th><th class="r">' + T('同步形态') + '</th></tr></thead>'
+    + '<tbody>' + rows + '</tbody></table></div>';
+  updateAmFooterMsg();
 }
 
-async function saveAmChannels() {
-  const push = [...document.querySelectorAll('#am-sync-channels input[data-am-push]:checked')].map((x) => x.dataset.amPush);
-  const sync = [...document.querySelectorAll('#am-sync-channels input[data-am-sync]:checked')].map((x) => x.dataset.amSync);
+async function saveAmChannels(opts = {}) {
+  const payload = buildAmSavePayload(tr.config, amVisibleChannels(), amDraft);
   try {
-    tr.config = await api('/api/tenrouter', {
-      method: 'PUT',
-      json: {
-        accountSyncEnabled: true,
-        accountSyncProviders: sync,
-        // 主勾没勾的 = 排除推送；pushable:false 的渠道（dumate）恒排除——10R 自身出卡
-        quotaPushDisabledProviders: AM_CHANNELS
-          .filter((c) => c.pushable === false || !push.includes(c.provider))
-          .map((c) => c.provider),
-      },
-    });
+    tr.config = await api('/api/tenrouter', { method: 'PUT', json: payload });
     tr.loadError = null;
-    toast(T('渠道同步设置已保存'), true);
+    initAmDraftFromConfig();
+    amLastSyncText = '';
+    amLastSyncKind = '';
+    updateAmPwChip();
     renderAmChannels();
-  } catch (e) { toast(e.message, false); }
+    if (!opts.quiet) toast(T('渠道同步设置已保存'), true);
+    return true;
+  } catch (e) {
+    toast(e.message, false);
+    amLastSyncText = e.message;
+    amLastSyncKind = 'err';
+    updateAmFooterMsg();
+    return false;
+  }
 }
 async function trSyncAccountsFromModal() {
   if (!trReadyOrTip()) return;
   const btn = $('am-sync');
-  const msg = $('am-sync-msg');
   const pw = $('am-pw').value;
+  if (amDraft.dirty) {
+    btn.disabled = true;
+    btn.querySelector('.lbl').textContent = T('保存设置中…');
+    const saved = await saveAmChannels({ quiet: true });
+    if (!saved) {
+      btn.disabled = false;
+      btn.querySelector('.lbl').textContent = T('同步账号到 10R');
+      return;
+    }
+  }
   btn.disabled = true;
-  btn.querySelector('.dot').className = 'dot on pulse';
   btn.querySelector('.lbl').textContent = T('同步账号中…');
   tr.accountsSyncing = true;
   renderTenrouter();
   try {
     const r = await api('/api/tenrouter/sync-accounts', { method: 'POST', json: pw ? { adminPassword: pw } : {}, timeoutMs: 300_000 });
-    msg.textContent = r.summary || '';
-    toast(r.summary, !/失败/.test(r.summary || ''));
-    if (pw) { await loadTrConfig(); $('am-pw').value = ''; }
+    amLastSyncText = r.summary || '';
+    amLastSyncKind = /失败/.test(r.summary || '') ? 'err' : 'ok';
+    toast(r.summary, amLastSyncKind !== 'err');
+    if (pw) { await loadTrConfig(); $('am-pw').value = ''; updateAmPwChip(); }
     loadLogs();
   } catch (e) {
-    msg.textContent = e.message;
+    amLastSyncText = e.message;
+    amLastSyncKind = 'err';
     toast(e.message, false);
   } finally {
     tr.accountsSyncing = false;
     btn.disabled = false;
-    btn.querySelector('.dot').className = 'dot on';
     btn.querySelector('.lbl').textContent = T('同步账号到 10R');
+    updateAmFooterMsg();
     renderTenrouter();
   }
 }
 document.getElementById('m-am')?.addEventListener('click', (e) => {
+  const tabBtn = e.target.closest && e.target.closest('[data-am-tab]');
+  if (tabBtn) { setAmTab(tabBtn.dataset.amTab); return; }
+  const filterBtn = e.target.closest && e.target.closest('[data-am-filter]');
+  if (filterBtn) { amFilter = filterBtn.dataset.amFilter; renderAmChannels(); return; }
   const b = e.target.closest && e.target.closest('[data-capture-site]');
   // slot 传 0：cookieSiteCapture 内部判定「多槽在用 → 先弹选择会话；单槽直接开」
   if (b) cookieSiteCapture(b.dataset.captureSite, 0);
+});
+document.getElementById('m-am')?.addEventListener('change', (e) => {
+  const pushInp = e.target.closest && e.target.closest('input[data-am-push]');
+  if (pushInp) {
+    if (pushInp.checked) amDraft.push.add(pushInp.dataset.amPush);
+    else amDraft.push.delete(pushInp.dataset.amPush);
+    amDraft.dirty = true;
+    updateAmFooterMsg();
+    return;
+  }
+  const syncInp = e.target.closest && e.target.closest('input[data-am-sync]');
+  if (syncInp) {
+    if (syncInp.checked) amDraft.sync.add(syncInp.dataset.amSync);
+    else amDraft.sync.delete(syncInp.dataset.amSync);
+    amDraft.dirty = true;
+    updateAmFooterMsg();
+  }
+});
+$('am-channels-save')?.addEventListener('click', () => saveAmChannels());
+$('am-web-refresh')?.addEventListener('click', () => {
+  loadCookieSites(true).then(() => renderCookieSites()).catch(() => {});
 });
 $('view-free')?.addEventListener('click', (e) => {
   const b = e.target.closest && e.target.closest('[data-capture-site]');
@@ -6816,7 +7727,7 @@ async function cookieSiteCapture(siteId, slot = 1) {
   // 本窗登录一次，下一轮捕获/重探复用会话（免二次登录，谷歌 SSO 场景免重复验证码）。
   // 每个槽是独立的持久分区——多槽各自登录不同账号即 Chrome 多 profile 式多池并存；
   // 换号 = 选另一槽开窗。清除单个槽请用「会话池」。
-  const n = Number(slot) >= 1 && Number(slot) <= 6 ? Math.trunc(Number(slot)) : 1;
+  const n = Number(slot) >= 1 && Number(slot) <= COOKIE_SLOT_MAX ? Math.trunc(Number(slot)) : 1;
   const persistKey = 'cookie-site-' + siteId + (n > 1 ? '-s' + n : '');
   // 登录窗落地页：站点带 loginUrls 池时随机取一个（meoo 邀请码轮换，同 Loomy/DuMate
   // 邀请码池口径）——新账号注册归因到对应码；老账号登录该参数无副作用
@@ -6858,9 +7769,9 @@ function openSessionPicker(siteId) {
     const s = Number(b.dataset.pickSlot);
     // 0 = 新槽：取第一个空槽（2 起找，9 满则提示走池子删槽腾位）
     const n = s === 0
-      ? ([2, 3, 4, 5, 6].find((k) => !occupied.has(k)) || null)
+      ? ([2, 3, 4, 5, 6, 7, 8, 9].find((k) => !occupied.has(k)) || null)
       : s;
-    if (n === null) { toast(T('会话槽已满（1~6）——请到「会话池」清除不用的槽后再试'), false); return; }
+    if (n === null) { toast(T('会话槽已满（1~9）——请到「会话池」清除不用的槽后再试'), false); return; }
     cookieSiteCapture(siteId, n);
   };
   $('pick-manage').onclick = () => { closeModal('m-pick'); renderSessionPool(siteId); openModal('m-pool'); };
@@ -6868,13 +7779,16 @@ function openSessionPicker(siteId) {
 }
 
 // ── 会话池（Chrome 多 profile 式登录槽管理）──
-// 每站点最多 6 个登录槽；每槽 = 一个独立持久 Chromium 分区（互不可见，各自养一个登录态）。
+// 默认显示 5 个登录槽，需要更多时手动点「添加会话槽」（上限 9 个）；每槽 = 一个独立持久 Chromium 分区。
 // 槽内账号行显示备注名（池内改名 = 账号行备注名，meta.renamed 守卫既有口径）。
+const COOKIE_SLOT_DEFAULT = 5;
+const COOKIE_SLOT_MAX = 9;
+const poolShownSlots = {};   // siteId → 用户手动展开的槽上限
 function cookieSiteSlotAccounts(siteId) {
   const site = (state.cookieSites || []).find((x) => x.id === siteId);
   const map = new Map();   // slot → rows[]
   for (const acc of site?.accounts || []) {
-    const s = Number(acc.cookieSlot) >= 1 && Number(acc.cookieSlot) <= 6 ? Math.trunc(Number(acc.cookieSlot)) : 1;
+    const s = Number(acc.cookieSlot) >= 1 && Number(acc.cookieSlot) <= COOKIE_SLOT_MAX ? Math.trunc(Number(acc.cookieSlot)) : 1;
     if (!map.has(s)) map.set(s, []);
     map.get(s).push(acc);
   }
@@ -6887,8 +7801,10 @@ async function renderSessionPool(siteId) {
   if (!body) return;
   $('pool-title').textContent = T('{name} · 会话池', { name: site.label || site.name });
   const occupied = cookieSiteSlotAccounts(siteId);
+  const maxOccupied = occupied.size ? Math.max(...occupied.keys()) : 1;
+  const shown = Math.min(COOKIE_SLOT_MAX, Math.max(COOKIE_SLOT_DEFAULT, maxOccupied, poolShownSlots[siteId] || 0));
   let html = '';
-  for (let s = 1; s <= 6; s++) {
+  for (let s = 1; s <= shown; s++) {
     const rows = occupied.get(s) || [];
     const key = 'cookie-site-' + siteId + (s > 1 ? '-s' + s : '');
     const accRow = rows.length
@@ -6915,9 +7831,19 @@ async function renderSessionPool(siteId) {
       + '</div>';
   }
   body.innerHTML = html
+    + (shown < COOKIE_SLOT_MAX
+      ? '<button type="button" class="btn" data-pool-add="1" style="width:100%;justify-content:center;border-style:dashed;opacity:.88">+ ' + T('添加会话槽') + '</button>'
+      : '')
     + '<div class="hint" style="margin-top:4px">' + T('每个「会话」是一个独立的持久登录分区（本机留存登录态）：把常用账号固定在会话 1、小号放会话 2…，换号时选对应槽「打开登录」即可直接进入控制台，无需反复登录。') + '</div>';
   // 槽按钮事件（弹窗内容整体重渲，直接挂 body 上代理一次）
   body.onclick = (e) => {
+    const add = e.target.closest && e.target.closest('[data-pool-add]');
+    if (add) {
+      poolShownSlots[siteId] = Math.min(COOKIE_SLOT_MAX, shown + 1);
+      renderSessionPool(siteId);
+      body.scrollTop = body.scrollHeight;
+      return;
+    }
     const open = e.target.closest && e.target.closest('[data-pool-open]');
     if (open) { cookieSiteCapture(siteId, Number(open.dataset.poolOpen)); return; }
     const clr = e.target.closest && e.target.closest('[data-pool-clear]');
@@ -8338,7 +9264,10 @@ async function onCardClick(e) {
       const r = await api('/api/cookie-sites/' + encodeURIComponent(site) + '/reprobe', { method: 'POST', json: { accountId: id } });
       const one = (r.results || []).find((x) => x.id === id) || (r.results || [])[0];
       if (one && one.ok) {
-        toast(T('重探完成：') + (one.identity ? one.identity + ' · ' : '') + (one.balance != null ? one.balance : ''), true);
+        const parts = [];
+        if (one.identity) parts.push(one.identity);
+        if (one.balance != null) parts.push(one.balance);
+        toast(T('重探完成：') + (parts.length ? parts.join(' · ') : '—'), true);
       } else toast(T('重探失败：') + ((one && one.error) || ''), false);
       await loadCookieSites(true);
       if (state.view === 'free') renderFreePool();
@@ -8840,43 +9769,242 @@ if (updBridge) {
   updBridge.onState((s) => { updState = s; $('upd-ver') && ($('upd-ver').textContent = T('当前 v') + (s.current || '?')); if (document.getElementById('m-update').classList.contains('show')) renderUpdateModal(s); });
   // update:open 通道已删：更新 UI 移入独立小窗后主进程不再发这个事件（1.7.0 审计清理）
 }
-// 更新日志小窗：桌面版读随包 CHANGELOG.md 的简要摘要；网页面板直接开 GitHub Releases
+// 更新日志弹窗：桌面版读在线 Releases / 随包 CHANGELOG[.<lang>].md；网页面板直接开 GitHub Releases
 function openFullChangelog() {
   if (updBridge && typeof updBridge.openReleases === 'function') updBridge.openReleases();
   else window.open('https://github.com/techysy/CreditDaddy/releases', '_blank', 'noopener');
 }
+// 安全轻量行内 Markdown 渲染：先按 token 拆分再逐段走 esc()，绝不拼裸 HTML；
+// 仅放行 https:// / http:// 链接，行内 code 内部不做二次格式化，防止未闭合符号破坏结构。
+function clRenderInline(raw) {
+  const s = String(raw === null || raw === undefined ? '' : raw);
+  const re = /(`[^`\n]+`)|(\[[^\]\n]+\]\((https?:\/\/[^\s)]+)\))|(\*\*(?:(?!\*\*).)+\*\*)/g;
+  let out = '';
+  let last = 0;
+  let m;
+  while ((m = re.exec(s)) !== null) {
+    if (m.index > last) out += esc(s.slice(last, m.index));
+    if (m[1]) {
+      out += '<code class="cl-code">' + esc(m[1].slice(1, -1)) + '</code>';
+    } else if (m[2]) {
+      const linkM = /^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/.exec(m[2]);
+      if (linkM && /^https?:\/\//i.test(linkM[2])) {
+        out += '<a class="cl-link" href="' + esc(linkM[2]) + '" target="_blank" rel="noopener noreferrer">' + esc(linkM[1]) + '</a>';
+      } else {
+        out += esc(m[2]);
+      }
+    } else if (m[4]) {
+      const inner = m[4].slice(2, -2);
+      // 加粗内部允许嵌套行内 code，其余走转义
+      const innerHtml = inner.split(/(`[^`\n]+`)/g).map((part) => (
+        part.length >= 2 && part[0] === '`' && part[part.length - 1] === '`'
+          ? '<code class="cl-code">' + esc(part.slice(1, -1)) + '</code>'
+          : esc(part)
+      )).join('');
+      out += '<strong>' + innerHtml + '</strong>';
+    }
+    last = re.lastIndex;
+  }
+  if (last < s.length) out += esc(s.slice(last));
+  return out;
+}
+function clClassifyEntry(title) {
+  const t = String(title || '');
+  if (/安全|漏洞|CSP|沙箱|限流|security|sandbox|hardening|セキュリティ|보안/i.test(t)) return { cls: 'cat-sec', label: '安全' };
+  if (/下架|退役|移出|移除|废弃|retire|deprecat|廃止|提供終了|종료|제거/i.test(t)) return { cls: 'cat-retire', label: '下架' };
+  if (/修复|修正|解决|回归|卡在|误报|误判|失败|裂图|崩溃|不重复|不再|区分|fix|fixed|bug|repair|不具合|修正|수정|버그/i.test(t)) return { cls: 'cat-fix', label: '修复' };
+  if (/新增|接入|移植|补齐|补入|补|换上|升级|容器镜像|兼容|支持|add|added|support|new\b|port|追加|新規|導入|추가/i.test(t)) return { cls: 'cat-feat', label: '新增' };
+  if (/优化|收紧|精简|收口|重绘|重构|整合|统一|细化|调整|对齐|整理|清理|polish|improve|tighten|reorganiz|cleanup|redesign|align|最適化|整理|改善|개선|정리|최적화/i.test(t)) return { cls: 'cat-opt', label: '优化' };
+  return { cls: 'cat-change', label: '变更' };
+}
+function clParseEntry(raw) {
+  const s = String(raw || '').trim();
+  let title = '';
+  let desc = '';
+  const bm = /^\*\*([^*]+)\*\*[：:]\s*([\s\S]*)$/.exec(s);
+  if (bm) {
+    title = bm[1].trim();
+    desc = bm[2].trim();
+  } else {
+    const bmNoDesc = /^\*\*([^*]+)\*\*\s*$/.exec(s);
+    if (bmNoDesc) {
+      title = bmNoDesc[1].trim();
+    } else {
+      const cm = /^([^：:\n]{2,56})[：:]\s+([\s\S]+)$/.exec(s);
+      if (cm && !/^https?$/i.test(cm[1].trim())) {
+        title = cm[1].trim();
+        desc = cm[2].trim();
+      } else {
+        title = s;
+      }
+    }
+  }
+  let ref = '';
+  const rm = /\s*[（(]((?:issue\s*#\d+|\d+\.\d+(?:\.\d+)?-test\.\d+)(?:\s*[/,，、]\s*(?:issue\s*#\d+|test\.\d+|\d+\.\d+(?:\.\d+)?-test\.\d+))*)[）)]\s*$/i.exec(title);
+  if (rm) {
+    ref = rm[1].trim();
+    title = title.slice(0, rm.index).trim();
+  }
+  const cat = clClassifyEntry(title);
+  const plainDesc = desc.replace(/`/g, '').replace(/\*\*/g, '');
+  const isLong = plainDesc.length > 155;
+  return { title, desc, ref, cat, isLong };
+}
+function clPlainPreview(s) {
+  return String(s || '').replace(/`([^`]+)`/g, '$1').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/\*\*/g, '').trim();
+}
+function clSyncToggleAllBtn() {
+  const btn = $('btn-changelog-toggle-all');
+  const box = $('changelog-body');
+  if (!btn || !box) return;
+  const vers = [...box.querySelectorAll('.cl-ver')];
+  if (vers.length <= 1) { btn.hidden = true; return; }
+  btn.hidden = false;
+  const allOpen = vers.every((el) => el.classList.contains('is-open'));
+  btn.textContent = allOpen ? T('全部折叠') : T('全部展开');
+  btn.dataset.state = allOpen ? 'open' : 'closed';
+}
+function clRenderSections(r) {
+  const box = $('changelog-body');
+  const srcBadge = $('cl-src-badge');
+  const toggleAllBtn = $('btn-changelog-toggle-all');
+  if (!box) return;
+  if (!(r && r.ok && Array.isArray(r.sections) && r.sections.length)) {
+    if (srcBadge) srcBadge.hidden = true;
+    if (toggleAllBtn) toggleAllBtn.hidden = true;
+    box.innerHTML = '<div class="cl-state">' + T('<div class="hint">暂无本地更新日志，请到 GitHub Releases 查看。</div>') + '</div>';
+    return;
+  }
+  if (srcBadge) {
+    const online = Boolean(r.online);
+    srcBadge.textContent = online ? T('在线最新') : T('随包缓存');
+    srcBadge.classList.toggle('online', online);
+    srcBadge.hidden = false;
+  }
+  const currentVer = String((updState && updState.current) || '').replace(/^v/i, '');
+  const caretSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>';
+  const DEFAULT_SHOW = 6;
+  const html = r.sections.map((s, idx) => {
+    const ver = String(s.version || '').replace(/^v/i, '');
+    const isLatest = idx === 0;
+    const isCurrent = Boolean(currentVer && ver === currentVer);
+    const entries = Array.isArray(s.entries) ? s.entries.map(clParseEntry) : [];
+    const topics = Array.isArray(s.topics) ? s.topics.map((t) => String(t || '').trim()).filter(Boolean) : [];
+    const previewRaw = s.theme || (entries[0] ? entries[0].title : (topics[0] ? T(topics[0]) : ''));
+    const preview = clPlainPreview(previewRaw);
+    const hasMore = entries.length > DEFAULT_SHOW;
+    const moreCount = entries.length - DEFAULT_SHOW;
+    const entriesHtml = entries.length
+      ? '<ul class="cl-list">' + entries.map((e, eIdx) => (
+          '<li class="cl-entry' + (hasMore && eIdx >= DEFAULT_SHOW ? ' is-extra' : '') + '">'
+          + '<span class="cl-cat ' + e.cat.cls + '">' + esc(T(e.cat.label)) + '</span>'
+          + '<div class="cl-entry-main">'
+          + '<div class="cl-entry-head">'
+          + '<span class="cl-entry-title">' + clRenderInline(e.title) + '</span>'
+          + (e.ref ? '<span class="cl-entry-ref">' + esc(e.ref) + '</span>' : '')
+          + '</div>'
+          + (e.desc
+            ? '<div class="cl-entry-desc' + (e.isLong ? ' is-clamped' : '') + '">' + clRenderInline(e.desc) + '</div>'
+              + (e.isLong ? '<button type="button" class="cl-entry-toggle" data-cl-expand="0">' + esc(T('展开全文')) + '</button>' : '')
+            : '')
+          + '</div>'
+          + '</li>'
+        )).join('') + '</ul>'
+        + (hasMore ? '<button type="button" class="cl-more-btn" data-cl-more="' + moreCount + '">' + esc(T('展开其余 {n} 条').replace('{n}', String(moreCount))) + '</button>' : '')
+      : '';
+    const countLabel = entries.length ? T('共 {n} 条').replace('{n}', String(entries.length)) : '';
+    return '<section class="cl-ver' + (isLatest ? ' is-open' : '') + '" data-cl-ver="' + esc(ver) + '">'
+      + '<button type="button" class="cl-ver-head" aria-expanded="' + (isLatest ? 'true' : 'false') + '">'
+      + '<div class="cl-ver-main">'
+      + '<div class="cl-ver-row">'
+      + '<span class="cl-ver-num">v' + esc(ver) + '</span>'
+      + (isLatest ? '<span class="cl-ver-tag latest">' + esc(T('最新')) + '</span>' : '')
+      + (isCurrent ? '<span class="cl-ver-tag current">' + esc(T('当前')) + '</span>' : '')
+      + '</div>'
+      + (preview ? '<div class="cl-ver-preview">' + esc(preview) + '</div>' : '')
+      + '</div>'
+      + '<div class="cl-ver-meta">'
+      + (countLabel ? '<span class="cl-ver-count">' + esc(countLabel) + '</span>' : '')
+      + (s.date ? '<span class="cl-ver-date">' + esc(s.date) + '</span>' : '')
+      + '<span class="cl-caret">' + caretSvg + '</span>'
+      + '</div>'
+      + '</button>'
+      + '<div class="cl-ver-body">'
+      + (s.theme ? '<div class="cl-theme">' + clRenderInline(s.theme) + '</div>' : '')
+      + (topics.length ? '<div class="cl-topics">' + topics.map((t) => '<span class="cl-topic">' + clRenderInline(T(t)) + '</span>').join('') + '</div>' : '')
+      + entriesHtml
+      + '</div>'
+      + '</section>';
+  }).join('');
+  box.innerHTML = html;
+  box.scrollTop = 0;
+  clSyncToggleAllBtn();
+}
 function openChangelogModal() {
   const openReleases = openFullChangelog;
   if (!(window.creditdaddy && typeof window.creditdaddy.changelogBrief === 'function')) { openReleases(); return; }
+  const headIco = $('cl-head-ico');
+  if (headIco && !headIco.innerHTML) headIco.innerHTML = I.book;
+  const srcBadge = $('cl-src-badge');
+  if (srcBadge) srcBadge.hidden = true;
+  const toggleAllBtn = $('btn-changelog-toggle-all');
+  if (toggleAllBtn) toggleAllBtn.hidden = true;
   // 先开窗给加载态：在线拉 GitHub API 最长 10s，无反馈就是「点了没反应」（用户反馈截图）
-  $('changelog-body').innerHTML = T('<div class="hint">加载中…</div>');
+  $('changelog-body').innerHTML = '<div class="cl-state">' + T('<div class="hint">加载中…</div>') + '</div>';
   openModal('m-changelog');
   window.creditdaddy.changelogBrief().then((r) => {
+    clRenderSections(r);
+  }).catch(() => {
     const box = $('changelog-body');
-    const strip = (s) => esc(String(s || '').replace(/\*\*/g, ''));
-    // 条目行摘要：取「**标题**：描述」的标题段（无描述则整行），截 48 字；topics 优先（有 ### 板块的旧版式）
-    const entrySummary = (s) => {
-      const items = (s.entries || []).map((e) => {
-        const m = /^\*\*([^*]+)\*\*[：:]\s*(.*)$/.exec(String(e).trim());
-        const title = m ? m[1] : String(e).replace(/\*\*/g, '');
-        const desc = m ? m[2] : '';
-        const text = desc ? title + '：' + desc.slice(0, 40) + (desc.length > 40 ? '…' : '') : title;
-        return strip(text);
-      }).slice(0, 4);
-      return items.length ? '<div class="hint" style="margin-top:4px">' + items.join('<br>') + '</div>' : '';
-    };
-    box.innerHTML = (r && r.ok && r.sections && r.sections.length)
-      ? r.sections.map((s) => '<div class="changelog-sec">'
-          + '<div style="font-weight:700;margin:0 0 4px">v' + esc(s.version)
-          + (s.date ? ' <span class="dim" style="font-weight:400;font-size:11px">' + esc(s.date) + '</span>' : '') + '</div>'
-          + (s.theme ? '<div class="hint">' + strip(s.theme) + '</div>' : '')
-          + (s.topics && s.topics.length
-            ? '<div class="hint" style="margin-top:4px">' + s.topics.map((t) => strip(T(t.trim()))).join(' · ') + '</div>'
-            : entrySummary(s))
-          + '</div>').join('')
-      : T('<div class="hint">暂无本地更新日志，请到 GitHub Releases 查看。</div>');
-  }).catch(openReleases);
+    if (box) box.innerHTML = '<div class="cl-state"><div class="hint">' + esc(T('加载失败，请稍后重试或查看 GitHub Releases。')) + '</div></div>';
+  });
 }
+$('changelog-body')?.addEventListener('click', (e) => {
+  const verHead = e.target.closest('.cl-ver-head');
+  if (verHead) {
+    const sec = verHead.closest('.cl-ver');
+    if (!sec) return;
+    const nextOpen = !sec.classList.contains('is-open');
+    sec.classList.toggle('is-open', nextOpen);
+    verHead.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
+    clSyncToggleAllBtn();
+    return;
+  }
+  const entryToggle = e.target.closest('.cl-entry-toggle');
+  if (entryToggle) {
+    const desc = entryToggle.previousElementSibling;
+    if (!desc) return;
+    const expanded = entryToggle.dataset.clExpand === '1';
+    desc.classList.toggle('is-clamped', expanded);
+    entryToggle.dataset.clExpand = expanded ? '0' : '1';
+    entryToggle.textContent = expanded ? T('展开全文') : T('收起');
+    return;
+  }
+  const moreBtn = e.target.closest('.cl-more-btn');
+  if (moreBtn) {
+    const sec = moreBtn.closest('.cl-ver');
+    if (!sec) return;
+    const nextShowAll = !sec.classList.contains('show-all');
+    sec.classList.toggle('show-all', nextShowAll);
+    const n = moreBtn.dataset.clMore || '';
+    moreBtn.textContent = nextShowAll ? T('收起') : T('展开其余 {n} 条').replace('{n}', n);
+  }
+});
+$('btn-changelog-toggle-all')?.addEventListener('click', () => {
+  const box = $('changelog-body');
+  const btn = $('btn-changelog-toggle-all');
+  if (!box || !btn) return;
+  const openAll = btn.dataset.state !== 'open';
+  box.querySelectorAll('.cl-ver').forEach((sec) => {
+    sec.classList.toggle('is-open', openAll);
+    sec.classList.toggle('show-all', openAll);
+    const head = sec.querySelector('.cl-ver-head');
+    if (head) head.setAttribute('aria-expanded', openAll ? 'true' : 'false');
+    const moreBtn = sec.querySelector('.cl-more-btn');
+    if (moreBtn) moreBtn.textContent = openAll ? T('收起') : T('展开其余 {n} 条').replace('{n}', moreBtn.dataset.clMore || '');
+  });
+  clSyncToggleAllBtn();
+});
 $('btn-changelog-full').onclick = openFullChangelog;
 // 托盘菜单触发（IPC）
 if (updBridge && typeof updBridge.onChangelogOpen === 'function') {
@@ -11014,12 +12142,25 @@ const ANN_MAX_AGE_MS = 90 * 24 * 60 * 60 * 1000;
 const ANN_MAX_DISPLAY = 10;
 const ANN_LEVELS = new Set(['feature', 'promo', 'info', 'warning', 'critical']);
 const ANN_LEVEL_RANK = { critical: 0, warning: 1, promo: 2, feature: 3, info: 4 };
+const ANN_LEVEL_LABEL = { critical: '紧急', warning: '提醒', promo: '活动', feature: '新功能', info: '通知' };
+// 永久生效声明：不受 90 天自动隐藏限制（即使在线源未带 pinned: true 也不会自动消失）
+const ANN_PERMANENT_IDS = new Set(['2026-11-25-free-opensource-official']);
 let annSyncInFlight = false;
 let annCurrentIds = [];
+let annVisibleIds = [];
 let annLoadSeq = 0;
 let annExpanded = false;   // 公告弹窗「更多」：默认只显示窗体放得下的条目，点更多才展开全部
 let annLastItems = [];
 let annStale = false;
+
+function annRenderBody(raw) {
+  const html = clRenderInline(raw);
+  // 仅在纯文本片段里为未加反引号的接口路径/常见错误码补轻代码高亮，不碰已有 HTML 标签
+  return html.replace(/(<[^>]+>)|([^<]+)/g, (_, tag, txt) => {
+    if (tag) return tag;
+    return txt.replace(/\b(?:GET|POST|PUT|DELETE)\s+\/[A-Za-z0-9_/<>.-]+|\/gateway\/[A-Za-z0-9_/-]+|\b710010702\b/g, (m) => '<code class="cl-code">' + m + '</code>');
+  });
+}
 
 function annReadJson(key, fallback) {
   try {
@@ -11048,12 +12189,15 @@ function normalizeAnnouncementsFeed(raw) {
       date: typeof it.date === 'string' ? it.date : '',
       level: ANN_LEVELS.has(it.level) ? it.level : 'info',
       link: typeof it.link === 'string' && /^https?:\/\//.test(it.link) ? it.link : '',
+      pinned: Boolean(it.pinned) || ANN_PERMANENT_IDS.has(it.id),
     }))
     .filter((it) => {
+      if (it.pinned) return true;
       const t = Date.parse(it.date);
       return !Number.isFinite(t) || (now - t <= ANN_MAX_AGE_MS);
     })
     .sort((a, b) => {
+      if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
       const ra = ANN_LEVEL_RANK[a.level] ?? 4;
       const rb = ANN_LEVEL_RANK[b.level] ?? 4;
       if (ra !== rb) return ra - rb;
@@ -11110,28 +12254,40 @@ function renderAnnouncementsBody(items, { loading = false, stale = false, error 
   if (!box) return;
   annLastItems = items;
   annStale = stale;
-  if (loading && items.length === 0) {
+  const capItems = items.slice(0, ANN_MAX_DISPLAY);
+  if (loading && capItems.length === 0) {
+    annVisibleIds = [];
     box.innerHTML = '<div class="hint" style="padding:18px 0;text-align:center">' + esc(T('加载中…')) + '</div>';
     return;
   }
-  if (error && items.length === 0) {
+  if (error && capItems.length === 0) {
+    annVisibleIds = [];
     box.innerHTML = '<div class="hint" style="padding:18px 0;text-align:center">' + esc(T('未能加载公告：')) + esc(error) + '</div>';
     return;
   }
-  if (items.length === 0) {
+  if (capItems.length === 0) {
+    annVisibleIds = [];
     box.innerHTML = '<div class="hint" style="padding:18px 0;text-align:center">' + esc(T('暂无公告')) + '</div>';
     return;
   }
   const isEn = state.locale === 'en';
   // 先按全量渲染一遍量出每条卡片的实际高度（不同正文长度高度不同），再按弹窗可用高度裁切：
-  // 默认只露出窗体放得下的条目，更旧的折叠隐藏，底部一个「更多」按钮展开剩余条目。
+  // 默认只露出窗体放得下的条目，更旧的折叠隐藏（严格封顶 ANN_MAX_DISPLAY=10），底部一个「更多」按钮展开剩余条目。
   const cardHtml = (it) => {
     const title = (isEn && it.titleEn) ? it.titleEn : it.title;
     const body = (isEn && it.bodyEn) ? it.bodyEn : it.body;
+    const lvlText = ANN_LEVEL_LABEL[it.level] || '通知';
     let h = '<article class="ann-card lvl-' + esc(it.level) + '">';
-    h += '<div class="ann-card-head"><div class="ann-card-title">' + esc(title) + '</div>'
-      + (it.date ? '<time class="ann-card-date">' + esc(it.date) + '</time>' : '') + '</div>';
-    if (body) h += '<p class="ann-card-body">' + esc(body) + '</p>';
+    h += '<div class="ann-card-head">'
+      + '<div class="ann-card-title-wrap">'
+      + '<span class="ann-lvl-tag lvl-' + esc(it.level) + '">' + esc(T(lvlText)) + '</span>'
+      + '<div class="ann-card-title">' + esc(title) + '</div>'
+      + '</div>'
+      + '<div class="ann-card-meta">'
+      + (it.pinned ? '<span class="ann-pin-tag">' + esc(T('置顶')) + '</span>' : '')
+      + (it.date ? '<time class="ann-card-date">' + esc(it.date) + '</time>' : '')
+      + '</div></div>';
+    if (body) h += '<p class="ann-card-body">' + annRenderBody(body) + '</p>';
     if (it.link) {
       h += '<a class="ann-card-link" href="' + esc(it.link) + '" target="_blank" rel="noopener">'
         + esc(T('了解更多')) + I.extLink + '</a>';
@@ -11140,31 +12296,31 @@ function renderAnnouncementsBody(items, { loading = false, stale = false, error 
   };
   const bannerHtml = stale ? '<div class="ann-banner warn">' + esc(T('当前显示最近缓存，暂无法连接公告源。')) + '</div>' : '';
   // 量高度：真实 DOM 下用离线节点量每条卡片的实际高度；vm 测试桩无 DOM 方法时退回逐条估算
-  const gap = 8;
+  const gap = 10;
   let heights = [];
   let bannerH = 0;
   if (typeof box.appendChild === 'function' && typeof document.createElement === 'function') {
     const wrap = document.createElement('div');
     wrap.className = 'ann-grid';
-    wrap.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none;left:0;top:0;width:' + Math.max(240, (box.clientWidth || 440)) + 'px';
-    wrap.innerHTML = bannerHtml + items.slice(0, ANN_MAX_DISPLAY).map(cardHtml).join('');
+    wrap.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none;left:0;top:0;width:' + Math.max(240, (box.clientWidth || 540)) + 'px';
+    wrap.innerHTML = bannerHtml + capItems.map(cardHtml).join('');
     box.appendChild(wrap);
     heights = Array.from(wrap.querySelectorAll('.ann-card')).map((el) => el.getBoundingClientRect().height || 0);
     bannerH = wrap.querySelector('.ann-banner') ? (wrap.querySelector('.ann-banner').getBoundingClientRect().height + gap) : 0;
     wrap.remove();
   } else {
-    heights = items.slice(0, ANN_MAX_DISPLAY).map((it) => {
+    heights = capItems.map((it) => {
       const body = (isEn && it.bodyEn) ? it.bodyEn : it.body;
-      return 64 + Math.max(0, Math.ceil((body || '').length / 46)) * 17;
+      return 74 + Math.max(0, Math.ceil((body || '').length / 46)) * 20;
     });
-    bannerH = stale ? 36 : 0;
+    bannerH = stale ? 40 : 0;
   }
 
   // 自适应高度下不能拿 box.clientHeight 当预算（它会随内容一起缩），改用弹窗封顶高度扣掉标题/操作栏与更多按钮
   const cap = Math.min(680, (typeof window !== 'undefined' && window.innerHeight ? window.innerHeight : 800) - 72);
-  const avail = Math.max(160, cap - 124 /* 标题 + 操作栏 + padding */ - 46 /* 底部「更多」按钮 + 间距 */);
-  const moreH = 34;   // 底部「更多」按钮占位
-  let shownCount = items.length;
+  const avail = Math.max(160, cap - 130 /* 标题 + 操作栏 + padding */ - 48 /* 底部「更多」按钮 + 间距 */);
+  const moreH = 38;   // 底部「更多」按钮占位
+  let shownCount = capItems.length;
   if (!annExpanded) {
     let used = bannerH;
     shownCount = 0;
@@ -11175,8 +12331,9 @@ function renderAnnouncementsBody(items, { loading = false, stale = false, error 
       shownCount = i + 1;
     }
   }
-  const shown = items.slice(0, shownCount);
-  const hiddenCount = items.length - shown.length;
+  const shown = capItems.slice(0, shownCount);
+  annVisibleIds = shown.map((it) => it.id);
+  const hiddenCount = capItems.length - shown.length;
   const parts = ['<div class="ann-grid">'];
   if (stale) parts.push('<div class="ann-banner warn">' + esc(T('当前显示最近缓存，暂无法连接公告源。')) + '</div>');
   for (const it of shown) parts.push(cardHtml(it));
@@ -11184,43 +12341,58 @@ function renderAnnouncementsBody(items, { loading = false, stale = false, error 
   if (hiddenCount > 0) {
     parts.push('<button class="ann-more" id="ann-more-btn" type="button">'
       + esc(T('更多（{n} 条）', { n: hiddenCount })) + '</button>');
-  } else if (annExpanded && items.length > 3) {
+  } else if (annExpanded && capItems.length > 3) {
     parts.push('<button class="ann-more" id="ann-more-btn" type="button">' + esc(T('收起')) + '</button>');
   }
   box.innerHTML = parts.join('');
   const moreBtn = $('ann-more-btn');
-  if (moreBtn) moreBtn.addEventListener('click', () => { annExpanded = !annExpanded; renderAnnouncementsBody(annLastItems, { stale: annStale }); });
+  if (moreBtn) {
+    moreBtn.addEventListener('click', () => {
+      annExpanded = !annExpanded;
+      renderAnnouncementsBody(annLastItems, { stale: annStale });
+      if (annExpanded && annVisibleIds.length) markAnnouncementsSeen(annVisibleIds);
+    });
+  }
 }
 async function openAnnouncementsModal(forceCheck = false) {
   const seq = ++annLoadSeq;
   const cached = normalizeAnnouncementsFeed(annReadJson(ANN_CACHE_KEY, null));
-  annCurrentIds = cached.map((it) => it.id);
+  annCurrentIds = cached.slice(0, ANN_MAX_DISPLAY).map((it) => it.id);
+  const headIco = $('ann-head-ico');
+  if (headIco && !headIco.innerHTML) headIco.innerHTML = I.megaphone;
   annExpanded = false;
   openModal('m-announcements');
   renderAnnouncementsBody(cached, { loading: cached.length === 0 });
   const refreshBtn = $('ann-refresh-btn');
-  if (refreshBtn) refreshBtn.disabled = true;
+  if (refreshBtn) {
+    refreshBtn.disabled = true;
+    refreshBtn.classList.add('is-loading');
+    if (I && I.refresh) refreshBtn.innerHTML = I.refresh + '<span>' + esc(T('刷新')) + '</span>';
+  }
   try {
     const data = await api(forceCheck ? '/api/announcements?check=1' : '/api/announcements');
     if (seq !== annLoadSeq) return;
     // 源返回空而本地缓存非空 → 视为公告源临时故障，保留并按「缓存模式」展示旧公告，绝不覆盖缓存
     const items = persistAnnouncementsFeed(normalizeAnnouncementsFeed(data));
     const degraded = data && Array.isArray(data.items) && data.items.length === 0 && items.length > 0;
-    annCurrentIds = items.map((it) => it.id);
+    annCurrentIds = items.slice(0, ANN_MAX_DISPLAY).map((it) => it.id);
     renderAnnouncementsBody(items, { stale: degraded });
-    const shownIds = items.slice(0, ANN_MAX_DISPLAY).map((it) => it.id);
-    if (shownIds.length) markAnnouncementsSeen(shownIds);
+    // 只将当前首屏真实露出的条目标为已读；折叠在「更多」里的待用户展开或点「全部标为已读」再清
+    if (annVisibleIds.length) markAnnouncementsSeen(annVisibleIds);
     else renderAnnouncementsBadge();
   } catch (err) {
     if (seq !== annLoadSeq) return;
     if (cached.length > 0) {
       renderAnnouncementsBody(cached, { stale: true });
-      markAnnouncementsSeen(cached.slice(0, ANN_MAX_DISPLAY).map((it) => it.id));
+      if (annVisibleIds.length) markAnnouncementsSeen(annVisibleIds);
     } else {
       renderAnnouncementsBody([], { error: (err && err.message) || 'Failed' });
     }
   } finally {
-    if (refreshBtn && seq === annLoadSeq) refreshBtn.disabled = false;
+    if (refreshBtn && seq === annLoadSeq) {
+      refreshBtn.disabled = false;
+      refreshBtn.classList.remove('is-loading');
+    }
   }
 }
 $('ann-refresh-btn')?.addEventListener('click', () => openAnnouncementsModal(true));
