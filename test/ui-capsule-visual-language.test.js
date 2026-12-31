@@ -292,6 +292,14 @@ test('网页会话紧凑卡片与站点显隐管理弹窗（m-free-sites）：�
   assert.match(panel, /\.free-grid\s*\{[^}]*align-items:\s*stretch/, '网页会话同行卡片应按最高高度对齐');
   assert.match(panel, /\.free-acc-list\.is-multi\s*\{[^}]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/, '超过 2 个账号时应切为 2×2 紧凑网格');
   assert.match(panel, /rows\.length > 2 \? 'free-acc-list is-multi' : 'free-acc-list'/);
+  // 拖动排序与主页面双向关联（复用 qd_free_site_order + 键盘排序 + 不丢失隐藏/子集外站点顺序）
+  assert.match(panel, /const FREE_ORDER_KEY = 'qd_free_site_order';/, '必须复用原有排序持久化存储键');
+  assert.match(panel, /function moveFreeSiteOrder\(/, '主页面与管理弹窗应共用排序变更 helper');
+  assert.match(panel, /function syncFreeOrderViews\(/, '排序后应双向同步主页面与弹窗视图');
+  assert.match(panel, /data-free-site-row="/, '弹窗行应带拖动标识');
+  assert.match(panel, /data-free-site-grip="/, '弹窗行应提供独立拖动把手与键盘排序焦点');
+  assert.match(panel, /id="free-sites-live"/, '弹窗应提供 aria-live 排序播报区域');
+  assert.match(panel, /onReorder:\s*\(drag,\s*targetId,\s*before\)\s*=>\s*\{\s*if \(!moveFreeSiteOrder\(drag\.id,\s*targetId,\s*before\)\) return;\s*syncFreeOrderViews\(\);/, '主页面拖拽应尊重 before/after 并反向同步弹窗');
 });
 
 test('产品线开关方案 B（#m-comp-mgr + #m-comp-onboard）：ap-mask/ap-modal、独立开关与拖拽把手、统一网页会话', () => {

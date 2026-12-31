@@ -876,7 +876,8 @@
   .free-acc-empty { padding: 8px 0 2px; font-size: 11.5px; }
   .free-empty-all { grid-column: 1 / -1; padding: 24px 12px; }
   #m-free-sites .modal { width: 540px; max-width: calc(100vw - 32px); overflow: hidden; display: flex; flex-direction: column; max-height: min(640px, calc(100vh - 72px)); }
-  #free-sites-modal-list { overflow-y: auto; overflow-x: hidden; flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding-right: 2px; }
+  #free-sites-modal-list { overflow-y: auto; overflow-x: hidden; flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 2px 3px 2px 1px; }
+  .fs-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
   .fs-summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; font-size: 12px; color: var(--text-2); }
   .fs-summary-acts { display: flex; align-items: center; gap: 6px; flex: none; }
   .fs-summary-acts .btn { padding: 3px 9px; font-size: 11.5px; }
@@ -954,11 +955,22 @@
   .cm-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border-subtle); flex: none; }
   .cm-foot .hint { margin: 0; font-size: 11.5px; }
   html[data-theme="brutal"] .cm-foot { border-top: 1.5px solid #14131a; }
-  .fs-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; width: 100%; box-sizing: border-box; padding: 6px 10px; border-radius: 10px; background: var(--ap-card-bg); border: 1px solid var(--ap-card-border); transition: opacity .15s, border-color .15s; cursor: pointer; }
+  .fs-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; width: 100%; box-sizing: border-box; padding: 6px 10px; border-radius: 10px; background: var(--ap-card-bg); border: 1px solid var(--ap-card-border); transition: opacity .15s, border-color .15s, box-shadow .15s; cursor: default; }
   .fs-row:hover { border-color: var(--border-strong); }
   .fs-row.is-hidden .fs-main { opacity: .62; }
+  .fs-row.dragging { opacity: .38; }
+  .fs-row.drop-before { box-shadow: inset 0 3px 0 0 rgb(var(--accent-rgb)); }
+  .fs-row.drop-after { box-shadow: inset 0 -3px 0 0 rgb(var(--accent-rgb)); }
   .fs-row input[type="checkbox"].tz:not(:checked) { background: color-mix(in srgb, var(--text-3) 34%, transparent); }
   html[data-theme="brutal"] .fs-row { border-width: 1.5px; border-color: #14131a; }
+  html[data-theme="brutal"] .fs-row.drop-before { box-shadow: inset 0 3px 0 0 rgb(var(--accent-rgb)); }
+  html[data-theme="brutal"] .fs-row.drop-after { box-shadow: inset 0 -3px 0 0 rgb(var(--accent-rgb)); }
+  .fs-grip { flex: none; width: 16px; height: 28px; display: inline-flex; align-items: center; justify-content: center; color: var(--text-3); cursor: grab; border-radius: 5px; margin-left: -3px; }
+  .fs-grip:hover { color: var(--text); background: var(--hover); }
+  .fs-grip:active { cursor: grabbing; }
+  .fs-grip:focus-visible { outline: none; color: var(--text); background: var(--hover); box-shadow: 0 0 0 2px rgba(var(--accent-rgb), .42); }
+  .fs-grip svg { width: 13px; height: 13px; pointer-events: none; }
+  .fs-sw { flex: none; display: inline-flex; align-items: center; padding: 4px 2px; margin: -4px -2px; cursor: pointer; }
   .fs-ico { width: 26px; height: 26px; border-radius: 7px; flex: none; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; background: var(--tertiary); color: var(--text-2); border: 1px solid var(--border-subtle); overflow: hidden; }
   .fs-ico.has-img { background: transparent; border-color: transparent; }
   .fs-ico img { width: 24px; height: 24px; object-fit: contain; border-radius: 6px; display: block; }
@@ -2507,7 +2519,7 @@
 <div class="mask ap-mask" id="m-free-sites">
   <div class="modal ap-modal">
     <div class="modal-title"><span data-i18n="网页会话显示管理">网页会话显示管理</span><button class="close" data-close>✕</button></div>
-    <div class="hint" style="margin-bottom:8px" data-i18n="选择要在网页会话页显示的站点，修改即时生效且仅保存在本机。">选择要在网页会话页显示的站点，修改即时生效且仅保存在本机。</div>
+    <div class="hint" style="margin-bottom:8px" data-i18n="勾选切换显示，拖动调整顺序，即时生效并与主页面同步（仅存本机）。">勾选切换显示，拖动调整顺序，即时生效并与主页面同步（仅存本机）。</div>
     <div class="fs-summary">
       <span id="free-sites-summary"></span>
       <div class="fs-summary-acts">
@@ -2515,6 +2527,7 @@
         <button class="btn" id="fs-hide-all" data-i18n="全部隐藏">全部隐藏</button>
       </div>
     </div>
+    <div class="fs-sr-only" id="free-sites-live" aria-live="polite" aria-atomic="true"></div>
     <div id="free-sites-modal-list"></div>
     <div class="modal-actions"><button class="btn primary" data-close data-i18n="关闭">关闭</button></div>
   </div>
@@ -5910,11 +5923,57 @@ function saveHiddenFreeSites() { try { localStorage.setItem(FREE_HIDDEN_KEY, JSO
 const freeVisible = (id) => !state.hiddenFreeSites.has(id);
 
 function orderedFreeSites(sites) {
-  const ids = sites.map((s) => s.id);
-  const arr = state.freeOrder.filter((id) => ids.includes(id));
-  for (const id of ids) if (!arr.includes(id)) arr.push(id);
-  state.freeOrder = arr;
-  return arr.map((id) => sites.find((s) => s.id === id)).filter(Boolean);
+  const byId = new Map(sites.map((s) => [s.id, s]));
+  const arr = [];
+  const seen = new Set();
+  for (const id of state.freeOrder) {
+    if (seen.has(id) || !byId.has(id)) continue;
+    seen.add(id);
+    arr.push(id);
+  }
+  for (const s of sites) {
+    if (seen.has(s.id)) continue;
+    seen.add(s.id);
+    arr.push(s.id);
+  }
+  // 仅补齐当前列表中尚未记录的新站点 ID，不丢弃已隐藏/暂不可用/未出现在子集中的既有顺序位置
+  for (const s of sites) {
+    if (!state.freeOrder.includes(s.id)) state.freeOrder.push(s.id);
+  }
+  return arr.map((id) => byId.get(id)).filter(Boolean);
+}
+
+function moveFreeSiteOrder(dragId, targetId, before) {
+  if (!dragId || !targetId || dragId === targetId) return false;
+  const ids = [];
+  const seen = new Set();
+  for (const id of state.freeOrder) {
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    ids.push(id);
+  }
+  for (const s of (state.cookieSites || [])) {
+    if (!s || !s.id || seen.has(s.id)) continue;
+    seen.add(s.id);
+    ids.push(s.id);
+  }
+  const from = ids.indexOf(dragId);
+  if (from < 0) return false;
+  ids.splice(from, 1);
+  const ti = ids.indexOf(targetId);
+  if (ti < 0) return false;
+  ids.splice(before ? ti : ti + 1, 0, dragId);
+  state.freeOrder = ids;
+  saveFreeOrder();
+  return true;
+}
+
+function syncFreeOrderViews(opts) {
+  renderFreePool();
+  if ($('m-free-sites')?.classList.contains('show')) {
+    renderFreeSitesModal({ keepScroll: true, focusId: opts && opts.focusId, announce: opts && opts.announce });
+  }
+  if ($('m-am')?.classList.contains('show')) renderCookieSites();
 }
 
 function freeSiteIconHtml(site) {
@@ -5933,9 +5992,10 @@ function syncFreeManageBtn(hiddenCount) {
     : T('选择要在网页会话页显示的站点，修改即时生效且仅保存在本机。');
 }
 
-function renderFreeSitesModal() {
+function renderFreeSitesModal(opts) {
   const list = $('free-sites-modal-list');
   if (!list) return;
+  const prevTop = (opts && opts.keepScroll) ? list.scrollTop : 0;
   const sites = orderedFreeSites((state.cookieSites || []).filter((s) => !s.hideFromWebPage && s.disabled !== true));
   const total = sites.length;
   const hiddenCount = sites.filter((s) => !freeVisible(s.id)).length;
@@ -5957,21 +6017,35 @@ function renderFreeSitesModal() {
   }
   list.innerHTML = sites.map((site) => {
     const visible = freeVisible(site.id);
+    const label = site.label || site.name || site.id;
     const count = site.accounts?.length || 0;
     const accTxt = count
       ? T('<span class="badge ok">已捕获 ') + count + T(' 个会话</span>')
       : T('<span class="badge limited">未捕获</span>');
     const hidBadge = visible ? '' : '<span class="badge fs-hid">' + T('已隐藏') + '</span>';
-    return '<label class="fs-row' + (visible ? '' : ' is-hidden') + '">'
+    return '<div class="fs-row' + (visible ? '' : ' is-hidden') + '" data-free-site-row="' + esc(site.id) + '" draggable="true">'
+      + '<span class="fs-grip" tabindex="0" role="button" data-free-site-grip="' + esc(site.id) + '" title="' + esc(T('按住拖动调整顺序')) + '" aria-label="' + esc(T('{name}：按住拖动或按上下方向键调整顺序', { name: label })) + '">' + I.grip + '</span>'
       + '<div class="fs-main">'
       + freeSiteIconHtml(site)
       + '<div class="fs-info">'
-      + '<div class="fs-name-line"><span class="fs-name" title="' + esc(site.label || site.name) + '">' + esc(site.label || site.name) + '</span>' + accTxt + hidBadge + '</div>'
+      + '<div class="fs-name-line"><span class="fs-name" title="' + esc(label) + '">' + esc(label) + '</span>' + accTxt + hidBadge + '</div>'
       + (site.hint ? '<div class="fs-sub" title="' + esc(T(site.hint)) + '">' + esc(T(site.hint)) + '</div>' : '')
       + '</div></div>'
-      + '<input type="checkbox" class="tz" data-free-site-toggle="' + esc(site.id) + '"' + (visible ? ' checked' : '') + '>'
-      + '</label>';
+      + '<label class="fs-sw" title="' + esc(T('切换显隐')) + '"><input type="checkbox" class="tz" data-free-site-toggle="' + esc(site.id) + '"' + (visible ? ' checked' : '') + '></label>'
+      + '</div>';
   }).join('');
+  if (opts && opts.keepScroll) list.scrollTop = prevTop;
+  if (opts && opts.focusId) {
+    const targetGrip = Array.from(list.querySelectorAll('[data-free-site-grip]'))
+      .find((el) => el.dataset.freeSiteGrip === opts.focusId);
+    if (targetGrip) {
+      try { targetGrip.focus({ preventScroll: true }); } catch { targetGrip.focus(); }
+      const targetRow = targetGrip.closest('[data-free-site-row]');
+      if (targetRow && typeof targetRow.scrollIntoView === 'function') targetRow.scrollIntoView({ block: 'nearest' });
+    }
+  }
+  const live = $('free-sites-live');
+  if (live && opts && opts.announce) live.textContent = opts.announce;
 }
 
 async function openFreeSitesModal() {
@@ -6301,7 +6375,7 @@ function renderCookieSites() {
   const canCapture = Boolean(window.creditdaddy && typeof window.creditdaddy.openAuthWindow === 'function');
   if (!state.cookieSites) { body.innerHTML = T('<div class="dim">加载中…</div>'); loadCookieSites().then(() => renderCookieSites()); return; }
   // hideFromWebPage（DuMate）：登录入口在其自身产品页，账号会话页不再列出（捕获机制仍走全量列表）
-  const sites = state.cookieSites.filter((s) => !s.hideFromWebPage);
+  const sites = orderedFreeSites(state.cookieSites.filter((s) => !s.hideFromWebPage));
   if (!sites.length) {
     body.innerHTML = state.loadErrors.cookieSites
       ? accessNoticeHtml('读不到网页会话站点', state.loadErrors.cookieSites)
@@ -6559,20 +6633,106 @@ $('free-sites-modal-list')?.addEventListener('change', (e) => {
   else state.hiddenFreeSites.add(id);
   saveHiddenFreeSites();
   renderFreePool();
-  renderFreeSitesModal();
+  renderFreeSitesModal({ keepScroll: true });
 });
+// 网页会话显示管理弹窗：拖动排序 + 键盘方向键排序（与主页面共用 state.freeOrder / qd_free_site_order）
+(() => {
+  const list = $('free-sites-modal-list');
+  if (!list) return;
+  let fsDragId = null;
+  const clearFsDropMarks = () => list.querySelectorAll('.fs-row.drop-before, .fs-row.drop-after, .fs-row.dragging')
+    .forEach((el) => el.classList.remove('drop-before', 'drop-after', 'dragging'));
+  list.addEventListener('dragstart', (e) => {
+    if (e.target.closest && e.target.closest('.fs-sw, input, button')) { e.preventDefault(); return; }
+    const row = e.target.closest && e.target.closest('[data-free-site-row]');
+    if (!row) return;
+    fsDragId = row.dataset.freeSiteRow;
+    e.dataTransfer.effectAllowed = 'move';
+    try { e.dataTransfer.setData('text/plain', fsDragId); } catch {}
+    row.classList.add('dragging');
+  });
+  list.addEventListener('dragend', () => {
+    fsDragId = null;
+    clearFsDropMarks();
+  });
+  list.addEventListener('dragover', (e) => {
+    if (!fsDragId) return;
+    const lr = list.getBoundingClientRect();
+    const edge = 32;
+    if (e.clientY < lr.top + edge) list.scrollTop -= Math.max(4, Math.round((lr.top + edge - e.clientY) / 3));
+    else if (e.clientY > lr.bottom - edge) list.scrollTop += Math.max(4, Math.round((e.clientY - (lr.bottom - edge)) / 3));
+    const row = e.target.closest && e.target.closest('[data-free-site-row]');
+    if (!row || row.dataset.freeSiteRow === fsDragId) {
+      e.dataTransfer.dropEffect = 'none';
+      list.querySelectorAll('.fs-row.drop-before, .fs-row.drop-after').forEach((el) => el.classList.remove('drop-before', 'drop-after'));
+      return;
+    }
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    const r = row.getBoundingClientRect();
+    const before = e.clientY < r.top + r.height / 2;
+    list.querySelectorAll('.fs-row.drop-before, .fs-row.drop-after').forEach((el) => {
+      if (el !== row) el.classList.remove('drop-before', 'drop-after');
+    });
+    row.classList.toggle('drop-before', before);
+    row.classList.toggle('drop-after', !before);
+  });
+  list.addEventListener('dragleave', (e) => {
+    const row = e.target.closest && e.target.closest('[data-free-site-row]');
+    if (row && !row.contains(e.relatedTarget)) row.classList.remove('drop-before', 'drop-after');
+  });
+  list.addEventListener('drop', (e) => {
+    if (!fsDragId) return;
+    const row = e.target.closest && e.target.closest('[data-free-site-row]');
+    const srcId = fsDragId;
+    fsDragId = null;
+    clearFsDropMarks();
+    if (!row || row.dataset.freeSiteRow === srcId) return;
+    e.preventDefault();
+    const r = row.getBoundingClientRect();
+    const before = e.clientY < r.top + r.height / 2;
+    if (!moveFreeSiteOrder(srcId, row.dataset.freeSiteRow, before)) return;
+    syncFreeOrderViews();
+  });
+  list.addEventListener('keydown', (e) => {
+    const grip = e.target.closest && e.target.closest('[data-free-site-grip]');
+    if (!grip) return;
+    const key = e.key;
+    if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(key)) return;
+    const rows = Array.from(list.querySelectorAll('[data-free-site-row]'));
+    const id = grip.dataset.freeSiteGrip;
+    const idx = rows.findIndex((el) => el.dataset.freeSiteRow === id);
+    if (idx < 0 || rows.length < 2) return;
+    let targetIdx = idx;
+    let before = true;
+    if (key === 'ArrowUp' && idx > 0) { targetIdx = idx - 1; before = true; }
+    else if (key === 'ArrowDown' && idx < rows.length - 1) { targetIdx = idx + 1; before = false; }
+    else if (key === 'Home' && idx > 0) { targetIdx = 0; before = true; }
+    else if (key === 'End' && idx < rows.length - 1) { targetIdx = rows.length - 1; before = false; }
+    else return;
+    e.preventDefault();
+    const targetId = rows[targetIdx].dataset.freeSiteRow;
+    if (!moveFreeSiteOrder(id, targetId, before)) return;
+    const site = (state.cookieSites || []).find((s) => s.id === id);
+    const name = (site && (site.label || site.name)) || id;
+    syncFreeOrderViews({
+      focusId: id,
+      announce: T('{name} 已移至第 {pos} / {total} 位', { name, pos: targetIdx + 1, total: rows.length }),
+    });
+  });
+})();
 $('fs-show-all')?.addEventListener('click', () => {
   state.hiddenFreeSites.clear();
   saveHiddenFreeSites();
   renderFreePool();
-  renderFreeSitesModal();
+  renderFreeSitesModal({ keepScroll: true });
 });
 $('fs-hide-all')?.addEventListener('click', () => {
   const sites = (state.cookieSites || []).filter((s) => !s.hideFromWebPage && s.disabled !== true);
   for (const s of sites) state.hiddenFreeSites.add(s.id);
   saveHiddenFreeSites();
   renderFreePool();
-  renderFreeSitesModal();
+  renderFreeSitesModal({ keepScroll: true });
 });
 $('btn-free-refresh')?.addEventListener('click', () => {
   loadCookieSites(true).then(() => { renderFreePool(); render(); });
@@ -9990,16 +10150,9 @@ bindCardDrag($('prods'), {
 // 而 render() 每次刷新都调它——监听器按渲染次数无限累积，一次 drop 触发 N 次重排
 bindCardDrag($('free-pool-body'), {
   kind: 'free-site',
-  onReorder: (drag, targetId) => {
-    if (!drag.id) return;
-    const ids = state.freeOrder.slice();
-    const from = ids.indexOf(drag.id);
-    if (from >= 0) ids.splice(from, 1);
-    const ti = ids.indexOf(targetId);
-    ids.splice(ti < 0 ? ids.length : ti, 0, drag.id);
-    state.freeOrder = ids;
-    saveFreeOrder();
-    renderFreePool();
+  onReorder: (drag, targetId, before) => {
+    if (!moveFreeSiteOrder(drag.id, targetId, before)) return;
+    syncFreeOrderViews();
   },
 });
 
