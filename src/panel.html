@@ -1213,6 +1213,20 @@
     background: var(--surface); border: 1px solid var(--border-subtle); color: var(--text-2);
   }
   .cl-list { list-style: none; display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; }
+  .cl-groups { display: flex; flex-direction: column; gap: 10px; }
+  .cl-group { display: flex; flex-direction: column; gap: 6px; }
+  .cl-group.is-extra, .cl-subgroup.is-extra { display: none; }
+  .cl-ver.show-all .cl-group.is-extra, .cl-ver.show-all .cl-subgroup.is-extra { display: flex; }
+  .cl-group-head {
+    font-size: 12px; font-weight: 760; color: var(--text); letter-spacing: .1px;
+    padding: 4px 2px 2px; display: flex; align-items: center; gap: 6px;
+    border-bottom: 1px dashed var(--border-subtle);
+  }
+  .cl-subgroup { display: flex; flex-direction: column; gap: 6px; }
+  .cl-subgroup-head {
+    font-size: 11px; font-weight: 680; color: var(--text-2);
+    padding: 2px 2px 0; display: flex; align-items: center; gap: 5px;
+  }
   .cl-entry {
     display: flex; align-items: flex-start; gap: 9px;
     padding: 10px 12px; border-radius: 11px;
@@ -1360,6 +1374,7 @@
   html[data-theme="brutal"] .cl-cat.cat-sec { background: #fee2e2; color: #7f1d1d; }
   html[data-theme="brutal"] .cl-cat.cat-retire { background: #fef3c7; color: #78350f; }
   html[data-theme="brutal"] .cl-cat.cat-change { background: #f1f5f9; color: #14131a; }
+  html[data-theme="brutal"] .cl-group-head { border-bottom: 1.5px dashed #14131a; }
   html[data-theme="brutal"] .cl-more-btn { border: 1.5px dashed #14131a; color: #14131a; border-radius: 6px; }
   @media (max-width: 560px) {
     #m-changelog .cl-modal { width: calc(100vw - 16px); max-width: calc(100vw - 16px); max-height: 86vh; }
@@ -9808,16 +9823,20 @@ function clRenderInline(raw) {
   if (last < s.length) out += esc(s.slice(last));
   return out;
 }
-function clClassifyEntry(title) {
+function clClassifyEntry(title, groupTitle) {
   const t = String(title || '');
   if (/安全|漏洞|CSP|沙箱|限流|security|sandbox|hardening|セキュリティ|보안/i.test(t)) return { cls: 'cat-sec', label: '安全' };
   if (/下架|退役|移出|移除|废弃|retire|deprecat|廃止|提供終了|종료|제거/i.test(t)) return { cls: 'cat-retire', label: '下架' };
   if (/修复|修正|解决|回归|卡在|误报|误判|失败|裂图|崩溃|不重复|不再|区分|fix|fixed|bug|repair|不具合|修正|수정|버그/i.test(t)) return { cls: 'cat-fix', label: '修复' };
   if (/新增|接入|移植|补齐|补入|补|换上|升级|容器镜像|兼容|支持|add|added|support|new\b|port|追加|新規|導入|추가/i.test(t)) return { cls: 'cat-feat', label: '新增' };
   if (/优化|收紧|精简|收口|重绘|重构|整合|统一|细化|调整|对齐|整理|清理|polish|improve|tighten|reorganiz|cleanup|redesign|align|最適化|整理|改善|개선|정리|최적화/i.test(t)) return { cls: 'cat-opt', label: '优化' };
+  if (groupTitle) {
+    const gt = String(groupTitle);
+    if (gt !== t) return clClassifyEntry(gt, '');
+  }
   return { cls: 'cat-change', label: '变更' };
 }
-function clParseEntry(raw) {
+function clParseEntry(raw, groupTitle) {
   const s = String(raw || '').trim();
   let title = '';
   let desc = '';
@@ -9845,7 +9864,7 @@ function clParseEntry(raw) {
     ref = rm[1].trim();
     title = title.slice(0, rm.index).trim();
   }
-  const cat = clClassifyEntry(title);
+  const cat = clClassifyEntry(title, groupTitle);
   const plainDesc = desc.replace(/`/g, '').replace(/\*\*/g, '');
   const isLong = plainDesc.length > 155;
   return { title, desc, ref, cat, isLong };
@@ -9888,31 +9907,83 @@ function clRenderSections(r) {
     const ver = String(s.version || '').replace(/^v/i, '');
     const isLatest = idx === 0;
     const isCurrent = Boolean(currentVer && ver === currentVer);
-    const entries = Array.isArray(s.entries) ? s.entries.map(clParseEntry) : [];
+    const rawGroups = Array.isArray(s.groups) ? s.groups : [];
+    const hasStructuredGroups = rawGroups.some((g) => Boolean(
+      (g && g.title) || (g && Array.isArray(g.subgroups) && g.subgroups.some((sg) => sg && sg.title))
+    ));
+    const entryLiHtml = (e, eIdx, hasMore) => (
+      '<li class="cl-entry' + (hasMore && eIdx >= DEFAULT_SHOW ? ' is-extra' : '') + '">'
+      + '<span class="cl-cat ' + e.cat.cls + '">' + esc(T(e.cat.label)) + '</span>'
+      + '<div class="cl-entry-main">'
+      + '<div class="cl-entry-head">'
+      + '<span class="cl-entry-title">' + clRenderInline(e.title) + '</span>'
+      + (e.ref ? '<span class="cl-entry-ref">' + esc(e.ref) + '</span>' : '')
+      + '</div>'
+      + (e.desc
+        ? '<div class="cl-entry-desc' + (e.isLong ? ' is-clamped' : '') + '">' + clRenderInline(e.desc) + '</div>'
+          + (e.isLong ? '<button type="button" class="cl-entry-toggle" data-cl-expand="0">' + esc(T('展开全文')) + '</button>' : '')
+        : '')
+      + '</div>'
+      + '</li>'
+    );
+    let totalEntries = 0;
+    let bodyListHtml = '';
+    if (hasStructuredGroups) {
+      const parsedGroups = rawGroups.map((g) => {
+        const gTitle = String((g && g.title) || '').trim();
+        const subgroups = (Array.isArray(g && g.subgroups) ? g.subgroups : []).map((sg) => {
+          const sgTitle = String((sg && sg.title) || '').trim();
+          const items = (Array.isArray(sg && sg.entries) ? sg.entries : []).map((raw) => clParseEntry(raw, gTitle));
+          return { title: sgTitle, entries: items };
+        }).filter((sg) => sg.entries.length > 0);
+        return { title: gTitle, subgroups };
+      }).filter((g) => g.subgroups.length > 0);
+      totalEntries = parsedGroups.reduce((acc, g) => acc + g.subgroups.reduce((a, sg) => a + sg.entries.length, 0), 0);
+      const hasMore = totalEntries > DEFAULT_SHOW;
+      const moreCount = totalEntries - DEFAULT_SHOW;
+      let cursor = 0;
+      const groupsHtml = parsedGroups.map((g) => {
+        const gStart = cursor;
+        const subsHtml = g.subgroups.map((sg) => {
+          const sgStart = cursor;
+          const itemsHtml = sg.entries.map((e) => entryLiHtml(e, cursor++, hasMore)).join('');
+          const sgExtra = hasMore && sgStart >= DEFAULT_SHOW;
+          return '<div class="cl-subgroup' + (sgExtra ? ' is-extra' : '') + '">'
+            + (sg.title ? '<div class="cl-subgroup-head">' + clRenderInline(T(sg.title)) + '</div>' : '')
+            + '<ul class="cl-list">' + itemsHtml + '</ul>'
+            + '</div>';
+        }).join('');
+        const gExtra = hasMore && gStart >= DEFAULT_SHOW;
+        return '<div class="cl-group' + (gExtra ? ' is-extra' : '') + '">'
+          + (g.title ? '<div class="cl-group-head">' + clRenderInline(T(g.title)) + '</div>' : '')
+          + subsHtml
+          + '</div>';
+      }).join('');
+      bodyListHtml = totalEntries
+        ? '<div class="cl-groups">' + groupsHtml + '</div>'
+          + (hasMore ? '<button type="button" class="cl-more-btn" data-cl-more="' + moreCount + '">' + esc(T('展开其余 {n} 条').replace('{n}', String(moreCount))) + '</button>' : '')
+        : '';
+    } else {
+      const entries = Array.isArray(s.entries) ? s.entries.map((raw) => clParseEntry(raw, '')) : [];
+      totalEntries = entries.length;
+      const hasMore = entries.length > DEFAULT_SHOW;
+      const moreCount = entries.length - DEFAULT_SHOW;
+      bodyListHtml = entries.length
+        ? '<ul class="cl-list">' + entries.map((e, eIdx) => entryLiHtml(e, eIdx, hasMore)).join('') + '</ul>'
+          + (hasMore ? '<button type="button" class="cl-more-btn" data-cl-more="' + moreCount + '">' + esc(T('展开其余 {n} 条').replace('{n}', String(moreCount))) + '</button>' : '')
+        : '';
+    }
     const topics = Array.isArray(s.topics) ? s.topics.map((t) => String(t || '').trim()).filter(Boolean) : [];
-    const previewRaw = s.theme || (entries[0] ? entries[0].title : (topics[0] ? T(topics[0]) : ''));
+    const firstEntryTitle = (() => {
+      if (Array.isArray(s.entries) && s.entries[0]) return clParseEntry(s.entries[0], '').title;
+      if (rawGroups[0] && rawGroups[0].subgroups && rawGroups[0].subgroups[0] && rawGroups[0].subgroups[0].entries[0]) {
+        return clParseEntry(rawGroups[0].subgroups[0].entries[0], rawGroups[0].title).title;
+      }
+      return '';
+    })();
+    const previewRaw = s.theme || firstEntryTitle || (topics[0] ? T(topics[0]) : '');
     const preview = clPlainPreview(previewRaw);
-    const hasMore = entries.length > DEFAULT_SHOW;
-    const moreCount = entries.length - DEFAULT_SHOW;
-    const entriesHtml = entries.length
-      ? '<ul class="cl-list">' + entries.map((e, eIdx) => (
-          '<li class="cl-entry' + (hasMore && eIdx >= DEFAULT_SHOW ? ' is-extra' : '') + '">'
-          + '<span class="cl-cat ' + e.cat.cls + '">' + esc(T(e.cat.label)) + '</span>'
-          + '<div class="cl-entry-main">'
-          + '<div class="cl-entry-head">'
-          + '<span class="cl-entry-title">' + clRenderInline(e.title) + '</span>'
-          + (e.ref ? '<span class="cl-entry-ref">' + esc(e.ref) + '</span>' : '')
-          + '</div>'
-          + (e.desc
-            ? '<div class="cl-entry-desc' + (e.isLong ? ' is-clamped' : '') + '">' + clRenderInline(e.desc) + '</div>'
-              + (e.isLong ? '<button type="button" class="cl-entry-toggle" data-cl-expand="0">' + esc(T('展开全文')) + '</button>' : '')
-            : '')
-          + '</div>'
-          + '</li>'
-        )).join('') + '</ul>'
-        + (hasMore ? '<button type="button" class="cl-more-btn" data-cl-more="' + moreCount + '">' + esc(T('展开其余 {n} 条').replace('{n}', String(moreCount))) + '</button>' : '')
-      : '';
-    const countLabel = entries.length ? T('共 {n} 条').replace('{n}', String(entries.length)) : '';
+    const countLabel = totalEntries ? T('共 {n} 条').replace('{n}', String(totalEntries)) : '';
     return '<section class="cl-ver' + (isLatest ? ' is-open' : '') + '" data-cl-ver="' + esc(ver) + '">'
       + '<button type="button" class="cl-ver-head" aria-expanded="' + (isLatest ? 'true' : 'false') + '">'
       + '<div class="cl-ver-main">'
@@ -9931,8 +10002,8 @@ function clRenderSections(r) {
       + '</button>'
       + '<div class="cl-ver-body">'
       + (s.theme ? '<div class="cl-theme">' + clRenderInline(s.theme) + '</div>' : '')
-      + (topics.length ? '<div class="cl-topics">' + topics.map((t) => '<span class="cl-topic">' + clRenderInline(T(t)) + '</span>').join('') + '</div>' : '')
-      + entriesHtml
+      + (!hasStructuredGroups && topics.length ? '<div class="cl-topics">' + topics.map((t) => '<span class="cl-topic">' + clRenderInline(T(t)) + '</span>').join('') + '</div>' : '')
+      + bodyListHtml
       + '</div>'
       + '</section>';
   }).join('');

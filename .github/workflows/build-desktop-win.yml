@@ -20,40 +20,21 @@ jobs:
         id: changelog
         shell: bash
         run: |
+          set -euo pipefail
           VERSION="${GITHUB_REF_NAME#v}"
-          # 提取 CHANGELOG.md 中当前版本的内容
-          NOTES=$(awk "/^## \[${VERSION}\]/{found=1; next} found && /^## \[/{exit} found{print}" CHANGELOG.md)
-          if [ -z "$NOTES" ]; then
-            NOTES="CreditDaddy ${GITHUB_REF_NAME}: Qoder / WorkBuddy / ZCode 多账号管理与每日积分自动签到."
-          fi
-          # 写入多行输出。对齐 v1.2.0 起的 release note 完整架构：
-          #   `## vX.Y.Z` 标题 + 主题行（写在 CHANGELOG 段落开头，随提取带上）+
-          #   CHANGELOG 正文 + 安装渠道表 + 校验和说明 + Full Changelog 对比链接
           git fetch --tags --force origin 2>/dev/null || true
           PREV_TAG=$(git tag --sort=-v:refname | grep -vx "${GITHUB_REF_NAME}" | head -1 || true)
+          # 统一走 scripts/extract-release-notes.js：优先提取 <!-- release-summary:start/end --> 聚类精简版，
+          # 老版本无标记时自动回退完整段落；底部自动附完整 CHANGELOG 链接、安装渠道与校验和。
+          DELIM="EOF_$(date +%s%N)"
           {
-            echo "notes<<EOF"
-            echo "## ${GITHUB_REF_NAME}"
-            echo
-            echo "$NOTES"
-            echo
-            echo "完整开发明细见 [CHANGELOG.md](https://github.com/$GITHUB_REPOSITORY/blob/${GITHUB_REF_NAME}/CHANGELOG.md)（本版本完整段落与历史沿革）。"
-            echo
-            echo "## 📦 安装"
-            echo
-            echo "| 渠道 | 说明 |"
-            echo "| --- | --- |"
-            echo "| fnOS / NAS | \`CreditDaddy-FnOS-${VERSION}-x86.fpk\` / \`CreditDaddy-FnOS-${VERSION}-arm.fpk\`(新标签页)、\`CreditDaddy-FnOS-Window-${VERSION}-*.fpk\`(桌面多窗口),在飞牛应用中心安装 |"
-            echo "| Windows | \`CreditDaddy-Win-Setup-${VERSION}.exe\`(推荐,支持应用内检查更新) |"
-            echo "| macOS | \`CreditDaddy-Mac-Setup-${VERSION}-arm64.dmg\`(Apple 芯片)/ \`CreditDaddy-Mac-Setup-${VERSION}-x64.dmg\`(Intel),未公证,首次右键打开 |"
-            echo "| npm 离线包 | \`creditdaddy-${VERSION}.tgz\`（\`npm i -g ./creditdaddy-${VERSION}.tgz\`，需 Node.js ≥ 22.5） |"
-            echo
-            echo "校验和见 [SHA256SUMS-desktop.txt](https://github.com/$GITHUB_REPOSITORY/releases/download/${GITHUB_REF_NAME}/SHA256SUMS-desktop.txt) / [SHA256SUMS-fpk.txt](https://github.com/$GITHUB_REPOSITORY/releases/download/${GITHUB_REF_NAME}/SHA256SUMS-fpk.txt) / [SHA256SUMS-mac.txt](https://github.com/$GITHUB_REPOSITORY/releases/download/${GITHUB_REF_NAME}/SHA256SUMS-mac.txt) / [creditdaddy-${VERSION}.tgz.sha256](https://github.com/$GITHUB_REPOSITORY/releases/download/${GITHUB_REF_NAME}/creditdaddy-${VERSION}.tgz.sha256)。"
-            if [ -n "$PREV_TAG" ]; then
-              echo
-              echo "Full Changelog: https://github.com/$GITHUB_REPOSITORY/compare/${PREV_TAG}...${GITHUB_REF_NAME}"
-            fi
-            echo "EOF"
+            echo "notes<<${DELIM}"
+            node scripts/extract-release-notes.js \
+              --version "$VERSION" \
+              --tag "${GITHUB_REF_NAME}" \
+              --repo "$GITHUB_REPOSITORY" \
+              --prev-tag "$PREV_TAG"
+            echo "${DELIM}"
           } >> "$GITHUB_OUTPUT"
 
       - name: Create or update release

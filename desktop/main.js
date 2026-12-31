@@ -1926,28 +1926,113 @@ function attachShellContextMenu(target) {
 function registerAuthWindowIpc() {
   const load = loadServerModule;
   ipcMain.handle('app-restart', () => { restartApp(); return { ok: true }; });
-  // 简要更新日志：优先在线拉 GitHub Releases（列表 API 的 body 即发布时从 CHANGELOG 提取的
-  // 本版段落，主题行 + 板块标题俱在）——线上改文案免重装立刻可见；抓取失败（离线 / API
-  // 限流）回落解析随包 CHANGELOG.md，小窗永不空白。面板展示口径不变（每个版本 = 主题行 + 板块标题）。
-  ipcMain.handle('changelog-brief', async () => {
-    const parseBody = (tag, body, publishedAt) => {
-      // release body 的提取段不含 CHANGELOG 标题行里的日期（awk 从标题下一行起收），日期取 API published_at
-      const sec = { version: String(tag).replace(/^v/i, ''), date: String(publishedAt || '').slice(0, 10), theme: '', topics: [], entries: [] };
-      for (const raw of String(body).split('\n')) {
-        const line = raw.trim();
-        if (!sec.theme && line.startsWith('>')) sec.theme = line.replace(/^>+\s?/, '');
-        // 「本版主题:**…**」格式（1.5.1 起）不是引用行，在线路径也要认——此前只有本地回落解析它，
-        // 在线拉到的 1.5.1 条目只剩标题没有主题（面板截图反馈）。全角/半角冒号都兼容。
-        // 双语主题（2026-10-21 起）：「本版主题: … / Theme: …」同行双语，整行进主题位，
-        // 英文用户读 '/ Theme: …' 后半段；解析不拆分，展示由 strip 去粗体标记。
-        else if (!sec.theme && /^本版主题[:：]/.test(line)) sec.theme = line.replace(/^本版主题[:：]\s?/, '');
-        else if (line.startsWith('### ')) sec.topics.push(line.slice(4).trim());
-        // 纯条目行（1.7.x 起 CHANGELOG 段落是「- **标题**：长描述」形态，无主题行无 ### 板块）——
-        // 整行收进 entries，面板摘要才有内容可显（截断在渲染端）
-        else if (line.startsWith('- ')) sec.entries.push(line.slice(2));
-      }
-      return sec;
+  // 简要更新日志：优先在线拉 GitHub Releases（列表 API 的 body 为聚类精简版 Release Note），
+  // 失败回落解析随包 CHANGELOG[.<lang>].md；统一解析函数同时兼容新结构（release-summary 与
+  // 三级类型标题 × 四级模块分组）与老版本平铺条目，并避免摘要与明细重复展示。
+  const SUMMARY_START_RE = /^<!--\s*release-summary:start\s*-->$/i;
+  const SUMMARY_END_RE = /^<!--\s*release-summary:end\s*-->$/i;
+  const DETAIL_LABEL_RE = /^\*\*(?:完整变更明细|完整开发明细|Full changelog details|Full details|詳細変更一覧|상세 변경 내역)\*\*$/i;
+  const RELEASE_FOOTER_RE = /^(?:完整变更明细|完整开发明细|Full changelog details|Full Changelog:|校验和[：:]|Checksums[：:]|##\s+)/i;
+  const parseChangelogLines = (lines, seed, opts = {}) => {
+    const isRelease = opts.source === 'release';
+    const sec = {
+      version: String(seed.version || '').replace(/^v/i, ''),
+      date: String(seed.date || ''),
+      theme: '',
+      topics: [],
+      entries: [],
+      groups: [],
     };
+    let inSummary = false;
+    let curGroup = null;
+    let curSub = null;
+    const ensureGroup = () => {
+      if (!curGroup) { curGroup = { title: '', subgroups: [] }; sec.groups.push(curGroup); }
+      return curGroup;
+    };
+    const ensureSub = () => {
+      const g = ensureGroup();
+      if (!curSub || !g.subgroups.includes(curSub)) { curSub = { title: '', entries: [] }; g.subgroups.push(curSub); }
+      return curSub;
+    };
+    const pickTheme = (line) => {
+      if (sec.theme) return false;
+      if (line.startsWith('>')) {
+        const t = line.replace(/^>+\s?/, '').trim();
+        if (t) { sec.theme = t; return true; }
+        return false;
+      }
+      if (/^本版主题[:：]/.test(line)) { sec.theme = line.replace(/^本版主题[:：]\s?/, '').trim(); return true; }
+      if (/^Theme[:：]/i.test(line)) { sec.theme = line.replace(/^Theme[:：]\s?/i, '').trim(); return true; }
+      if (/^主题[:：]/.test(line)) { sec.theme = line.replace(/^主题[:：]\s?/, '').trim(); return true; }
+      return false;
+    };
+    for (const raw of lines) {
+      const line = String(raw || '').trim();
+      if (!line) continue;
+      if (SUMMARY_START_RE.test(line)) { inSummary = true; continue; }
+      if (SUMMARY_END_RE.test(line)) { inSummary = false; continue; }
+      if (/^<!--.*-->$/.test(line)) continue;
+      if (isRelease && (RELEASE_FOOTER_RE.test(line) && !(sec.theme === '' && sec.groups.length === 0 && sec.entries.length === 0 && /^##\s+v?\d/i.test(line)))) {
+        if (/^##\s+v?\d/i.test(line)) continue;
+        break;
+      }
+      if (inSummary && !isRelease) {
+        pickTheme(line);
+        continue;
+      }
+      if (/^---+$/.test(line) || DETAIL_LABEL_RE.test(line)) continue;
+      if (pickTheme(line)) continue;
+      if (line.startsWith('>')) continue;
+      if (line.startsWith('### ')) {
+        const title = line.slice(4).trim();
+        if (title) {
+          sec.topics.push(title);
+          curGroup = { title, subgroups: [] };
+          curSub = null;
+          sec.groups.push(curGroup);
+        }
+        continue;
+      }
+      if (line.startsWith('#### ')) {
+        const subTitle = line.slice(5).trim();
+        if (subTitle) {
+          const g = ensureGroup();
+          curSub = { title: subTitle, entries: [] };
+          g.subgroups.push(curSub);
+        }
+        continue;
+      }
+      if (line.startsWith('- ')) {
+        const item = line.slice(2).trim();
+        if (!item) continue;
+        sec.entries.push(item);
+        ensureSub().entries.push(item);
+      }
+    }
+    sec.groups = sec.groups
+      .map((g) => ({ title: g.title, subgroups: g.subgroups.filter((sg) => sg.entries.length > 0) }))
+      .filter((g) => g.subgroups.length > 0);
+    return sec;
+  };
+  const parseMdSections = (md) => {
+    const blocks = [];
+    for (const raw of String(md || '').replace(/\r\n/g, '\n').split('\n')) {
+      const h = /^##\s*\[([^\]]+)\](?:\s*\(([^)]+)\))?/.exec(raw.trim());
+      if (h) {
+        blocks.push({ version: h[1].replace(/^v/i, ''), date: h[2] || '', lines: [] });
+        continue;
+      }
+      if (blocks.length) blocks[blocks.length - 1].lines.push(raw);
+    }
+    return blocks.map((b) => parseChangelogLines(b.lines, { version: b.version, date: b.date }, { source: 'file' }));
+  };
+  ipcMain.handle('changelog-brief', async () => {
+    const parseBody = (tag, body, publishedAt) => parseChangelogLines(
+      String(body || '').replace(/\r\n/g, '\n').split('\n'),
+      { version: String(tag).replace(/^v/i, ''), date: String(publishedAt || '').slice(0, 10) },
+      { source: 'release' },
+    );
     // 多语目录（2026-10-21）：按面板语言拉对应语言文件——
     //   在线：优先 raw.githubusercontent 按 tag 拉 CHANGELOG.<lang>.md（v1.6.0 起提供 en；逐版翻译，
     //   老版本在 en 文件里给一行指引回落主文件），404/超时回落 Releases API body（简中主文）。
@@ -1961,22 +2046,6 @@ function registerAuthWindowIpc() {
       const m = /^https?:\/\/github\.com\/([^/]+)\/([^/#?]+)/.exec(daemonInfo.homepage || DEFAULT_HOMEPAGE);
       if (!m) throw new Error(Tt('无法从项目主页识别 GitHub 仓库'));
       const repo = m[1] + '/' + m[2].replace(/\.git$/, '');
-      const parseMdSections = (md) => {
-        const sections = [];
-        for (const raw of String(md).split('\n')) {
-          const h = /^##\s*\[([^\]]+)\](?:\s*\(([^)]+)\))?/.exec(raw.trim());
-          if (h) { sections.push({ version: h[1].replace(/^v/i, ''), date: h[2] || '', theme: '', topics: [], entries: [] }); continue; }
-          const s = sections[sections.length - 1];
-          if (!s) continue;
-          const line = raw.trim();
-          if (!s.theme && line.startsWith('本版主题:')) s.theme = line.slice(5).trim();
-          else if (!s.theme && /^Theme[:：]/.test(line)) s.theme = line.replace(/^Theme[:：]\s?/, '');
-          else if (!s.theme && /^主题[:：]/.test(line)) s.theme = line.replace(/^主题[:：]\s?/, '');
-          else if (line.startsWith('### ')) s.topics.push(line.slice(4).trim());
-          else if (line.startsWith('- ')) s.entries.push(line.slice(2));
-        }
-        return sections;
-      };
       if (briefLang) {
         // 按 tag 逐个拉对应语言文件（前 6 个版本）；某个 tag 没有该语言文件就回落该版 releases body
         try {
@@ -2017,20 +2086,7 @@ function registerAuthWindowIpc() {
         let md;
         try { md = fs.readFileSync(langFile('CHANGELOG.md'), 'utf8'); }
         catch { md = fs.readFileSync(path.join(serverRoot, 'CHANGELOG.md'), 'utf8'); }
-        const sections = [];
-        for (const raw of String(md).split('\n')) {
-          const h = /^##\s*\[([^\]]+)\](?:\s*\(([^)]+)\))?/.exec(raw.trim());
-          if (h) { sections.push({ version: h[1].replace(/^v/i, ''), date: h[2] || '', theme: '', topics: [], entries: [] }); continue; }
-          const s = sections[sections.length - 1];
-          if (!s) continue;
-          const line = raw.trim();
-          if (!s.theme && line.startsWith('本版主题:')) s.theme = line.slice(5).trim();
-          // 双语主题（2026-10-21 起）：'本版主题: … / Theme: …' 整行入主题位
-          else if (!s.theme && /^本版主题[:：]/.test(line)) s.theme = line.replace(/^本版主题[:：]\s?/, '');
-          else if (line.startsWith('### ')) s.topics.push(line.slice(4).trim());
-          else if (line.startsWith('- ')) s.entries.push(line.slice(2));
-        }
-        return { ok: true, sections: sections.slice(0, 6) };
+        return { ok: true, sections: parseMdSections(md).slice(0, 6) };
       } catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
     }
   });

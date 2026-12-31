@@ -2,54 +2,142 @@
 
 本文件为 CreditDaddy 完整开发与版本变更日志，按版本从上往下排列。
 
+<!--
+发版记录格式约定（自 v1.9.0 起）：
+1. 每个正式版段落（`## [X.Y.Z] (YYYY-MM-DD)`）顶部放 `<!-- release-summary:start -->` ... `<!-- release-summary:end -->`：
+   - 仅包含「1 段核心摘要 + 4~6 个模块聚类（每模块 1~3 条概括要点）」，总长约 1 屏，供 `scripts/extract-release-notes.js` 自动生成精简版 GitHub Release Note。
+   - 底部链接、安装表、校验和与 compare 链接由提取脚本统一附加，勿手写重复。
+2. 摘要标记下方用 `---` 与 `**完整变更明细**` 分隔，再按「类型（`###`）× 模块（`####`）」分层记录完整事实：
+   - 类型：`新增` / `优化` / `修复` / `安全与稳定性` / `下架与变更`
+   - 模块（按需选用）：`界面与弹窗` / `账号与显示管理` / `渠道适配` / `同步、备份与公告` / `桌面端、fnOS 与打包` / `发布链路、词典与文档`
+   - 同一模块的细碎改动可合并精炼措辞，但保留关键行为变更、issue 号与受影响文件/接口。
+3. 四语文件（CHANGELOG.md / CHANGELOG.en.md / CHANGELOG.ja.md / CHANGELOG.ko.md）保持结构一致。
+-->
+
 ---
 
 ## [Unreleased]
 
 ## [1.9.0] (2026-12-31)
-- **豆包每日签到奖励文案与缺省兜底调整为 +200 额度**：按当前实际发放口径将 `src/cookieSites.js`、`src/doubaoClient.js`、`src/providers.js` 及四语词典中的豆包每日签到提示与缺省兜底从 `400` 调整为 `200`（上游实际返回 `reward_amount` 时仍以上游为准）。
-- **WebDAV 自动备份并发覆盖修复与 2027 新年快乐公告**：修复 `src/webdavBackup.js` 中 `saveWebdavConfig` / `backupToWebdav` / `runScheduledWebdavBackup` / `resyncWebdavAutoBackupScheduler` 在网络上传（最长 180 秒）期间整对象回写旧快照导致「已删自动备份口令复活」或覆盖新配置的问题，统一改为 `withSettings()` 字段级合并（并发切换目标 URL 时也不误写新目标的 `lastBackupAt`），并补并发回归测试（`test/webdav.test.js`）。`announcements.json` 顶部新增 `2026-12-31` 跨年 / 2027 新年快乐公告（保留既有 10 条公告不变），并补齐 `mergeFeeds` 保留随包 `pinned` 标记。
-- **全量弹窗视觉统一、公告弹窗排版与豆包额度解析修复**：① 全部模态弹窗统一迁入 `ap-mask` / `ap-modal` 视觉规范（清零旧 `.mask` 残留）；② 优化公告弹窗排版可读性与 3 个逻辑修复；③ 豆包 `fetchDoubaoQuotaBalance` 支持千分位逗号金额字符串（`parseDoubaoAmount`，如 `"1,366"`）与过期明细过滤、补重探提示兜底（补 `test/doubao.test.js` 用例）；④ 网页会话槽上限从 6 扩展到 9（默认展示 5 个，可手动添加会话槽至 9）。
-- **账号管理弹窗改造与移除已下线 ZCode 的 10R 推送入口**：账号管理弹窗升级为紧凑清单表格 + 筛选胶囊 + Tab 拆分，修复保存时静默覆盖未显示渠道配置的问题；移除 ZCode 向 10Router 的账号推送与同步映射（保留本地 ZCode 账号管理、切换账号、活动领取与额度查询）。
-- **设置弹窗 3 Tab 重构、网页会话排序与离线 npm 包 CI**：① 设置弹窗重构为 3 Tab 方案 A（紧凑摘要行 + 5 项新设置 + 二级子弹窗）；② 网页会话显示管理支持拖动与键盘排序并双向联动；③ 移除在线 `publish-npm.yml`，改用离线 `.tgz` 打包校验 workflow（`build-npm-pack.yml`），同步收口 `build-desktop-win.yml`、`release-check.sh`、`DEPLOY.md` 与 `README.md` 中的旧 `npm publish` / `npm i -g` 与 `Node ≥ 20` 文案（统一更新为离线 `.tgz` 与 `Node.js ≥ 22.5`）。
-- **修复连续导入多个手机号账号时第二个卡在「登录中…」（issue #93）**：`src/panel.html` 中 Loomy 与 AutoClaw 两条短信直登处理逻辑（`btn-loomy-login` / `btn-ac-login`）此前只在 `catch` 分支恢复按钮状态，成功路径未复位，导致同会话连续导入第 2 个手机号时按钮一直禁用显示「登录中…」。现统一移入 `finally` 块复位按钮（与微信扫码 `doLoomyWechatLogin` 同口径），并在 Loomy 登录成功后清空 `loomyMsgId` 与两处倒计时计数；补可执行回归用例 `test/loomy.test.js`。
-- **CodeBuddy 国际版浏览器登录与账号合并边界修复（issue #92）**：`workbuddyAuth.js` / `authDevice.js` / `panel.html` 新增 `codebuddy-intl` 浏览器登录入口（走 `www.codebuddy.ai`、`platform=ide`，标记 `meta.codebuddyIdeFlavor = 'intl'`），原生下拉框补主题配色与毛玻璃实色兜底；同时修复 `accounts.js` 的 `refreshExisting` 边界——重登或重导 WorkBuddy（非 IDE）时自动清理旧 `codebuddyIdeFlavor` / `cbIdeSession`，换新 token 未带原生快照时清掉过期 `cbIdeSession`（防止切换写回旧凭据）。补回归用例 `test/smoke.test.js`。
-- **WorkBuddy 国际版签到统计口径同步与残留清理**：`panel.html` WorkBuddy 页头「今日已领」改为合并统计国内与国际版（`workbuddy-intl` 自 1.8.9 已恢复每日签到）；同步更新 `README.md` 与 `providers.js` 旧说明；清理四语词典 2 条已下架 ZCode 3012 的占位符不匹配孤儿词条（译文多出 `{label}`）；修复 `test/doubao.test.js` 尾随空格；`announcements.json` 补 `1.9.0` 正式版发布公告并微调小浣熊验证描述。
-- **仪表盘总览卡片按内容配宽并隐藏重复调度胶囊（1.9.0-test.36 / test.37）**：优化总览 hero 卡片为标题旁小胶囊与紧凑 3 列分格（按内容配宽），仪表盘视图下隐藏顶栏重复的调度胶囊与分隔线；补视觉守卫断言。
-- **工具栏与备份按钮顺序、账号卡片排序、聚合菜单重组与 WorkBuddy 筛选器精简（1.9.0-test.34 / test.35）**：重组右上角聚合菜单并在仪表盘总览新增「管理显示」入口；调整工具栏导入/导出与备份按钮顺序；收口账号卡片手动排序与重置入口；精简 WorkBuddy 筛选器仅保留国内/国际。
+
+<!-- release-summary:start -->
+> CreditDaddy v1.9.0 围绕「全量视觉统一、账号与网页会话体验升级、渠道适配、安全加固与风险接口下架」完成一次大版本收口：全部弹窗统一 `ap-modal` 视觉规范并扩充至 9 套主题，重构设置与账号管理，补齐 LobsterAI 用量导入、DeepSeek 与 CodeBuddy 国际版支持，正式下架高封号风险的 ZCode 体验包代理接口，并落地 2026-12 全量安全审查修复。
+>
+> *English TL;DR: v1.9.0 unifies all modals with 9 themes, redesigns Settings & Account Manager, adds LobsterAI usage import / DeepSeek balance / CodeBuddy Intl sign-in, fixes Xiaohuanxiong/Doubao/WebDAV issues, completes the 2026-12 security hardening pass, retires the ZCode trial-pack proxy endpoint, and switches npm delivery to offline `.tgz` (Node.js ≥ 22.5).*
+
+### 界面与主题
+- **悬浮胶囊与 9 套主题**：统一全量 `ap-mask` / `ap-modal` 弹窗规范与验证码窗外壳，新增 Gruvbox / Nord / Dracula / 玻璃浅深等 9 套主题与「跟随系统」小开关，重绘外观弹窗并优化公告分层与折叠。
+- **面板布局收口**：设置弹窗重构为 3 Tab 紧凑摘要行，聚合菜单、总览卡片、工具栏与首次启动组件引导全面精简，清除冗余状态芯片。
+
+### 账号与显示管理
+- **账号管理与网页会话**：账号管理升级为紧凑表格、筛选胶囊与 Tab 拆分并修复保存覆盖；网页会话支持拖动/键盘排序、双向联动与 9 槽位扩展；修复隐藏产品线升级后复活与连续手机号登录卡死（issue #93）。
+- **客户端生态与 ZCode 4.0**：新增 LobsterAI / Antigravity / 小浣熊探测与打开 IPC，支持 ZCode 4.0 身份级去重与 `4.0` 标签，补齐 CodeBuddy 国际版浏览器登录（issue #92）。
+
+### 渠道与签到适配
+- **小浣熊与豆包**：新增小浣熊每日定时签到、跟进上游三处接口改动并根除重复滑块；豆包改读可用余额（issue #90）、补防风控冷却（issue #89）与千分位解析，签到奖励兜底对齐 `+200`。
+- **用量与余额扩展**：接入 LobsterAI 本地库用量导入（`SOURCES_VERSION=7`）与 DeepSeek 余额/10Router 推送，完善 Token Harbor 免费额度与 WorkBuddy 国际版签到统计。
+
+### 同步、备份与安全
+- **WebDAV 并发修复**：全链路改用 `withSettings()` 字段级合并，防止长上传期间已删口令复活或配置覆盖。
+- **2026-12 安全加固**：口令下限提至 8 位、异步 scrypt + 缓存、CSP/nosniff、IPv6 /64 限流、更新校验和强校验、systemd 沙箱及 CI SHA 固定。
+
+### 下架与发布调整
+- **风险接口下架**：正式下架 ZCode 体验包本地补全代理接口并移除 ZCode → 10Router 账号推送入口（本地账号管理、切换、领取与额度查询保留）。
+- **离线 npm 与公告**：在线 `publish-npm.yml` 替换为离线 `.tgz` 打包校验（需 Node.js ≥ 22.5）；合并在线与随包公告防覆盖，置顶 2027 新年与 1.9.0 公告。
+<!-- release-summary:end -->
+
+---
+
+**完整变更明细**
+
+### 新增
+
+#### 界面与弹窗
+- **移植 10Router 其余五套主题（1.9.0-test.8）**：外观档位从 4 档扩到 9 档，补齐 Gruvbox（复古暖棕）/ Nord（极地蓝）/ Dracula（紫粉夜）/ 玻璃浅 / 玻璃深；仅移植语义色变量，玻璃双主题带光斑场景层与 `backdrop-filter`，其余主题零滤镜开销；四语词典 +10（3129 keys），视觉守卫补九档断言。
+- **「跟随系统」小开关（1.9.0-test.10）**：去掉独立「跟随系统」主题档，改用顶部开关（`qd_follow_system`）；开启后默认组在亮/暗、毛玻璃组在玻璃浅/深间各自跟随系统，4 套预设配色保持固定皮肤；系统深浅变化时实时重算；四语词典 +1（3132 keys）。
+- **首次启动组件引导（1.9.0-test.6）**：首次启动弹出一次「选择你要使用的产品线」引导，支持逐项勾选与「恢复默认」，写入 `qd_hidden_components` + `qd_comp_onboarded`（与右上角组件设置同源）；老装机既有偏好不动；四语词典 +4。
+- **验证码窗独立页面与统一视觉（1.9.0-test.15）**：阿里云滑块验证窗从白底 `data:` 页迁至 `desktop/captcha-window.html`，沿用面板 tokens 与 8 套主题，通过 `ui:theme` 同步主题（未推过按系统深浅回退，底色同步防闪白）；宽度 460 自适应内容高度；新增 `test/ui-captcha-window-visual.test.js`（7 条）并完成 8 套主题实拍验证。
+
+#### 账号与显示管理
+- **网页会话排序与 9 槽位扩展**：网页会话显示管理支持拖动与键盘排序并双向联动；会话槽上限从 6 扩展到 9（默认展示 5 个，可手动添加至 9）。
+- **ZCode 4.0 新版凭据 `4.0` 标签（1.9.0-test.25）**：识别 `enc:v2:os`（4.0 OS Keyring 加密）经 `store.zcodeV4` 下发，账号卡 / 待处理 / 领取记录 / 扫描候选统一在渠道徽章旁补 `4.0` 标签（与渠道正交，3.x 不标）。
+- **桌面客户端探测与打开 IPC**：新增 `lobsteraiLocal.js`、`antigravityLocal.js`、`xiaohuanxiongLocal.js` 探测模块与桌面壳 `open-*-client` IPC，补齐运行态呼吸灯与打开客户端入口。
+- **CodeBuddy 国际版浏览器登录入口（issue #92）**：`workbuddyAuth.js` / `authDevice.js` / `panel.html` 新增 `codebuddy-intl` 登录入口（走 `www.codebuddy.ai`、`platform=ide`，标记 `meta.codebuddyIdeFlavor = 'intl'`）；补回归用例 `test/smoke.test.js`。
+
+#### 渠道适配
+- **办公小浣熊每日定时签到（1.9.0-test.1）**：页头新增「每日定时」按钮，到点由桌面端静默验证、必要时弹窗滑块；一天仅触发一次，错过 1 小时内补跑；计划落 `zcode-net.json` 的 `xhxPlan` 段，独立于 ZCode 计划与全局自动签到轮（无验证码通道的 NAS/CLI 环境到点提示去桌面版或手动领取）；新增 `test/xiaohuanxiong-daily-plan.test.js`。
 - **LobsterAI 桌面端本地库用量导入（`SOURCES_VERSION=7`）**：`usageSync.js` 新增 `lobsterai` 用量来源（只读快照读取 `lobsterai.sqlite` 的 `cowork_messages`，仅同步 `status='settled'` 且过 1 小时结算窗的官方轮次，按 `traceId` 去重、不碰凭据、积分不冒充美元写入）。
-- **LobsterAI / Antigravity / 办公小浣熊客户端探测与打开 IPC**：新增 `lobsteraiLocal.js`、`antigravityLocal.js`、`xiaohuanxiongLocal.js` 探测模块与桌面壳 `open-*-client` IPC，补齐运行态呼吸灯与打开客户端入口。
-- **产品线开关升级为居中模态窗、统一「网页会话」文案并补齐 QwenWork 全主题图标（1.9.0-test.33）**：产品线显隐开关升级为方案 B 大尺寸居中模态窗，全局统一「网页会话」命名，补齐 QwenWork 全主题图标。
-- **网页会话页下线小浣熊并接入 DeepSeek 余额与 10Router 推送（1.9.0-test.31 / test.32）**：网页会话页移除小浣熊卡片（保留独立产品页），接入 DeepSeek 开放平台 `userToken` 余额读取与 10Router 推送（负余额兼容、赠送余额为 0 不推送 `Bonus` 明细），降低网页会话子卡片字色明度并将隐藏徽标改为灰色。
-- **网页会话紧凑卡片、显隐管理弹窗与 8 站点官方图标三处同步（1.9.0-test.30）**：重构网页会话页为紧凑卡片并支持显隐管理弹窗，8 个站点官方图标同步落盘到 `src/assets/providers/`、`src/prodIcons.json` 与 `src/panel.html`。
-- **整合会话池弹窗层级、Token Harbor 免费额度与全局代理状态（1.9.0-test.29）**：修复会话池弹窗层级、完善 Token Harbor 免费额度解析与展示、优化全局代理生效状态展示。
-- **ZCode / Qoder 版本兜底更新与豆包轮签防风控停顿冷却（issue #89，1.9.0-test.27 / test.28）**：更新 ZCode / Qoder 客户端版本兜底，豆包签到奖励文案与兜底更新至 400 额度并补齐轮签防风控停顿与冷却，风控暂停在签到汇总中单独计数。
-- **安全加固：2026-12 全量代码审查修复**：① 面板访问密码 / 导出 / WebDAV 备份口令下限 4 → 8 位（fnOS 安装向导与「应用设置」同步；旧版 4 位口令的导出包仍可导入，KDF 参数不变）；② 鉴权热路径改异步 scrypt + 已验证密钥指纹缓存，不再每个请求同步 `scryptSync` 阻塞事件循环；③ 面板响应加 `Content-Security-Policy`（脚本仅限自身内联与阿里云验证码 SDK）与 `X-Content-Type-Options: nosniff`（API 响应同）；④ 面板密码试错与 10Router 外配额刷新回调的限流键按 IPv6 /64 归并，换地址绕不过；⑤ fnOS：健康检查把 401 视为存活（设了面板内密码时启动不再空等 30 秒）、stop / restart 改按 pid 文件 + `daemon.json` 兜底、「应用设置」里改密码后清掉面板内旧哈希使其真正生效、向导许可页改为 AGPL-3.0、fpk 内附 LICENSE；⑥ 桌面自更新兜底通道取不到 `SHA256SUMS-desktop.txt` 校验和即放弃安装（此前会跳过校验直接装）；⑦ Linux systemd 单元加进程沙箱（`NoNewPrivileges` / `ProtectSystem=full` / `PrivateTmp` 等），过期告警与文档同步修正；⑧ 发布链路：桌面与 fpk 两条 CI 暂存统一走 `scripts/stage-bundle.js`，GitHub Actions 全部钉到 commit SHA，`src/loomyWechat.test.js` 移入 `test/`（不再随包分发）；新增 12 条回归测试。
-- **合并双线 1.9.0-test.25 修复并统一出包（1.9.0-test.26）**：修复此前豆包额度修复（`ccf1741e`）误基于旧 `main`（`2e4b81e1`）分叉构建导致 `1.9.0-test.1~24`（含 ZCode 体验包代理接口下架）回退的问题。现将 T-459（ZCode 体验包接口下架 + 导入/导出图标 + 公告/捐赠弹窗主题与折叠 + 组合菜单布局）、T-465（ZCode 4.0 切旧版身份去重与 4.0 标签）及 T-464（豆包体验额度改读 `quota_balance/detail` 可用余额，issue #90）全部整合至同一条干净分支，三处版本号统一递增至 `1.9.0-test.26`。
-- **公告弹窗底部空白收紧 + 组合菜单「关于」区布局优化（1.9.0-test.24）**：① 公告弹窗改随内容自适应高度、封顶 `min(680px, calc(100vh - 72px))`（展开超长时仅内容区滚动），裁切预算按封顶高度扣标题/操作栏与「更多」按钮算，默认态不再留大片空白；实测 1280×900 默认 4 条 + 更多（5 条），窗体 584px、无滚动条；② 组合菜单「关于」区四项（项目主页 / 飞书交流群 / 提交 Issue / 重启 CreditDaddy）统一 2×2 双列网格，重启独占整行铺满并加淡红危险底色，不再有「提交 Issue」单列留下的空格；③ 视觉守卫补对应断言。
-- **公告弹窗分层修正 + 默认只显示窗体装得下的条目，底部「更多」展开（1.9.0-test.23）**：① 弹窗与虚化主窗体分层：`.ap-modal` 基础规则此前排在主窗 `.modal` 之前被 `background: var(--surface)` 覆盖，且公告/捐赠遮罩没有毛玻璃；现移到 `.modal` 之后，三个弹窗统一 `ap-mask`（4px 毛玻璃 + 主题遮罩色），玻璃主题 `--ap-bg` 抬到 .92 / .94，玻璃态 info 公告卡改 `--ap-card-bg`；② 公告默认折叠：窗体固定高度（`min(680px, calc(100vh - 72px))`），按实测卡片高度裁切可见条目，更旧的隐藏，底部给「更多（N 条）」按钮展开 / 收起，每次打开重置为默认折叠；③ 视觉守卫与公告测试补断言，四语词典补「更多（{n} 条）/ 收起」。
-- **公告 / 捐赠弹窗与虚化主窗体分层修正（1.9.0-test.22）**：2026-12-27 用户指出这两个弹窗背景色和虚化后的主窗体一样、不符合逻辑。根因：`.ap-modal` 基础规则排在主窗 `.modal` 之前，被 `background: var(--surface)` 覆盖，且遮罩没有外观弹窗的毛玻璃；同时玻璃主题 `--ap-bg` 透明度（.82 / .86）与主窗体 .panel 太接近。修法：`.ap-modal` 移到 `.modal` 之后（底色 / 圆角 / 浮起投影真正生效），三个弹窗遮罩统一加 `ap-mask`（4px 毛玻璃 + 主题遮罩色），玻璃主题 `--ap-bg` 抬到 .92 / .94，玻璃态 info 公告卡改 `--ap-card-bg`；视觉守卫补「ap-mask + 顺序 + 实底透明度」断言。
-- **公告全局对齐主题 + 随包公告不再被在线源吞掉 + ZCode 接口下架全局收口（1.9.0-test.21）**：① 根因实测：远端 main 的 `announcements.json` 只有 8 条，在线源成功时整份覆盖随包兜底，导致随 1.9.0-test.19 进包的「ZCode 体验包接口已下架」条在面板公告里看不到；`src/announcements.js` 改为在线源与随包按 id 并集（在线源优先、随包独有的新条保留在后），1.9.0-test.20 起的公告/捐赠 `ap-modal` 主题对齐也一并生效；② 全局清点 ZCode 体验包接口残留：删除隐藏的 `ZCODE-GW` 日志标签与映射、10Router 本机说明里的 `zcode-free` 字样、四语词典 5 条孤儿词条、README 里「三个网关 / ZCode 本机网关」旧措辞并补下架说明；③ 公告服务与公告数据补回归用例。
-- **公告与捐赠弹窗底色改为跟外观弹窗同一套主题色（1.9.0-test.20）**：2026-12-27 用户反馈这两个弹窗看起来发灰——它们原来用普通弹窗的 `--surface`，和外观弹窗的 `--ap-bg` 是两套底色；现改为共用 `ap-modal` 类（玻璃浅/深、亮/暗、狂野派、Gruvbox、Nord、Dracula 九个主题下与外观弹窗同色、同圆角、同浮起投影、同入场动效），标题栏拉通并加底边，和外观弹窗头部同一节奏。
-- **ZCode 补全网关区分两类 3012、停用号单独打标退出轮换（1.9.0-test.18）**：2026-12-26 实测上游 3012 有两个语义——旧「不支持此客户端」是客户端指纹问题（test.16 已按 4.2.1 三段 UA + 双段 system 前缀修复），新「你的 Start Plan 因违规使用（例如将其代理到非 ZCode 客户端）已被停用」是**账号级停用**。此前 `formatUpstreamError()` 只读 `message`/`error.message`，漏了上游实际用的 `msg`，日志只剩 `[code:3012]`、中文原因被吞，且一律标「客户端指纹被拒」易误导。现补读 `json.msg`、把 3012 原文保留在日志与 attempts 中；账号级停用单独打标（与 JWT 失效拉黑、额度耗尽区分），退出轮换且不再陪打剩余号，凭据更新后自动解除标记；面板体验包接口弹窗与账号卡显示「已停用」及上游原文。另在弹窗明确告知 Start Plan 禁止代理到非官方客户端，账号级停用只能申诉或换号，改代码无法绕过；降低风险须仅本机使用、关掉局域网开放、减少轮换与并发。同时订正既有误分类：额度被拒但探得剩余额度时记「额度接口瞬时拒绝」而非「额度瞬时拒绝」。
-- **验证码窗 CSP 回归修复：阿里云滑块自 1.9.0-test.15 起必败的根因（1.9.0-test.17）**：test.15 把验证码窗从 data: 白底页换成 `captcha-window.html` 时新加的 CSP 只放行 `o.alicdn.com`，而阿里云 SDK 运行时会从 `g.alicdn.com` / `x.alicdn.com` 动态拉 FeiLin 设备指纹脚本、dynamicJS 滑块组件与样式，还会用 `data:` 字体/图片——全部被拒载（隔离窗口复现 13 处 Refused → SDK 报「Network Error」），静默验证必挂、人工滑块也拉不起来，表现为每次签到都「验证码未通过」。现按 host 放行 `*.alicdn.com`（脚本/样式/图片/连接）并补 `font-src`/`connect-src` 的 `data:`，复验 0 拒载、SDK 组件全部正常加载。同批把小浣熊签到失败提示里的「面板」歧义一并改掉——用户误以为是小浣熊官方客户端的「面板」，现明确为「CreditDaddy 面板的小浣熊页点「立即签到」」，四语词典同步 rekey。
-- **ZCode 补全网关对齐 4.2.1 客户端指纹，修复 GLM-5.4 的 405 [3012]（1.9.0-test.16）**：按 10Router #242 同口径修两处硬校验：① `User-Agent` 固定三段 `ZCode/4.2.1`（四段 PE 版本、三段 4.0.0、`ZCode/unknown` 全被 405/3012 硬拒），不再带 `X-ZCode-App-Version`，也不再受本机版本探测影响；② `system[0..1]` 换成 4.2.1 双段通用提示词前缀（旧 `zcodePlanShape.json` 三段 system 一放上去就 405），调用方原 `system`（string / array）幂等追加在后保留，currentDate 提醒块与 metadata 会话形状不变。同时订正 3012 日志分类：3012 是「不支持此客户端」的指纹拒绝，不是验证码——此前被归成「验证码被拒」并空跑验证码重解与 6 次换号重试，现直接透传上游原文并记「客户端指纹被拒 3012」，3007 仍按验证码处理。新增回归用例钉住 UA/版本头/双段前缀/幂等/3012 不触发验证码。
-- **验证码窗改用 CreditDaddy 统一视觉语言（1.9.0-test.15）**：ZCode 活动领取与办公小浣熊每日签到共用的阿里云滑块验证窗，原来是一张 data: 白底页（系统标题栏 + 裸调度器 + 无主题），和面板搭不上。现改成独立页面 `desktop/captcha-window.html`：同一套 tokens（22px 面板圆角 + 浮起投影 + 胶囊、品牌橙盾牌图标底、黑底主按钮），8 套主题（亮/暗/狂野派/gruvbox/nord/dracula/玻璃浅/玻璃深）全部渲染；静默验证中显示「正在自动验证，通过后会自动继续…」，被风控拦下切到「请按住滑块，拖动到最右边」。主题跟随面板——面板每次应用主题时把生效值推给壳（`ui:theme`），验证码窗开窗时按它渲染（没推过按系统深浅回退，绝不写死白底）。窗口宽度 460 改自适应内容高度，主进程把窗口底色也按主题设好（加载不闪白）；窗口内阿里云挂件仍是官方组件、样式动不了，只统一外壳。新增视觉守卫 `test/ui-captcha-window-visual.test.js`（7 条）+ 8 套主题实拍截图验证。
-- **办公小浣熊签到识别修复：上游三处改动跟上 + 重复滑块根除（1.9.0-test.13）**：2026-12-25 上游悄悄改了三处，签到全线失灵（换号识别不到已登录、已领还弹滑块、一次点击弹两次滑块），全部对着真账号打真接口 + 官网前端 bundle 逐条考古定位：① **登录 cookie 改名**——站点把 IAM JWT 从 `raccoon_token` 改名为 `xhx_token`（且 office 子域已 308 永久跳转到主域 /work/home），现在两个名字都认、登录窗直开主域；② **资格端点搬家**——「今日已领」唯一可靠判据 `/api/web/auth/v1/setting_info` 已 404，新址 `/api/web/office/v3/setting_info`（企业身份走 org/user），且 404 回的是 HTML 不再误判「会话失效」；③ **prepare 语义反转**——上游当天已领时 `prepare` 照样返回 code 0 + 新 claim_token（不再打 1000007），判已领只能靠 setting_info；签到主流程改为 setting_info 预检先行（上游说已领 → 一次 prepare/claim 都不打），并把 `meta.xhxClaim` 落库打通到面板徽章（在官网手动领的那次也能立刻显示「今日已领」）。④ **错误码表对齐官网 bundle 71697 号模块**——`1000204` 实为「今日已领」（此前当成「需验证码」→ 换新验证码再弹一轮滑块，即用户实测的「重复触发滑块」根因），`1000202` 组件不可用、`1000203/1000207` token 过期、`1000205` 处理中，一律终止本轮不再加弹；定时轮被拦下只弹**一次**滑块（用户拍板口径），手动轮可重试一轮。⑤ **验证码窗会话分区改持久复用**——此前每轮 `randomUUID()` 全新分区，阿里云侧匿名 cookie 攒不起来，设备画像每轮都是「全新设备」→ 静默验证必失败、每次都弹人工滑块；现按场景（prefix+sceneId）固定复用 `persist:` 分区，对齐官网「网页和客户端都不会安全验证」的体验。⑥ 修复 1.9.0-test 系列两个连带 bug：滑块没过也被记成「今日已领」导致当天再也领不了（limited 不再记账）；面板 `checkinOne` 的 `r` 声明在 try 块内、签到收尾必抛 ReferenceError，「领取成功后实时刷新余额」从未生效。新增回归 9 条（1000204 不再弹第二次滑块 / setting_info 已领零请求 / 本地快路径零网络 / 污染记忆不挡领 / 定时单弹），四语词典 +10 条。串行全量 923/923。
-- **修 ZCode 4.0 切旧版多出重复账号 + 新版账号打「4.0」标签（1.9.0-test.25）**：2026-12-28 用户反馈 4.0 切旧版账号后条目从 4 个变 6 个。实锤根因：ZCode 4.0 换登录体系后同一登录的身份 ID 从数字（如 11839208）变为 UUID（如 9b5de166-…），而 token `zcode-creds:<userId>` 与 uid 都取自该 ID，旧记录 uid 又常为 null——`store.findDuplicate` 只按 token/uid 查重，于是同一登录在切换防丢号 / 本机导入 / 浏览器登录时被插入第二条。① `zcodeLocal.js` 新增 `zcodeLoginIdentity` / `isSameZcodeLogin` 按「渠道 + 身份（userId / email / username）」认人（解不开凭据就返回 null、绝不误并；zai / zai_cn / bigmodel 不跨渠道合并）；② `accounts.js` 的 `mergeInto` 在 token/uid 查重落空后补身份级查重，并新增幂等的 `dedupeZcodeAccounts`，启动时由 `checkin.startScheduler` 跑一次，把库里已存在的重复登录合并成一条（保留老记录 id / 备注名 / 领取记录，并入最新凭据与 uid）；③ `daemon.js` 本机扫描候选同样按身份判「已导入」，避免再点导入凭空多一条；④ 新版凭据指纹 `enc:v2:os`（4.0 OS Keyring 加密）经 `store.zcodeV4` 下发，面板账号卡 / 待处理 / 领取记录 / 扫描候选统一在渠道徽章旁补「4.0」标签，与渠道正交（4.0 上登国际 / BigModel 号同样标 4.0，3.x 凭据不标）；⑤ 四语词典 +3、回归用例 +4（含旧逻辑必漏判的反向断言）。
-- **下架 ZCode 体验包接口（本地补全代理），并重绘导入 / 导出图标（1.9.0-test.19）**：2026-12-26 实测 ZCode Start Plan 会因「把额度代理到非 ZCode 客户端」直接停用账号（3012「你的 Start Plan 因违规使用…已被停用」），用户拍板下架。① 数据面 `/gateway/zcode/v1/messages`、`/gateway/zcode/v1/models` 与旧别名 `/gateway/v1/messages`、`/v1/messages` 不再注册（404），管理 API `/api/zcode-gateway` 回 410；`zcodeGateway.handleGateway` 恒回 410，不再打上游、不轮换账号；② 面板 ZCode 页头「接口」按钮换成「体验包接口已下架」徽标（点开只有下架说明），网关弹窗的开关 / 局域网 / IP 白名单、账号卡「接口使用中」与「已停用」徽章、10Router 页「体验包接口运行中」行、ZCODE-GW 调用日志标签一并移除；③ 桌面壳去掉备用整链委托 `zcodePlanCompletion` 与旧 `zcodeGatewayLan` 局域网判定，`zcodeClient` 去掉只服务网关的 plan 补全版本指纹探测；④ 随包公告新增下架提醒；ZCode 的签到、活动领取、额度查询与用量同步照常可用，不动 10Router 侧的 `zcode-cn` 账号同步；⑤ 导入 / 导出按钮图标重绘为带方向的文档图标（导入 = 箭头指进文档、导出 = 箭头指离文档），设置里「备份与恢复」快捷入口改用独立图标；⑥ 四语词典同步、回归用例与包内验收改为「下架生效」口径。
-- **重绘外观弹窗、充实聚合菜单并修复总览 KPI 直角阴影（1.9.0-test.12）**：① `#m-appearance` 独立外观弹窗重绘为 CreditDaddy 专属「微型面板预览样张」（64px 高：顶栏金色 Logo + 右上角操作圆点、横向胶囊导航栏、双列账号额度进度卡，不照搬 10Router 侧栏）；毛玻璃双主题带彩色光斑与磨砂透视，狂野派带硬黑描边与硬投影。② 分组顺序调整为 `默认` → `毛玻璃` → `预设配色`，去掉顶部高占位的「跟随系统」提示卡，改把 `28×16` 同步小开关直接放进 `默认` 与 `毛玻璃` 组头右侧，弹窗高度压到 `587px`（比之前矮 64px）；`400px` 紧凑比例、标题栏调色板图标与底分割线、移除底部大「完成」按钮（点 `✕`、遮罩或 ESC 关闭）、选中态主题色描边 + 轻外环 + 实心圆勾；全部 8 套主题调校材质与对比度（修复 `glass-light` 发灰）并加开窗动画。③ 修复 `qd_follow_system` 首次启动（无存储值）误判关闭的 bug，点击极性相反的默认/毛玻璃卡片时自动关闭跟随系统避免「点了没反应」，头部调色板按钮固定显示调色板图标。④ 充实并美化右上角聚合菜单（收窄到 `286px`、开窗动效、`glass-light` 去灰、狂野派硬描边）：工作区新增带当前主题徽章的 `外观` 快捷行（仍打开独立弹窗）、`自定义安装目录`、`备份与恢复` 直达页签，「关于」外链改双列紧凑卡片（`项目主页` / `飞书交流群`）。⑤ 修复仪表盘「总览」内 4 列 `.dash-panel .kpi` 继承全局 `.kpi` 卡片阴影/边框/磨砂却保留 `border-radius: 0` 造成的直角阴影块与狂野派双层边框问题。四语词典 +1 条（各 3134 keys），视觉守卫同步补断言。
-- **办公小浣熊每日定时签到（1.9.0-test.1）**：小浣熊每日积分领取上游强制阿里云滑块，此前只能手动点「立即领取」。现在小浣熊页右上角新增「每日定时」按钮：排一个每天的时刻（建议选你电脑前的时间，如早上 9 点或下班后 20 点），到点自动跑一轮小浣熊签到——桌面版隐藏窗口走阿里云静默验证，需要人机时弹出验证窗随手一划即可；开关即保存，改时刻点「保存定时」，一天只触发一次，错过时刻 1 小时内补跑。计划落 `zcode-net.json` 的 `xhxPlan` 段，与 ZCode 每日计划互不影响；「全局自动签到」定时轮仍不碰小浣熊（无验证码通道的 NAS/CLI 环境到点会如实提示去桌面版或手动领取）。新增回归 `test/xiaohuanxiong-daily-plan.test.js`（计划读写 / 到点动作 / 面板 API / 无 provider 口径）。
-- **面板体验收口：小浣熊横幅精简、每日定时状态灯即时翻转、本日已领不重复签到、邀请链接 + 悬浮胶囊视觉（1.9.0-test.2）**：① 小浣熊页提示横幅收成一行凭据说明，定时状态归右上角「每日定时」按钮状态灯与弹窗，不再重复占篇幅；② 「每日定时」状态灯改双源并即时同步 `state.status.scheduler.xiaohuanxiong.dailyPlan`，保存/取消后立刻翻灯，不再慢半拍等 30s 轮询；③ 本日已领后点「立即领取」/「领取全部」按本地业务日记忆直接返回「今日已领」，不再重复打上游 prepare、弹滑块；④ 小浣熊「推荐活动」弹窗补上用户提供的邀请链接 `https://xiaohuanxiong.com/events/refer?code=e91c1334d7574d83bef9227110158ebb`，支持一键复制与内置浏览窗「仅查看」打开；⑤ 面板对齐 10Router 的 iOS 27 悬浮胶囊视觉语言（三档圆角、浮起投影、柔和画布晕染、药丸导航/按钮），面板默认即为该新风格（后续 1.9.0-test.3 已按用户拍板撤掉「外观」里的回退开关，新风格即标准）。
-- **悬浮胶囊定为唯一风格，撤掉外观回退开关（1.9.0-test.3）**：12-24 用户拍板「这个开关可以去掉，默认就是新风格」。移除外观分区的「悬浮胶囊风格（iOS 27）」复选框、`qd_capsule_ui` localStorage 偏好与整套 `html.capsule-off` 回退样式，面板从此只有悬浮胶囊一种观感；同步撤掉两条只服务该开关的词典文案（四语各 -2，共 3134 keys）。视觉守卫 `test/ui-capsule-visual-language.test.js` 改为反向钉住开关不得复活、同时仍钉三档圆角与药丸导航 tokens 在场。
-- **产品页文案与冗余提示收口（1.9.0-test.4）**：① 小浣熊页「登录凭据」横幅与「扫码登录」按钮和顶部「添加账号」重复，整条隐藏；「推荐活动」移入顶部工具组（与「每日定时」并列），活动文案改为「设好每日定时即自动领取，需滑块时弹窗随手一划」，邀请有礼文案改为直指弹窗里的邀请链接；② Loomy 页去掉与头部「打开客户端」呼吸灯重复的「客户端：未运行」状态芯片，整条隐藏横幅（同 DuMate / AutoClaw 口径）；③ 四语词典同步改写 6 条小浣熊文案，清理 5 条已无引用的孤立词条（各 3130 keys）。
-- **全局产品线文案与冗余状态体检（1.9.0-test.5）**：逐页扫过所有产品线的提示横幅、空态说明与设置说明，按「状态灯已表达的不重复写文字、文案须与代码事实一致」同一口径收口：① 移除 mirasim / catpaw 横幅里与头部「打开客户端」呼吸灯重复的「客户端：未安装 / 运行中 / 未运行 / 未登录」文字芯片及对应点击分支（此前 Loomy 已同样处理，至此四条客户端线统一）；② 订正 6 条过时或不实说明——小浣熊空态与推荐活动不再说「CD 每日自动领取」/「余额卡积分任务行」（余额卡只有四桶，每日定时才自动过滑块）、灵犀与 AutoClaw 空态明确「按全局自动签到轮」、全局设置说明点明 ZCode 与小浣熊各自单排；③ 四语词典同步改写 6 条并清掉 9 条芯片遗留孤立词条（各 3121 keys），视觉守卫补全局产品线反向断言。
-- **新装机默认收紧 + 首次启动组件引导（1.9.0-test.6）**：此前 17 个产品线组件默认几乎全开，首次安装面板铺满入口。现在新装机默认只展示最常用的 5 条（Qoder / WorkBuddy / ZCode / AutoClaw / 办公小浣熊），其余 12 项（含妙手、10Router、账号会话等）默认收起；首次启动弹一次「选择你要使用的产品线」引导，可逐项勾选或「恢复默认」，完成后落 `qd_hidden_components` + `qd_comp_onboarded`，与右上角「面板设置 → 组件与排序」完全同源。老装机有既有显隐偏好的完全尊重不动（只保留此前妙手默认收起的一次性迁移）；点「添加账号」加某个默认收起的产品线时会自动显示它，避免被隐藏挡住。四语词典补 4 条引导文案，视觉守卫补新装机/老装机反向断言。
-- **按需安装不误报 + 默认主题阴影加深（1.9.0-test.7）**：① 定位到误报来自桌面壳 `open-qwenwork-client` / `open-qoder-client` / `open-trae-client` 与面板 `openProdClientChoose`——只装千问办公国内版时打开客户端会报「未找到 QwenWork 国际版客户端」。现已统一改为中性提示「未检测到该版本客户端」，双线只装一条时直接打开已装的那版，没装另一版属于用户按需安装、不再是故障；同步清掉 7 条「未找到 XX 客户端」孤立词典词条（各 3119 keys）。② 默认主题加深浮起层次：卡片投影 `--shadow-card` 提到 `0 2px 4px / 0 12px 28px -10px rgba(15,23,42,.24)`，面板与弹窗直接用更远的 `--shadow-float`，画布底色调深到 `#ece9e3`，产品页卡片与区块层次更清楚；视觉守卫补反向断言。
-- **移植 10Router 其余五套主题（1.9.0-test.8）**：外观菜单从 4 档扩到 9 档，补齐 10Router 的 Gruvbox（复古暖棕）/ Nord（极地蓝）/ Dracula（紫粉夜）/ 玻璃浅 / 玻璃深。只移植 CD 语义色变量（背景、面板、文字、边框、状态色、投影、画布），与 1.9.0 悬浮胶囊三档圆角及刚加深的默认投影完全兼容；玻璃双主题带彩色光斑场景层与 backdrop-filter 磨砂层，其余主题零滤镜开销。跟随系统、头部主题按钮两态反转、meta theme-color、四语词典（+10 条，各 3129 keys）同步适配，视觉守卫补九档主题断言。
-- **默认 8 个签到组件 + 组合菜单毛玻璃 + 主题选择器升级（1.9.0-test.9）**：① 按用户拍板改默认展示集合为「已知还支持签到」的 8 个组件——WorkBuddy / MiniMax / Loomy / DuMate / LobsterAI / AutoClaw / 网页会话 / 10Router，导航胶囊改自动换行的两排网格；账号库里已有账号的产品线即使默认收起也会自动放出来，绝不藏掉用户已有入口。② 右上角组合菜单与设置弹层加毛玻璃半透明效果（blur(16px) saturate(1.4) + 柔和浮起投影），暗色/三套暗色预设抬高不透明度兜底可读性，狂野派保持实色纸感。③ 外观选择从 9 档平铺文字改成「外观（跟随/亮/暗）/ 预设配色（狂野派/复古暖棕/极地蓝/紫粉夜）/ 毛玻璃（玻璃浅/玻璃深）」三组，每项带 bg+surface+accent 三色缩略样张、选中态主题色描边高亮与勾选标记；四语词典 +2 条（各 3131 keys），视觉守卫补对应断言。
-- **跟随系统改为小开关，默认与毛玻璃各自跟随（1.9.0-test.10）**：按用户反馈去掉外观组里独立的「跟随系统」主题档，改为顶部「跟随系统」小开关（`qd_follow_system`）。开启时默认配色按系统浅/深在「亮色 / 暗色」间切换，毛玻璃组按系统浅/深在「玻璃浅 / 玻璃深」间切换，预设配色（狂野派 / 复古暖棕 / 极地蓝 / 紫粉夜）作为固定皮肤不受影响；关闭则完全按用户所选固定。系统深浅变化时实时重算当前主题，头部主题按钮在玻璃组内反转也保持玻璃浅/深；四语词典 +1 条（各 3132 keys），视觉守卫补反向断言。
-- **外观独立弹窗 + 修复隐藏产品线升级后复活（1.9.0-test.11）**：① 主题选择从右上角聚合菜单移出，仿 10Router ThemePicker 做成独立弹窗 `#m-appearance`，点头部调色板按钮直接打开；聚合菜单只留语言/工作区/关于，毛玻璃底板更清爽。外观弹窗内保留「跟随系统」小开关与默认/预设配色/毛玻璃三组色板。② 修复「手动隐藏的产品线装新版本又显示」：根因是 test.9 在 `loadAccounts()` 里加的「账号库已有账号就自动放出隐藏组件」逻辑，每次启动把用户隐藏项重新删掉；现已移除，手动隐藏的 `qd_hidden_components` 偏好在升级后完全保留，只有用户自己在组件设置里打开或点「添加账号」才重新显示。四语词典 +1 条（各 3133 keys），视觉守卫补对应断言。
+- **DeepSeek 网页会话余额读取与 10Router 推送（1.9.0-test.31 / test.32）**：接入 DeepSeek 开放平台 `userToken` 余额读取与 10Router 推送（兼容负余额、赠送余额为 0 不推 `Bonus` 明细）。
+- **Token Harbor 免费额度解析与展示（1.9.0-test.29）**：完善 Token Harbor 免费额度解析与面板展示。
+
+#### 公告与发布链路
+- **新增 1.9.0 正式版与 2027 新年快乐公告**：`announcements.json` 顶部新增 `2027-01-01`（`id: 2026-12-31-happy-new-year-2027`）置顶新年快乐公告（保留既有 10 条不变），并补 `1.9.0` 正式版发布公告及微调小浣熊验证描述。
+- **离线 npm 包打包校验 CI**：新增 `build-npm-pack.yml`，产出 `creditdaddy-<version>.tgz` 与 `.sha256` 并执行隔离离线安装与冒烟校验。
+
+### 优化
+
+#### 界面与弹窗
+- **悬浮胶囊定为唯一风格（1.9.0-test.2 / test.3）**：对齐 10Router iOS 27 悬浮胶囊视觉语言（三档圆角、浮起投影、药丸导航/按钮），随后撤掉外观回退开关、`qd_capsule_ui` 与 `html.capsule-off`（四语各 -2，共 3134 keys），视觉守卫改为反向断言。
+- **全量弹窗视觉统一为 `ap-mask` / `ap-modal`（1.9.0-test.20 / test.22 / test.23）**：全部模态弹窗统一迁入 `ap-mask`（4px 毛玻璃 + 主题遮罩色）与 `ap-modal` 规范（清零旧 `.mask` 残留），覆盖九套主题背景/圆角/投影/入场动效。
+- **重绘外观弹窗为微型面板预览样张（1.9.0-test.11 / test.12）**：主题选择独立为 `#m-appearance` 弹窗（400px 紧凑比例、高 587px 矮 64px，64px 微型面板预览样张），分组改为 `默认 → 毛玻璃 → 预设配色` 并在组头内置 `28×16` 同步开关；去除底部大「完成」按钮；四语词典各 +1（3133→3134 keys）。
+- **公告弹窗排版与自适应折叠（1.9.0-test.23 / test.24）**：优化排版可读性，改为随内容自适应高度并封顶 `min(680px, calc(100vh - 72px))`（仅内容区滚动），默认只展示窗体装得下的条目，底部「更多（N 条）」展开/收起；每次打开重置折叠；四语补词条。
+- **设置弹窗 3 Tab 重构与账号管理弹窗改造**：设置弹窗重构为 3 Tab 方案 A（紧凑摘要行 + 5 项新设置 + 二级子弹窗）；账号管理弹窗升级为紧凑清单表格 + 筛选胶囊 + Tab 拆分。
+- **聚合菜单重组与毛玻璃升级（1.9.0-test.9 / test.12 / test.24 / test.34）**：收窄至 286px 并加毛玻璃与开窗动效，新增带当前主题徽章的「外观」、「自定义安装目录」、「备份与恢复」直达页签；「关于」区四项（项目主页 / 飞书交流群 / 提交 Issue / 重启）统一 2×2 双列网格（重启独占整行淡红底色）。
+- **总览卡片、工具栏与默认主题层次（1.9.0-test.7 / test.19 / test.34~37）**：仪表盘总览 hero 卡片按内容配宽并隐藏顶栏重复调度胶囊，新增「管理显示」入口；重绘方向性导入/导出文档图标与「备份与恢复」图标，调整工具栏导入/导出与备份按钮顺序、收口账号卡片手动排序与重置；默认主题加深 `--shadow-card` / `--shadow-float` 与 `#ece9e3` 画布底色。
+
+#### 账号与显示管理
+- **新装机默认展示收紧（1.9.0-test.6 / test.9）**：新装机由 17 项全开先收紧至 5 项，最终按用户拍板定稿为仍支持签到的 8 个组件（WorkBuddy / MiniMax / Loomy / DuMate / LobsterAI / AutoClaw / 网页会话 / 10Router），胶囊导航两排自动换行；点「添加账号」加隐藏线时自动放出。
+- **产品线开关模态窗与「网页会话」统一命名（1.9.0-test.30~33）**：产品线显隐开关升级为方案 B 居中模态窗，全局统一「网页会话」文案，补齐 QwenWork 全主题图标；重构网页会话紧凑卡片与显隐管理弹窗，8 站点官方图标同步落盘 `src/assets/providers/`、`src/prodIcons.json`、`src/panel.html`，降低子卡片字色明度、隐藏徽标改灰色。
+- **WorkBuddy 筛选器与冗余状态体检（1.9.0-test.2 / test.4 / test.5 / test.35）**：精简 WorkBuddy 筛选器仅保留国内/国际；按「状态灯已表达不重复写文字」清理 Loomy / mirasim / catpaw 横幅重复芯片，订正 6 条过时说明（四语改写 6 条、清 14 条孤立词条，3121 keys）；小浣熊页横幅精简、「推荐活动」移至工具组并补邀请链接（一键复制 + 「仅查看」打开）、每日定时灯改双源即时翻转。
+
+#### 渠道适配
+- **豆包轮签防风控停顿冷却（issue #89，1.9.0-test.27 / test.28）**：补齐轮签防风控停顿与冷却机制，风控暂停在签到汇总中单独计数。
+- **客户端版本兜底、统计口径与代理状态（1.9.0-test.27~29）**：更新 ZCode / Qoder 客户端版本兜底；WorkBuddy 页头「今日已领」改为合并统计国内与国际版（`workbuddy-intl` 自 1.8.9 已恢复每日签到）；优化全局代理生效状态展示。
+
+### 修复
+
+#### 渠道适配
+- **办公小浣熊签到上游三处改动适配与重复滑块根除（1.9.0-test.13）**：① 登录 cookie 兼容 `raccoon_token` 与 `xhx_token` 并直开主域 `/work/home`；② 资格端点迁至 `/api/web/office/v3/setting_info`（HTML 404 不再误判会话失效）；③ `prepare` 语义反转后改由 `setting_info` 预检先行（已领零请求）并打通 `meta.xhxClaim`；④ 错误码表对齐官网 bundle 71697，`1000204` 判「今日已领」不再二次弹滑块，定时单弹/手动可重试一轮；⑤ 验证码窗改按场景复用 `persist:` 分区；⑥ limited 不再误记账、修 `checkinOne` 块内 `r` 的 `ReferenceError`。新增回归 9 条、四语 +10（串行全量 923/923）。
+- **豆包可用余额口径与千分位金额解析（issue #90，1.9.0-test.25 / test.26）**：额度改读 `quota_balance/detail` 可用余额；`fetchDoubaoQuotaBalance` 新增 `parseDoubaoAmount` 支持千分位逗号金额字符串（如 `"1,366"`），过滤过期明细并补重探提示兜底（补 `test/doubao.test.js` 用例）。
+- **小浣熊提示歧义与按需安装误报（1.9.0-test.7 / test.17）**：失败提示中的「面板」明确为「CreditDaddy 面板的小浣熊页点「立即签到」」并四语 rekey；`open-qwenwork-client` / `open-qoder-client` / `open-trae-client` 与 `openProdClientChoose` 改为中性提示「未检测到该版本客户端」，双线只装一条直接打开已装版（清 7 条孤立词条，3119 keys）。
+- **（历史过渡）ZCode 补全网关 4.2.1 指纹与 3012 区分（1.9.0-test.16 / test.18）**：固定 `User-Agent: ZCode/4.2.1` 与双段 system 前缀修复 405 [3012]，补读 `json.msg` 区分客户端指纹被拒与账号级停用并退出轮换（该网关随后在 1.9.0-test.19 正式下架）。
+
+#### 账号与显示管理
+- **ZCode 4.0 切旧版身份级去重（1.9.0-test.25）**：解决 4.0 切换后 ID 从数字变 UUID 导致重复条目问题——`zcodeLocal.js` 新增 `zcodeLoginIdentity` / `isSameZcodeLogin`（按渠道 + userId/email/username 认人，不跨渠道误并）；`accounts.js` `mergeInto` 补身份查重并新增启动时幂等 `dedupeZcodeAccounts`（保留老记录 id/备注/领取记录）；`daemon.js` 候选同步按身份判已导入；四语 +3、回归 +4。
+- **修复连续手机号直登卡在「登录中…」（issue #93）**：`src/panel.html` 中 Loomy 与 AutoClaw 两条短信直登（`btn-loomy-login` / `btn-ac-login`）按钮复位从 `catch` 移入 `finally`，并在 Loomy 成功后清空 `loomyMsgId` 与倒计时；补回归 `test/loomy.test.js`。
+- **修复账号管理保存覆盖与 WorkBuddy 合并边界（issue #92）**：修复账号管理保存时静默覆盖未显示渠道配置的问题；修复 `accounts.js` `refreshExisting`——非 IDE WorkBuddy 重登/重导自动清理旧 `codebuddyIdeFlavor` / `cbIdeSession`，换新 token 无原生快照时清掉过期 `cbIdeSession`。
+- **修复手动隐藏产品线升级后复活（1.9.0-test.11）**：移除 test.9 在 `loadAccounts()` 中「有账号就自动放出隐藏组件」的逻辑，完全保留 `qd_hidden_components` 升级后偏好。
+
+#### 界面与弹窗
+- **修复弹窗分层错误与公告 3 处逻辑 bug（1.9.0-test.22 / test.23）**：`.ap-modal` 基础规则移至 `.modal` 之后使底色/圆角/投影生效，抬高玻璃主题 `--ap-bg` 至 .92/.94，修复公告弹窗 3 处逻辑问题与会话池弹窗层级问题（1.9.0-test.29）。
+- **修复外观开关、总览 KPI 边框与下拉框配色（1.9.0-test.12 / issue #92）**：修复 `qd_follow_system` 首次启动误判关闭及反向点击无反应，头部调色板图标固定；修复 `.dash-panel .kpi` 直角阴影块与狂野派双层边框；原生 `<select>` 补主题配色与毛玻璃实色兜底。
+
+#### 同步、备份与公告
+- **修复 WebDAV 自动备份并发覆盖**：`src/webdavBackup.js` 四处写入路径在长上传（最长 180 秒）后统一改用 `withSettings()` 字段级合并，防止「已删自动备份口令复活」或覆盖新配置，并发切换目标 URL 时也不误写新目标的 `lastBackupAt`；补并发回归测试 `test/webdav.test.js`。
+- **修复随包公告被在线源吞掉（1.9.0-test.21）**：`src/announcements.js` `mergeFeeds` 改为在线源与随包按 id 并集合并（在线优先、保留随包新增条目与 `pinned` 标记）。
+- **修复双线分叉构建导致功能回退（1.9.0-test.26）**：整合误基于旧 `main` 分叉构建的豆包修复（T-464）、ZCode 体验包下架与弹窗/图标改动（T-459）及 ZCode 4.0 去重（T-465）至同一干净分支。
+
+### 安全与稳定性
+
+#### 鉴权与运行时
+- **口令下限提至 8 位与异步 scrypt**：面板访问密码 / 导出 / WebDAV 备份口令下限 4 → 8 位（旧 4 位导出包仍可导入，KDF 不变）；鉴权热路径改异步 scrypt + 已验证密钥指纹缓存，避免同步 `scryptSync` 阻塞事件循环。
+- **CSP / nosniff 与 IPv6 /64 限流**：面板响应加 `Content-Security-Policy`（脚本仅限自身内联与阿里云验证码 SDK）与 `X-Content-Type-Options: nosniff`（API 同）；密码试错与 10Router 回调限流键按 IPv6 /64 归并。
+- **验证码窗 CSP 回归修复（1.9.0-test.17）**：补充放行 `*.alicdn.com` 与 `font-src`/`connect-src` 的 `data:`，解决 test.15 起阿里云滑块 13 处拒载导致必败的问题（复验 0 拒载）。
+
+#### 桌面端、fnOS 与打包
+- **fnOS 与 Linux systemd 加固**：fnOS 健康检查把 401 视为存活（免空等 30 秒）、stop/restart 走 pid 文件 + `daemon.json` 兜底、改密码清旧哈希、许可页改为 AGPL-3.0、fpk 内附 LICENSE；Linux systemd 单元补进程沙箱（`NoNewPrivileges` / `ProtectSystem=full` / `PrivateTmp` 等）。
+- **自更新校验和强校验与 CI 链路加固**：桌面自更新兜底通道取不到 `SHA256SUMS-desktop.txt` 即放弃安装；桌面与 fpk CI 暂存统一走 `scripts/stage-bundle.js`，GitHub Actions 全量钉到 commit SHA，`src/loomyWechat.test.js` 移入 `test/` 不再随包分发；新增 12 条安全回归测试。
+
+### 下架与变更
+
+#### 渠道适配
+- **正式下架 ZCode 体验包本地补全代理接口（1.9.0-test.19 / test.21）**：`/gateway/zcode/v1/messages`、`/gateway/zcode/v1/models` 及旧别名不再注册（404），`/api/zcode-gateway` 恒回 410；移除开关/局域网/IP 白名单、「接口使用中/已停用」徽章、`ZCODE-GW` 日志标签、`zcodePlanCompletion`、`zcodeGatewayLan`、`zcode-free` 及相关词条与 README 旧措辞；保留 ZCode 签到、活动领取、额度查询、用量同步与 10Router `zcode-cn` 同步。
+- **移除 ZCode 向 10Router 的账号推送入口**：去掉已下线 ZCode 对 10Router 的账号推送与同步映射，保留本地账号管理、切换、活动领取与额度查询。
+- **网页会话页下线小浣熊与豆包奖励口径调整**：网页会话页移除小浣熊卡片（保留独立产品页，1.9.0-test.31 / test.32）；豆包每日签到奖励文案与缺省兜底调整为 `+200` 额度（先于本版上调至 400 的口径现已对齐实际发放，上游返回 `reward_amount` 时以上游为准）。
+
+#### 发布链路、词典与文档
+- **切换至离线 npm `.tgz` 与 Node.js ≥ 22.5**：移除在线 `publish-npm.yml`，同步收口 `build-desktop-win.yml`、`release-check.sh`、`DEPLOY.md`、`README.md` 中的旧 `npm publish` / `npm i -g` / `Node ≥ 20` 文案。
+- **词典与代码残留清理**：清理四语词典 2 条已下架 ZCode 3012 的占位符不匹配孤儿词条、修复 `test/doubao.test.js` 尾随空格，同步更新 `README.md` 与 `providers.js` 旧说明。
 
 ## [1.8.9] (2026-12-24)
 - **千问办公用量同步细化到逐次调用**：此前 `qwenwork` 来源读 `qwenwork.db` 的 `session` 汇总表，一个会话只记一行（会话级累计），10Router 里的「请求数」其实是会话数，失败调用也被一律记成 ok。现改读同库 `message` 表的 assistant 轮次（与 MiMo 同构）：一条 assistant 消息 = 一次模型调用，时间戳取本轮完成时刻 `time.completed`，`data.error` 如实记 error，0-token 的失败轮（如余额不足 402）跳过；刚完成 / 缺完成时间的轮次照旧吃 1 小时结算窗等定型。实测本机双线 12 个会话的各轮 token 加总与 `session` 汇总表逐位相等——总量不变，只把粒度从会话细化到逐次调用（本机 12 行 → 45 行）。双线归属（目录段精确匹配）、provider 前缀、cost 照记源值口径不变；`meta` 改带 `qwenworkMessageId` + `qwenworkSessionId` + `variant`。10Router 通用导入接口零改动。新增逐轮对账与未定型跳过回归用例，串行全量 871/871。
