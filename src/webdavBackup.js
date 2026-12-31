@@ -15,7 +15,7 @@
 import { DavTransport, DavError, assertDavUrlAllowed } from './webdav.js';
 import { sealTransfer, openTransfer, parseImport, TransferError, buildExportPayload, EXPORT_FORMAT, MIN_PASSPHRASE_LEN } from './transfer.js';
 import { importAccounts } from './accounts.js';
-import { loadAccounts, loadSettings, saveSettings, loadState, withState } from './store.js';
+import { loadAccounts, loadSettings, saveSettings, withSettings, loadState, withState } from './store.js';
 import { normalizeLocale } from './i18n.js';
 import { logger } from './logger.js';
 
@@ -64,22 +64,26 @@ const AUTO_BACKUP_INTERVAL_MS = {
   weekly: 7 * 24 * 60 * 60 * 1000,
 };
 
+function normalizeWebdavConfig(w) {
+  const src = w && typeof w === 'object' ? w : {};
+  const autoBackup = AUTO_BACKUP_MODES.includes(src.autoBackup) ? src.autoBackup : 'off';
+  return {
+    url: typeof src.url === 'string' ? src.url.trim() : '',
+    user: typeof src.user === 'string' ? src.user : '',
+    password: typeof src.password === 'string' ? src.password : '',
+    fileName: normalizeFileName(src.fileName),
+    lastBackupAt: typeof src.lastBackupAt === 'string' ? src.lastBackupAt : null,
+    autoBackup,
+    autoBackupPassword: typeof src.autoBackupPassword === 'string' ? src.autoBackupPassword : '',
+    autoBackupNextAt: typeof src.autoBackupNextAt === 'string' ? src.autoBackupNextAt : null,
+    autoBackupLastError: typeof src.autoBackupLastError === 'string' ? src.autoBackupLastError : null,
+  };
+}
+
 /** 读配置（不含 lastBackupAt 等运行时字段的校验） */
 export async function loadWebdavConfig() {
   const s = await loadSettings();
-  const w = s.webdav && typeof s.webdav === 'object' ? s.webdav : {};
-  const autoBackup = AUTO_BACKUP_MODES.includes(w.autoBackup) ? w.autoBackup : 'off';
-  return {
-    url: typeof w.url === 'string' ? w.url.trim() : '',
-    user: typeof w.user === 'string' ? w.user : '',
-    password: typeof w.password === 'string' ? w.password : '',
-    fileName: normalizeFileName(w.fileName),
-    lastBackupAt: typeof w.lastBackupAt === 'string' ? w.lastBackupAt : null,
-    autoBackup,
-    autoBackupPassword: typeof w.autoBackupPassword === 'string' ? w.autoBackupPassword : '',
-    autoBackupNextAt: typeof w.autoBackupNextAt === 'string' ? w.autoBackupNextAt : null,
-    autoBackupLastError: typeof w.autoBackupLastError === 'string' ? w.autoBackupLastError : null,
-  };
+  return normalizeWebdavConfig(s.webdav);
 }
 
 /**
@@ -88,75 +92,77 @@ export async function loadWebdavConfig() {
  * 关闭时同步清空 autoBackupPassword 与调度时间。返回脱敏视图（绝不回显任何口令）。
  */
 export async function saveWebdavConfig(patch = {}) {
-  const cur = await loadWebdavConfig();
-  const next = {
-    url: patch.url !== undefined ? String(patch.url).trim() : cur.url,
-    user: patch.user !== undefined ? String(patch.user).trim() : cur.user,
-    password: cur.password,
-    fileName: patch.fileName !== undefined ? normalizeFileName(patch.fileName) : cur.fileName,
-    lastBackupAt: cur.lastBackupAt,
-    autoBackup: cur.autoBackup,
-    autoBackupPassword: cur.autoBackupPassword,
-    autoBackupNextAt: cur.autoBackupNextAt,
-    autoBackupLastError: cur.autoBackupLastError,
-  };
-  if (patch.password !== undefined) {
-    next.password = patch.password ? String(patch.password) : '';
-  }
-  if (patch.autoBackup !== undefined) {
-    if (!AUTO_BACKUP_MODES.includes(patch.autoBackup)) {
-      throw new WebdavError('BAD_AUTO_BACKUP', '自动备份周期无效（仅支持 off / daily / weekly）');
+  return withSettings((settings) => {
+    const cur = normalizeWebdavConfig(settings.webdav);
+    const next = {
+      url: patch.url !== undefined ? String(patch.url).trim() : cur.url,
+      user: patch.user !== undefined ? String(patch.user).trim() : cur.user,
+      password: cur.password,
+      fileName: patch.fileName !== undefined ? normalizeFileName(patch.fileName) : cur.fileName,
+      lastBackupAt: cur.lastBackupAt,
+      autoBackup: cur.autoBackup,
+      autoBackupPassword: cur.autoBackupPassword,
+      autoBackupNextAt: cur.autoBackupNextAt,
+      autoBackupLastError: cur.autoBackupLastError,
+    };
+    if (patch.password !== undefined) {
+      next.password = patch.password ? String(patch.password) : '';
     }
-    next.autoBackup = patch.autoBackup;
-  }
-  if (patch.autoBackupPassword !== undefined) {
-    next.autoBackupPassword = patch.autoBackupPassword ? String(patch.autoBackupPassword) : '';
-  }
-  if (next.autoBackup === 'off') {
-    next.autoBackupPassword = '';
-    next.autoBackupNextAt = null;
-    next.autoBackupLastError = null;
-  } else {
-    if (!next.url) {
-      throw new WebdavError('NOT_CONFIGURED', '开启自动备份前请先配置 WebDAV 连接地址');
-    }
-    if (!next.autoBackupPassword || next.autoBackupPassword.length < MIN_PASSPHRASE_LEN) {
-      throw new WebdavError('PASSWORD_REQUIRED', '开启自动备份必须设置加密口令（至少 8 位）');
-    }
-    if (patch.autoBackup !== undefined && patch.autoBackup !== cur.autoBackup || !next.autoBackupNextAt) {
-      next.autoBackupNextAt = new Date(Date.now() + AUTO_BACKUP_INTERVAL_MS[next.autoBackup]).toISOString();
-      next.autoBackupLastError = null;
-    }
-  }
-  if (next.url) {
-    let parsed;
-    try { parsed = new URL(next.url); } catch { throw new WebdavError('BAD_URL', 'WebDAV 地址不是合法 URL'); }
-    if (!/^https?:$/.test(parsed.protocol)) throw new WebdavError('BAD_URL', 'WebDAV 地址必须是 http(s) URL');
-    // SSRF 闸与传输层同口径（webdav.js）：保存时就拒，别等测试连接 / 备份才报错
-    try { assertDavUrlAllowed(parsed); } catch (e) { throw new WebdavError('BAD_URL', e.message); }
-    // URL 里内嵌的 user:pass 会被 GET /api/webdav 原样回显，和「口令只回 hasPassword」冲突；
-    // 统一折进独立的 user/password 字段，再以干净 URL 保存。
-    if (parsed.username || parsed.password) {
-      // 非法百分号编码（https://%zz@host/）会让 decodeURIComponent 抛 URIError，
-      // 不在 WebdavError 口径里、路由只能回 500——按 BAD_URL 报 400。
-      // 两项都解一遍：已有 user/password 时原本会跳过解码，畸形编码就被悄悄吞掉了。
-      let embeddedUser;
-      let embeddedPassword;
-      try {
-        embeddedUser = decodeURIComponent(parsed.username);
-        embeddedPassword = decodeURIComponent(parsed.password);
-      } catch {
-        throw new WebdavError('BAD_URL', 'WebDAV 地址里的用户名或口令不是合法的百分号编码');
+    if (patch.autoBackup !== undefined) {
+      if (!AUTO_BACKUP_MODES.includes(patch.autoBackup)) {
+        throw new WebdavError('BAD_AUTO_BACKUP', '自动备份周期无效（仅支持 off / daily / weekly）');
       }
-      if (!next.user) next.user = embeddedUser;
-      if (!next.password) next.password = embeddedPassword;
-      parsed.username = '';
-      parsed.password = '';
-      next.url = parsed.toString();
+      next.autoBackup = patch.autoBackup;
     }
-  }
-  await saveSettings({ webdav: next });
-  return publicWebdavConfig(next);
+    if (patch.autoBackupPassword !== undefined) {
+      next.autoBackupPassword = patch.autoBackupPassword ? String(patch.autoBackupPassword) : '';
+    }
+    if (next.autoBackup === 'off') {
+      next.autoBackupPassword = '';
+      next.autoBackupNextAt = null;
+      next.autoBackupLastError = null;
+    } else {
+      if (!next.url) {
+        throw new WebdavError('NOT_CONFIGURED', '开启自动备份前请先配置 WebDAV 连接地址');
+      }
+      if (!next.autoBackupPassword || next.autoBackupPassword.length < MIN_PASSPHRASE_LEN) {
+        throw new WebdavError('PASSWORD_REQUIRED', '开启自动备份必须设置加密口令（至少 8 位）');
+      }
+      if ((patch.autoBackup !== undefined && patch.autoBackup !== cur.autoBackup) || !next.autoBackupNextAt) {
+        next.autoBackupNextAt = new Date(Date.now() + AUTO_BACKUP_INTERVAL_MS[next.autoBackup]).toISOString();
+        next.autoBackupLastError = null;
+      }
+    }
+    if (next.url) {
+      let parsed;
+      try { parsed = new URL(next.url); } catch { throw new WebdavError('BAD_URL', 'WebDAV 地址不是合法 URL'); }
+      if (!/^https?:$/.test(parsed.protocol)) throw new WebdavError('BAD_URL', 'WebDAV 地址必须是 http(s) URL');
+      // SSRF 闸与传输层同口径（webdav.js）：保存时就拒，别等测试连接 / 备份才报错
+      try { assertDavUrlAllowed(parsed); } catch (e) { throw new WebdavError('BAD_URL', e.message); }
+      // URL 里内嵌的 user:pass 会被 GET /api/webdav 原样回显，和「口令只回 hasPassword」冲突；
+      // 统一折进独立的 user/password 字段，再以干净 URL 保存。
+      if (parsed.username || parsed.password) {
+        // 非法百分号编码（https://%zz@host/）会让 decodeURIComponent 抛 URIError，
+        // 不在 WebdavError 口径里、路由只能回 500——按 BAD_URL 报 400。
+        // 两项都解一遍：已有 user/password 时原本会跳过解码，畸形编码就被悄悄吞掉了。
+        let embeddedUser;
+        let embeddedPassword;
+        try {
+          embeddedUser = decodeURIComponent(parsed.username);
+          embeddedPassword = decodeURIComponent(parsed.password);
+        } catch {
+          throw new WebdavError('BAD_URL', 'WebDAV 地址里的用户名或口令不是合法的百分号编码');
+        }
+        if (!next.user) next.user = embeddedUser;
+        if (!next.password) next.password = embeddedPassword;
+        parsed.username = '';
+        parsed.password = '';
+        next.url = parsed.toString();
+      }
+    }
+    settings.webdav = next;
+    return publicWebdavConfig(next);
+  });
 }
 
 /** 对外（面板）脱敏视图：所有口令只回布尔 */
@@ -375,7 +381,15 @@ export async function backupToWebdav({ password } = {}) {
   await t.mkcol(BACKUP_DIR);
   await t.put(path, bytes);
   const lastBackupAt = new Date().toISOString();
-  await saveSettings({ webdav: { ...cfg, lastBackupAt } });
+  // 上传可能耗时数分钟（最大 180s），绝不能用上传前的旧快照整对象回写 settings.webdav，
+  // 否则上传期间用户关闭自动备份（清空口令）或修改地址/密码会被旧快照覆盖（「已删口令复活」）。
+  await withSettings((settings) => {
+    const cur = settings.webdav && typeof settings.webdav === 'object' ? settings.webdav : {};
+    const sameTarget = (typeof cur.url === 'string' ? cur.url.trim() : '') === cfg.url
+      && normalizeFileName(cur.fileName) === cfg.fileName;
+    if (!sameTarget) return;
+    settings.webdav = { ...cur, lastBackupAt };
+  });
   logger.info('DAEMON', 'WebDAV 备份完成:{path}({n} 个账号,{size} 字节)', { path, n: payload.accounts.length, size: bytes.length });
   return { path, accounts: payload.accounts.length, bytes: bytes.length, lastBackupAt };
 }
@@ -437,17 +451,31 @@ async function runScheduledWebdavBackup() {
     const cfg = await loadWebdavConfig();
     if (cfg.autoBackup === 'off' || !cfg.url || !cfg.autoBackupPassword) return;
     await backupToWebdav({ password: cfg.autoBackupPassword });
-    const latest = await loadWebdavConfig();
-    const interval = AUTO_BACKUP_INTERVAL_MS[latest.autoBackup] || AUTO_BACKUP_INTERVAL_MS.daily;
-    await saveSettings({ webdav: { ...latest, autoBackupNextAt: new Date(Date.now() + interval).toISOString(), autoBackupLastError: null } });
+    await withSettings((settings) => {
+      const cur = normalizeWebdavConfig(settings.webdav);
+      if (cur.autoBackup === 'off' || !cur.url || !cur.autoBackupPassword) return;
+      const interval = AUTO_BACKUP_INTERVAL_MS[cur.autoBackup] || AUTO_BACKUP_INTERVAL_MS.daily;
+      const raw = settings.webdav && typeof settings.webdav === 'object' ? settings.webdav : {};
+      settings.webdav = {
+        ...raw,
+        autoBackupNextAt: new Date(Date.now() + interval).toISOString(),
+        autoBackupLastError: null,
+      };
+    });
   } catch (e) {
     const msg = String((e && e.message) || e || '自动备份失败');
     logger.warn('DAEMON', 'WebDAV 自动备份失败:{message}', { message: msg });
     try {
-      const latest = await loadWebdavConfig();
-      if (latest.autoBackup !== 'off') {
-        await saveSettings({ webdav: { ...latest, autoBackupLastError: msg, autoBackupNextAt: new Date(Date.now() + 60 * 60 * 1000).toISOString() } });
-      }
+      await withSettings((settings) => {
+        const cur = normalizeWebdavConfig(settings.webdav);
+        if (cur.autoBackup === 'off') return;
+        const raw = settings.webdav && typeof settings.webdav === 'object' ? settings.webdav : {};
+        settings.webdav = {
+          ...raw,
+          autoBackupLastError: msg,
+          autoBackupNextAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+        };
+      });
     } catch {}
   } finally {
     autoBackupRunning = false;
@@ -463,7 +491,17 @@ export async function resyncWebdavAutoBackupScheduler() {
   let nextMs = cfg.autoBackupNextAt ? Date.parse(cfg.autoBackupNextAt) : NaN;
   if (!Number.isFinite(nextMs)) {
     nextMs = Date.now() + interval;
-    await saveSettings({ webdav: { ...cfg, autoBackupNextAt: new Date(nextMs).toISOString() } });
+    const saved = await withSettings((settings) => {
+      const cur = normalizeWebdavConfig(settings.webdav);
+      if (cur.autoBackup === 'off' || !cur.url || !cur.autoBackupPassword) return null;
+      const existing = cur.autoBackupNextAt ? Date.parse(cur.autoBackupNextAt) : NaN;
+      if (Number.isFinite(existing)) return existing;
+      const raw = settings.webdav && typeof settings.webdav === 'object' ? settings.webdav : {};
+      settings.webdav = { ...raw, autoBackupNextAt: new Date(nextMs).toISOString() };
+      return nextMs;
+    });
+    if (saved === null) return null;
+    nextMs = saved;
   }
   const delay = Math.max(15_000, Math.min(nextMs - Date.now(), 2147483000));
   autoBackupTimer = setTimeout(() => { runScheduledWebdavBackup().catch(() => {}); }, delay);

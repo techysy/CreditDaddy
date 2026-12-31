@@ -572,3 +572,96 @@ test('I 历史归档日志清理：只清早于今天的归档，保留今天日
     for (const f of [oldLog, keepFile, todayLog]) { try { fsSync.unlinkSync(f); } catch {} }
   }
 });
+
+test('J 并发安全：上传期间关闭自动备份或改配置，不会被旧快照覆盖（已删口令不复活）', async () => {
+  // 1) 构造一个在 PUT 时挂起、由外部放行的慢 WebDAV 服务
+  let releasePut = null;
+  let putEntered = null;
+  const putEnteredPromise = new Promise((r) => { putEntered = r; });
+  const srv = http.createServer((req, res) => {
+    const chunks = [];
+    req.on('data', (c) => chunks.push(c));
+    req.on('end', () => {
+      if (req.method === 'MKCOL') {
+        res.writeHead(201);
+        res.end();
+        return;
+      }
+      if (req.method === 'PUT') {
+        const done = () => {
+          res.writeHead(201);
+          res.end();
+        };
+        if (releasePut) {
+          putEntered();
+          releasePut.promise.then(done, done);
+        } else {
+          done();
+        }
+        return;
+      }
+      res.writeHead(200);
+      res.end();
+    });
+  });
+  const url = await new Promise((resolve) => {
+    srv.listen(0, '127.0.0.1', () => resolve(`http://127.0.0.1:${srv.address().port}/`));
+  });
+  try {
+    await fs.writeFile(path.join(process.env.CREDITDADDY_HOME, 'accounts.json'), '[]');
+    await addTestAccount('zcode-token-concurrent-1');
+
+    // 场景 1：上传期间用户关闭自动备份（清空口令）并修改 user/password
+    await saveSettings({
+      webdav: {
+        url,
+        user: 'old-user',
+        password: 'old-password',
+        fileName: 'concurrent.json',
+        lastBackupAt: null,
+        autoBackup: 'daily',
+        autoBackupPassword: 'auto-secret-password',
+        autoBackupNextAt: '2027-01-01T00:00:00.000Z',
+        autoBackupLastError: null,
+      },
+    });
+    let resolvePut;
+    releasePut = { promise: new Promise((r) => { resolvePut = r; }) };
+    const upload1 = wd.backupToWebdav({ password: 'auto-secret-password' });
+    await putEnteredPromise;
+    await wd.saveWebdavConfig({ autoBackup: 'off', user: 'new-user', password: 'new-password' });
+    resolvePut();
+    const r1 = await upload1;
+
+    const after1 = await wd.loadWebdavConfig();
+    assert.equal(after1.autoBackup, 'off', '上传完成不得把自动备份重新打开');
+    assert.equal(after1.autoBackupPassword, '', '已删除的自动备份口令绝不能复活');
+    assert.equal(after1.autoBackupNextAt, null, '关闭后的调度时间不得被旧快照恢复');
+    assert.equal(after1.user, 'new-user', '上传期间修改的用户名必须保留');
+    assert.equal(after1.password, 'new-password', '上传期间修改的密码必须保留');
+    assert.equal(after1.lastBackupAt, r1.lastBackupAt, '同目标地址/文件名的 lastBackupAt 应正常更新');
+
+    // 场景 2：上传期间用户切换了 WebDAV 目标 URL，旧上传完成后不得污染新目标的 lastBackupAt
+    const putEntered2 = new Promise((r) => { putEntered = r; });
+    let resolvePut2;
+    releasePut = { promise: new Promise((r) => { resolvePut2 = r; }) };
+    const upload2 = wd.backupToWebdav({ password: 'auto-secret-password' });
+    await putEntered2;
+    await wd.saveWebdavConfig({ url: 'https://other-dav.example.com/dav/', fileName: 'other.json' });
+    await saveSettings({
+      webdav: {
+        ...(await wd.loadWebdavConfig()),
+        lastBackupAt: null,
+      },
+    });
+    resolvePut2();
+    await upload2;
+
+    const after2 = await wd.loadWebdavConfig();
+    assert.equal(after2.url, 'https://other-dav.example.com/dav/', '新 URL 必须保留');
+    assert.equal(after2.fileName, 'other.json', '新文件名必须保留');
+    assert.equal(after2.lastBackupAt, null, '旧目标上传完成不得误写新目标的 lastBackupAt');
+  } finally {
+    srv.close();
+  }
+});
