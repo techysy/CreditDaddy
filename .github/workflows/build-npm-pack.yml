@@ -1,0 +1,207 @@
+name: Build CreditDaddy offline npm package
+
+# CreditDaddy npm 渠道已改为离线 .tgz 包交付（不再执行在线 npm publish，原 publish-npm.yml 已移除）。
+# 产物包含 creditdaddy-<version>.tgz 与对应 .sha256 校验文件。
+#
+# 触发：
+#   - push tag v*        → 打包校验、上传 Artifact，并附加到对应 GitHub Release
+#   - workflow_dispatch  → 手动打包校验并上传 Artifact（不动 GitHub Release）
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-npm-pack:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+
+      - name: Check version consistency (package.json vs tag)
+        run: |
+          set -euo pipefail
+          VERSION="$(node -p "require('./package.json').version")"
+          echo "package.json=${VERSION}"
+          [ -n "${VERSION}" ] || { echo "ERROR: could not read version from package.json"; exit 1; }
+          case "${VERSION}" in *[!0-9A-Za-z.+-]*) echo "ERROR: version contains unsafe characters: ${VERSION}"; exit 1;; esac
+          if [ "${GITHUB_REF#refs/tags/v}" != "${GITHUB_REF}" ]; then
+            EXPECTED="v${VERSION}"
+            if [ "${GITHUB_REF_NAME}" != "${EXPECTED}" ]; then
+              echo "ERROR: tag (${GITHUB_REF_NAME}) != package.json version (${EXPECTED})"
+              exit 1
+            fi
+          fi
+          echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
+
+      - name: Pack offline npm tarball
+        run: |
+          set -euo pipefail
+          OUT_DIR="npm-pack-out"
+          PACK_DIR="$(mktemp -d)"
+          trap 'rm -rf "$PACK_DIR"' EXIT
+          rm -rf "$OUT_DIR"
+          mkdir -p "$OUT_DIR"
+
+          # prepack 会自动调用 scripts/gen-build-info.js 生成随包 build.json
+          npm pack --pack-destination "$PACK_DIR"
+
+          TARBALL="creditdaddy-${VERSION}.tgz"
+          [ -f "${PACK_DIR}/${TARBALL}" ] || {
+            echo "ERROR: expected tarball not found: ${PACK_DIR}/${TARBALL}"
+            ls -la "$PACK_DIR"
+            exit 1
+          }
+          mv "${PACK_DIR}/${TARBALL}" "${OUT_DIR}/${TARBALL}"
+          ( cd "$OUT_DIR" && sha256sum "$TARBALL" | tee "${TARBALL}.sha256" )
+          ls -lh "$OUT_DIR"
+          echo "OUT_DIR=${OUT_DIR}" >> "$GITHUB_ENV"
+          echo "TARBALL=${TARBALL}" >> "$GITHUB_ENV"
+
+      - name: Verify tarball contents
+        run: |
+          set -euo pipefail
+          LIST_FILE="$(mktemp)"
+          trap 'rm -f "$LIST_FILE"' EXIT
+          tar -tzf "${OUT_DIR}/${TARBALL}" > "$LIST_FILE"
+          echo "Tarball entry count: $(wc -l < "$LIST_FILE")"
+
+          for req in \
+            package/package.json \
+            package/bin/creditdaddy.js \
+            package/src/daemon.js \
+            package/src/panel.html \
+            package/announcements.json \
+            package/LICENSE \
+            package/DISCLOSURE \
+            package/README.md \
+            package/build.json
+          do
+            grep -qxF "$req" "$LIST_FILE" || { echo "ERROR: missing required file in tarball: $req"; exit 1; }
+          done
+
+          FORBIDDEN_RE='(^package/(test|desktop|fnos-packaging|scripts|\.github|node_modules)/|\.test\.js$|(^|/)\.env(\.|$)|\.(pem|key)$|(^|/)\.tmp-|/(accounts|state)\.json$)'
+          if grep -E "$FORBIDDEN_RE" "$LIST_FILE"; then
+            echo "ERROR: forbidden/sensitive/test file found in tarball (see above)"
+            exit 1
+          fi
+          echo "Tarball contents check OK."
+
+      - name: Smoke test (isolated offline install, CLI + daemon)
+        run: |
+          set -euo pipefail
+          WORK="$(mktemp -d)"
+          PID=""
+          cleanup() {
+            if [ -n "$PID" ]; then
+              kill "$PID" 2>/dev/null || true
+              wait "$PID" 2>/dev/null || true
+            fi
+            rm -rf "$WORK"
+          }
+          trap cleanup EXIT
+
+          npm install --global --offline --prefix "$WORK/prefix" "${OUT_DIR}/${TARBALL}"
+
+          BIN="${WORK}/prefix/bin/creditdaddy"
+          PKG_DIR="${WORK}/prefix/lib/node_modules/creditdaddy"
+          [ -x "$BIN" ] || { echo "ERROR: CLI bin not executable: $BIN"; exit 1; }
+          "$BIN" help >/dev/null
+          echo "CLI help OK."
+
+          node -e '
+            const fs = require("fs");
+            const path = require("path");
+            const pkgDir = process.argv[1];
+            const expectedVer = process.argv[2];
+            const expectedSha = process.argv[3].slice(0, 7);
+            const build = JSON.parse(fs.readFileSync(path.join(pkgDir, "build.json"), "utf8"));
+            if (build.version !== expectedVer) throw new Error(`build.json version=${build.version} != ${expectedVer}`);
+            if (build.commit !== expectedSha) throw new Error(`build.json commit=${build.commit} != ${expectedSha}`);
+            const ann = JSON.parse(fs.readFileSync(path.join(pkgDir, "announcements.json"), "utf8"));
+            if (!Array.isArray(ann.items) || ann.items.length === 0) throw new Error("announcements.json items empty");
+            console.log("Metadata OK:", JSON.stringify({ version: build.version, commit: build.commit, channel: build.channel, announcements: ann.items.length }));
+          ' "$PKG_DIR" "$VERSION" "$GITHUB_SHA"
+
+          export CREDITDADDY_HOME="$WORK/data"
+          mkdir -p "$CREDITDADDY_HOME"
+          PORT=47862
+          "$BIN" daemon --port "$PORT" --host 127.0.0.1 >"$WORK/daemon.log" 2>&1 &
+          PID=$!
+          OK=0
+          for i in $(seq 1 60); do
+            STATUS_JSON=$(curl -fsS --max-time 3 "http://127.0.0.1:${PORT}/api/status" 2>/dev/null) && { OK=1; break; }
+            kill -0 "$PID" 2>/dev/null || { echo "daemon exited early:"; cat "$WORK/daemon.log"; exit 1; }
+            sleep 1
+          done
+          [ "$OK" = 1 ] || { echo "ERROR: /api/status not ready in 60s"; cat "$WORK/daemon.log"; exit 1; }
+          GOT=$(node -e 'const s=JSON.parse(process.argv[1]); process.stdout.write(String(s.version||""))' "$STATUS_JSON")
+          [ "$GOT" = "$VERSION" ] || { echo "ERROR: /api/status.version=${GOT} != ${VERSION}"; exit 1; }
+          curl -fsS --max-time 5 -o /dev/null "http://127.0.0.1:${PORT}/" || { echo "ERROR: panel not served"; exit 1; }
+
+          kill "$PID" 2>/dev/null || true
+          wait "$PID" 2>/dev/null || true
+          PID=""
+          if curl -fsS --max-time 2 "http://127.0.0.1:${PORT}/api/status" >/dev/null 2>&1; then
+            echo "ERROR: port ${PORT} still serving after cleanup"
+            exit 1
+          fi
+          echo "Smoke test OK: version=${GOT} port=${PORT}"
+
+      - name: Verify checksum
+        run: |
+          set -euo pipefail
+          ( cd "$OUT_DIR" && sha256sum -c "${TARBALL}.sha256" )
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: creditdaddy-npm-pack-${{ github.sha }}
+          path: |
+            npm-pack-out/creditdaddy-*.tgz
+            npm-pack-out/creditdaddy-*.tgz.sha256
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    needs: build-npm-pack
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: write
+    steps:
+      - name: Download npm-pack artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          path: npm-pack-assets
+          pattern: creditdaddy-npm-pack-*
+          merge-multiple: true
+
+      - name: Ensure release exists
+        run: |
+          gh release view "${{ github.ref_name }}" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create "${{ github.ref_name }}" --repo "$GITHUB_REPOSITORY" \
+              --title "CreditDaddy ${{ github.ref_name }}" \
+              --notes "CreditDaddy offline npm package: creditdaddy-*.tgz + SHA256 checksum"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Upload to Release
+        run: |
+          set -euo pipefail
+          ls -lh npm-pack-assets/
+          gh release upload "${{ github.ref_name }}" \
+            npm-pack-assets/creditdaddy-*.tgz \
+            npm-pack-assets/creditdaddy-*.tgz.sha256 \
+            --clobber --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}
