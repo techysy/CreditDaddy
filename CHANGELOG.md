@@ -6,7 +6,11 @@
 
 ## [Unreleased]
 
-## [1.9.0] (2026-12-30)
+## [1.9.0] (2026-12-31)
+- **WebDAV 自动备份并发覆盖修复与 2027 新年快乐公告**：修复 `src/webdavBackup.js` 中 `saveWebdavConfig` / `backupToWebdav` / `runScheduledWebdavBackup` / `resyncWebdavAutoBackupScheduler` 在网络上传（最长 180 秒）期间整对象回写旧快照导致「已删自动备份口令复活」或覆盖新配置的问题，统一改为 `withSettings()` 字段级合并（并发切换目标 URL 时也不误写新目标的 `lastBackupAt`），并补并发回归测试（`test/webdav.test.js`）。`announcements.json` 顶部新增 `2026-12-31` 跨年 / 2027 新年快乐公告（保留既有 10 条公告不变），并补齐 `mergeFeeds` 保留随包 `pinned` 标记。
+- **全量弹窗视觉统一、公告弹窗排版与豆包额度解析修复**：① 全部模态弹窗统一迁入 `ap-mask` / `ap-modal` 视觉规范（清零旧 `.mask` 残留）；② 优化公告弹窗排版可读性与 3 个逻辑修复；③ 豆包 `fetchDoubaoQuotaBalance` 支持千分位逗号金额字符串（`parseDoubaoAmount`，如 `"1,366"`）与过期明细过滤、补重探提示兜底（补 `test/doubao.test.js` 用例）；④ 网页会话槽上限从 6 扩展到 9（默认展示 5 个，可手动添加会话槽至 9）。
+- **账号管理弹窗改造与移除已下线 ZCode 的 10R 推送入口**：账号管理弹窗升级为紧凑清单表格 + 筛选胶囊 + Tab 拆分，修复保存时静默覆盖未显示渠道配置的问题；移除 ZCode 向 10Router 的账号推送与同步映射（保留本地 ZCode 账号管理、切换账号、活动领取与额度查询）。
+- **设置弹窗 3 Tab 重构、网页会话排序与离线 npm 包 CI**：① 设置弹窗重构为 3 Tab 方案 A（紧凑摘要行 + 5 项新设置 + 二级子弹窗）；② 网页会话显示管理支持拖动与键盘排序并双向联动；③ 移除在线 `publish-npm.yml`，改用离线 `.tgz` 打包校验 workflow（`build-npm-pack.yml`），同步收口 `build-desktop-win.yml`、`release-check.sh`、`DEPLOY.md` 与 `README.md` 中的旧 `npm publish` / `npm i -g` 与 `Node ≥ 20` 文案（统一更新为离线 `.tgz` 与 `Node.js ≥ 22.5`）。
 - **修复连续导入多个手机号账号时第二个卡在「登录中…」（issue #93）**：`src/panel.html` 中 Loomy 与 AutoClaw 两条短信直登处理逻辑（`btn-loomy-login` / `btn-ac-login`）此前只在 `catch` 分支恢复按钮状态，成功路径未复位，导致同会话连续导入第 2 个手机号时按钮一直禁用显示「登录中…」。现统一移入 `finally` 块复位按钮（与微信扫码 `doLoomyWechatLogin` 同口径），并在 Loomy 登录成功后清空 `loomyMsgId` 与两处倒计时计数；补可执行回归用例 `test/loomy.test.js`。
 - **CodeBuddy 国际版浏览器登录与账号合并边界修复（issue #92）**：`workbuddyAuth.js` / `authDevice.js` / `panel.html` 新增 `codebuddy-intl` 浏览器登录入口（走 `www.codebuddy.ai`、`platform=ide`，标记 `meta.codebuddyIdeFlavor = 'intl'`），原生下拉框补主题配色与毛玻璃实色兜底；同时修复 `accounts.js` 的 `refreshExisting` 边界——重登或重导 WorkBuddy（非 IDE）时自动清理旧 `codebuddyIdeFlavor` / `cbIdeSession`，换新 token 未带原生快照时清掉过期 `cbIdeSession`（防止切换写回旧凭据）。补回归用例 `test/smoke.test.js`。
 - **WorkBuddy 国际版签到统计口径同步与残留清理**：`panel.html` WorkBuddy 页头「今日已领」改为合并统计国内与国际版（`workbuddy-intl` 自 1.8.9 已恢复每日签到）；同步更新 `README.md` 与 `providers.js` 旧说明；清理四语词典 2 条已下架 ZCode 3012 的占位符不匹配孤儿词条（译文多出 `{label}`）；修复 `test/doubao.test.js` 尾随空格；`announcements.json` 补 `1.9.0` 正式版发布公告并微调小浣熊验证描述。

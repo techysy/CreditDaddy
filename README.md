@@ -14,8 +14,8 @@
 [![Downloads](https://img.shields.io/github/downloads/techysy/CreditDaddy/total?label=%E4%B8%8B%E8%BD%BD&color=16a34a)](https://github.com/techysy/CreditDaddy/releases)
 [![npm](https://img.shields.io/npm/v/creditdaddy?label=npm&color=cb3837)](https://www.npmjs.com/package/creditdaddy)
 [![Platform](https://img.shields.io/badge/%E5%B9%B3%E5%8F%B0-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20fnOS-6b7280)](#下载)
-[![Platform](https://img.shields.io/badge/%E5%85%A8%E5%B9%B3%E5%8F%B0%20%E5%AE%89%E8%A3%85-npm%20i%20--g%20creditdaddy-cb3837?logo=npm&logoColor=white)](#下载)
-[![Node](https://img.shields.io/badge/Node.js-%E2%89%A5%2020-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
+[![Platform](https://img.shields.io/badge/%E5%85%A8%E5%B9%B3%E5%8F%B0%20%E7%A6%BB%E7%BA%BF%E5%8C%85-creditdaddy%20.tgz-cb3837?logo=npm&logoColor=white)](#下载)
+[![Node](https://img.shields.io/badge/Node.js-%E2%89%A5%2022.5-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
 [![License](https://img.shields.io/badge/%E8%AE%B8%E5%8F%AF-AGPL--3.0%20(v1.8.1%E8%B5%B7)-a3552d)](LICENSE)
 
 [下载](#下载) · [架构](#%EF%B8%8F-架构) · [功能](#功能) · [10Router 集成](#10router-集成) · [产品线说明](#产品线说明) · [快速开始](#快速开始) · [HTTP API](#本地-http-api) · [相关项目](#-相关项目) · [贡献者致谢](#-贡献者致谢) · [许可证](#-许可证)
@@ -36,7 +36,7 @@
 
 | 平台 | 文件 | 说明 |
 | --- | --- | --- |
-| 全平台（安装包） | `npm i -g creditdaddy` | **任意平台**（Windows / macOS / Linux，x64 与 arm64 皆可），一行命令装成 `creditdaddy` 命令；也支持 `npx creditdaddy` 免安装试跑，详见[方式三](#方式三nodejs-cli--守护进程) |
+| 全平台（离线 npm 包） | `creditdaddy-<版本>.tgz` | **任意平台**（Windows / macOS / Linux，x64 与 arm64 皆可），下载后执行 `npm i -g ./creditdaddy-<版本>.tgz` 装成 `creditdaddy` 命令（需 Node.js ≥ 22.5；附 `.sha256` 校验文件），详见[方式三](#方式三nodejs-cli--守护进程) |
 | Windows | `CreditDaddy-Win-Setup-<版本>.exe` | 安装版（推荐） |
 | macOS（Apple Silicon） | `CreditDaddy-Mac-Setup-<版本>-arm64.dmg` | M1 及以后的芯片 |
 | macOS（Intel） | `CreditDaddy-Mac-Setup-<版本>-x64.dmg` | Intel 芯片 |
@@ -116,7 +116,7 @@
 - **国际版领取与设备风控**：Qoder 国际版服务端严格校验设备风控身份（`Cosy-MachineToken / Cosy-MachineCode / Cosy-MachineType`）。
 - **设备组件依赖**：风控凭据由本机已安装的 Qoder 客户端组件生成（每 50 分钟刷新）。每台设备每日限领一个国际版账号，列表靠前账号优先领取。
 - **Linux / fnOS 设备组件安装**：无客户端环境下，面板提供一键安装「设备身份组件」（或执行 `creditdaddy umid install`），自动从官方 `@qoder-ai/qodercli` 中提取 Linux x64 / arm64 UMID 核心组件。国内版不受风控限制，全部账号可正常签到。
-  > npm 全局安装的 Linux 用户同样适用：`sudo npm i -g creditdaddy && creditdaddy umid install`（组件落在数据目录 `qoder-umid/`，首次运行自动创建）。
+  > 使用离线 npm 包安装的 Linux 用户同样适用：`sudo npm i -g ./creditdaddy-<版本>.tgz && creditdaddy umid install`（组件落在数据目录 `qoder-umid/`，首次运行自动创建）。
 
 ### mirasim（原生 AI 编程开发环境）
 - **账号来源**：读取 `~/.mirasim/setting.json`，本地通过 `secret.key` 派生密钥解密 `mrs1:` AES-256-GCM 凭据，敏感 Token 绝不出机。
@@ -184,13 +184,11 @@
 > 本地守护进程 + 完整 Web 管理面板（浏览器里用，和桌面版界面一模一样）+ 全部产品线能力。
 > 桌面端只是额外套了一层 Electron 托盘壳，核心功能没有少。
 
-要求 **Node.js ≥ 20**（纯标准库实现，零外部 npm 运行时依赖）：
+要求 **Node.js ≥ 22.5**（纯标准库实现，零外部 npm 运行时依赖；SQLite 用量同步依赖内置 `node:sqlite`）：
 
 ```bash
-# 全局安装（任意平台：Windows / macOS / Linux，x64 / arm64）
-npm i -g creditdaddy
-# 或者免安装直接跑一次
-npx creditdaddy start
+# 从 Releases 下载 creditdaddy-<版本>.tgz（及 .sha256 校验文件）后全局离线安装
+npm i -g ./creditdaddy-<版本>.tgz
 
 # 后台启动（关掉终端也继续跑，默认 http://127.0.0.1:47860）
 creditdaddy start
@@ -201,9 +199,9 @@ creditdaddy daemon
 
 装完在浏览器打开 `http://127.0.0.1:47860` 就是管理面板。
 
-**Linux 怎么装 Node.js**：Node 官方为 `linux-x64` / `linux-arm64` 都提供预编译压缩包（[nodejs.org/download](https://nodejs.org/en/download)，**不需要编译、不挑发行版**），Debian / Ubuntu 也可用 [NodeSource](https://github.com/nodesource/distributions) 或发行版自带仓库；NAS / 容器里可用 `nodejs_v24` 这类社区应用包（fnOS 的 fpk 就是内置这一套）。已经能跑 `node -v` 就可以直接跳到 `npm i -g`。
+**Linux 怎么装 Node.js**：Node 官方为 `linux-x64` / `linux-arm64` 都提供预编译压缩包（[nodejs.org/download](https://nodejs.org/en/download)，**不需要编译、不挑发行版**），Debian / Ubuntu 也可用 [NodeSource](https://github.com/nodesource/distributions) 或发行版自带仓库；NAS / 容器里可用 `nodejs_v24` 这类社区应用包（fnOS 的 fpk 就是内置这一套）。已经能跑 `node -v`（≥ 22.5）就可以直接下载 `.tgz` 并 `npm i -g ./creditdaddy-<版本>.tgz`。
 
-> **关于 npm 的“平台”**：npm 包本身只是 JS 代码，是全平台通用的——`npm i -g creditdaddy` 在任何装了 Node ≥ 20 的系统上装的都是同一份包。所谓“平台差异”只在**可选的原生组件**上：本项目核心零依赖，只有两个平台相关能力（见下方表格），缺失时对应功能自动降级、不影响其余 6 条产品线。
+> **关于离线 npm 包的“平台”**：`.tgz` 包本身只是 JS 代码，是全平台通用的——在任何装了 Node ≥ 22.5 的系统上装的都是同一份包（不再执行在线 `npm publish`）。所谓“平台差异”只在**可选的原生组件**上：本项目核心零依赖，只有两个平台相关能力（见下方表格），缺失时对应功能自动降级、不影响其余 6 条产品线。
 
 **Linux 上各功能可用性**：
 

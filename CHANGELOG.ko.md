@@ -6,7 +6,11 @@
 
 ## [Unreleased]
 
-## [1.9.0] (2026-12-30)
+## [1.9.0] (2026-12-31)
+- **WebDAV 자동 백업 동시 덮어쓰기 수정 및 2027 새해 공지 추가**: `src/webdavBackup.js`의 설정 저장 경로들이 업로드 대기 후(최대 180초) 오래된 스냅샷을 통째로 덮어써 삭제된 자동 백업 암호가 되살아나거나 변경 설정이 유실될 수 있던 문제를 `withSettings()` 필드 단위 병합으로 수정했습니다(업로드 중 대상 URL/파일명이 바뀐 경우 `lastBackupAt`도 잘못 갱신하지 않음). `test/webdav.test.js`에 동시성 회귀 테스트를 추가했고, `announcements.json` 상단에 `2026-12-31` 2027 새해 인사 공지를 추가(기존 10건 유지)하며 `mergeFeeds`에서 번들 `pinned` 플래그를 유지하도록 보완했습니다.
+- **전체 모달 시각 통일, 공지 가독성 개선 및 두바오 잔액 파싱 수정**: ① 모든 모달을 `ap-mask` / `ap-modal` 규칙으로 통일(구 `.mask` 잔여 0건); ② 공지 대화상자 가독성 개선 및 로직 수정 3건; ③ 두바오 `fetchDoubaoQuotaBalance`에서 천 단위 쉼표 문자열(`parseDoubaoAmount`, 예: `"1,366"`)과 만료 항목 필터링·재탐색 안내 지원(`test/doubao.test.js` 추가); ④ 웹 세션 슬롯 상한을 6 → 9로 확장(기본 5개 표시, 수동으로 9개까지 추가 가능).
+- **계정 관리 모달 개편 및 ZCode 10Router 푸시 진입점 제거**: 컴팩트 테이블 + 필터 칩 + 탭 분리로 개편하고 저장 시 숨겨진 채널 설정을 덮어쓰던 문제를 수정했습니다. ZCode → 10Router 계정 푸시/동기화 매핑을 제거했습니다(로컬 ZCode 계정 관리·전환·수령·잔액 조회는 그대로 유지).
+- **설정 3탭 재구성, 웹 세션 정렬 및 오프라인 npm 패키지 CI**: ① 설정 모달을 3탭 구성(컴팩트 요약 행 + 새 설정 5개 + 하위 모달)으로 개편; ② 웹 세션 표시 관리에 드래그/키보드 정렬 및 양방향 연동 추가; ③ 온라인 `publish-npm.yml`을 오프라인 `.tgz` 패키징/검증 workflow(`build-npm-pack.yml`)로 대체하고 `build-desktop-win.yml` / `release-check.sh` / `DEPLOY.md` / `README.md`의 구 `npm publish`·`npm i -g`·`Node ≥ 20` 문구를 오프라인 `.tgz` 및 `Node.js ≥ 22.5`로 정리.
 - **연속 휴대폰 번호 로그인 시 두 번째 계정이 "로그인 중…"에 멈추는 문제 수정(issue #93)**: `src/panel.html`의 Loomy 및 AutoClaw SMS 로그인 핸들러(`btn-loomy-login` / `btn-ac-login`)가 `catch`에서만 버튼을 복구해 성공 후 비활성 상태로 남던 문제를 `finally`에서 항상 복구하도록 통일했습니다(`doLoomyWechatLogin`과 동일 기준). 성공 시 `loomyMsgId`와 카운트다운도 초기화하며 `test/loomy.test.js`에 회귀 테스트를 추가했습니다.
 - **CodeBuddy 국제판 브라우저 로그인 및 계정 병합 경계 수정(issue #92)**: `codebuddy-intl` 브라우저 로그인 진입점(`www.codebuddy.ai`, `platform=ide`, `meta.codebuddyIdeFlavor = 'intl'`)과 테마 대응 네이티브 `<select>` 색상을 추가했습니다. `accounts.js`의 `refreshExisting`에서 비 IDE WorkBuddy로 재로그인/재가져오기할 때 이전 `codebuddyIdeFlavor` / `cbIdeSession`을 정리하고, 토큰 변경 시 새 스냅샷이 없으면 이전 `cbIdeSession`을 제거해 만료 자격 증명 덮어쓰기를 방지합니다. `test/smoke.test.js`에 회귀 테스트를 추가했습니다.
 - **WorkBuddy 국제판 출석 집계 동기화 및 잔재 정리**: 패널 WorkBuddy 상단 「오늘 받음」 집계에 `workbuddy-intl`을 통합(1.8.9에서 일일 출석 복구)하고, `README.md`와 `providers.js`의 구 설명을 갱신했습니다. 4개 언어 사전에서 종료된 ZCode 3012 플레이스홀더 불일치 키 2개를 삭제하고, `test/doubao.test.js` 끝 공백을 제거했으며, `announcements.json`에 `1.9.0` 공지 초안을 추가하고 너구리 검증 안내를 다듬었습니다.

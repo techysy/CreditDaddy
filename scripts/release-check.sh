@@ -339,8 +339,8 @@ if [ $ERRORS -eq 0 ]; then
     echo "  1. 确认 CHANGELOG.md [${VERSION}] 内容准确（[Unreleased] 已归档）"
     echo "  2. git tag v${VERSION}"
     echo "  3. git push origin main --tags"
-    echo "  4. 等待 build-fpk / build-desktop-win 自动构建"
-    echo "  5. （可选）npm publish"
+    echo "  4. 等待 build-fpk / build-desktop-win / build-npm-pack 自动构建"
+    echo "  5. （离线包）Release 附带 creditdaddy-${VERSION}.tgz 与 .sha256，不再执行在线 npm publish"
   fi
   echo ""
   exit 0

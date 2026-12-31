@@ -6,7 +6,11 @@
 
 ## [Unreleased]
 
-## [1.9.0] (2026-12-30)
+## [1.9.0] (2026-12-31)
+- **WebDAV 自動バックアップ競合上書き修正と 2027 新年お知らせ追加**：`src/webdavBackup.js` の各設定更新処理がアップロード待機後（最大 180 秒）に古いスナップショットを丸ごと書き戻し、削除済み自動バックアップパスフレーズの復活や設定変更の上書きが起きうる問題を修正し、`withSettings()` によるフィールド単位マージへ統一（アップロード中に URL／ファイル名が変わった場合は `lastBackupAt` も誤更新しない）。`test/webdav.test.js` に競合回帰テストを追加。`announcements.json` 先頭に `2026-12-31` の 2027 年新年祝福お知らせを追加（既存 10 件は変更なし）、`mergeFeeds` で同梱 `pinned` フラグを保持。
+- **全モーダル視覚統一、お知らせ表示改善、豆包残高パース修正**：① 全モーダルを `ap-mask` / `ap-modal` 仕様に統一（旧 `.mask` 残留ゼロ）；② お知らせダイアログの可読性向上と 3 件のロジック修正；③ 豆包 `fetchDoubaoQuotaBalance` でカンマ区切り数値（`parseDoubaoAmount`、例 `"1,366"`）と期限切れ明細除外・再プローブ案内に対応（`test/doubao.test.js` 追加）；④ Web セッションスロット上限を 6 → 9 に拡張（既定 5 表示、手動で 9 まで追加可）。
+- **アカウント管理モーダル刷新と ZCode の 10Router 推送入口削除**：コンパクト表＋フィルターチップ＋タブ分割へ刷新し、非表示チャネル設定が保存時に消える不具合を修正。ZCode の 10Router へのアカウント推送・同期マッピングを削除（ローカル ZCode 管理・切替・受取・残高照会は維持）。
+- **設定 3 タブ再編、Web セッション並び替え、オフライン npm パッケージ CI**：① 設定モーダルを 3 タブ構成（コンパクト要約行＋5 つの新設定＋サブモーダル）へ刷新；② Web セッション表示管理でドラッグ／キーボード並び替えと双方向連動を追加；③ オンライン `publish-npm.yml` を廃止してオフライン `.tgz` 検証 workflow（`build-npm-pack.yml`）へ移行し、`build-desktop-win.yml` / `release-check.sh` / `DEPLOY.md` / `README.md` の旧 `npm publish`・`npm i -g`・`Node ≥ 20` 表記をオフライン `.tgz` と `Node.js ≥ 22.5` に統一。
 - **連続での電話番号ログイン時に 2 件目が「ログイン中…」で固まる不具合を修正（issue #93）**：`src/panel.html` の Loomy と AutoClaw の SMS ログイン処理（`btn-loomy-login` / `btn-ac-login`）は `catch` 内のみでボタン状態を戻しており、成功後にボタンが無効化されたまま残っていました。`finally` ブロックで必ず復元するよう統一し（`doLoomyWechatLogin` と同方針）、成功時に `loomyMsgId` とカウントダウンもリセット。`test/loomy.test.js` に回帰テストを追加。
 - **CodeBuddy 国際版ブラウザログインとアカウント統合境界の修正（issue #92）**：`codebuddy-intl` ブラウザログイン入口（`www.codebuddy.ai`、`platform=ide`、`meta.codebuddyIdeFlavor = 'intl'`）とテーマ対応のネイティブ `<select>` 配色を追加。`accounts.js` の `refreshExisting` で非 IDE WorkBuddy として再ログイン／再インポートした際に古い `codebuddyIdeFlavor` / `cbIdeSession` を消し、トークン更新時に新しいスナップショットが無い場合は古い `cbIdeSession` を削除（期限切れ資格情報の書き戻し防止）。`test/smoke.test.js` に回帰テストを追加。
 - **WorkBuddy 国際版チェックイン集計の同期と残骸整理**：パネル WorkBuddy ヘッダーの「本日受取済み」集計に `workbuddy-intl` を統合（1.8.9 で毎日チェックイン復旧済み）。`README.md` と `providers.js` の旧記述を更新、4 言語辞書の廃止済み ZCode 3012 プレースホルダー不一致キー 2 件を削除、`test/doubao.test.js` の末尾空白を除去、`announcements.json` に `1.9.0` お知らせ草稿を追加し小浣熊の検証文言を微調整。
