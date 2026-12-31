@@ -99,7 +99,7 @@ test('announcements.json：数据结构与首期公告字段完备', async () =>
   assert.match(zcRetired.bodyEn, /retired/i);
   // 2027 新年快乐公告应在顶部且中英文齐全
   assert.equal(raw.items[0].id, '2026-12-31-happy-new-year-2027');
-  assert.equal(raw.items[0].date, '2026-12-31');
+  assert.equal(raw.items[0].date, '2027-01-01');
   assert.match(raw.items[0].title, /新年快乐/);
   assert.match(raw.items[0].titleEn, /Happy New Year 2027/i);
   // Croli 2026-11-28 再次下架——公告文案本轮不动线上（挂「已下架」条由用户另行拍板），
