@@ -110,7 +110,7 @@ jobs:
           }
           trap cleanup EXIT
 
-          npm install --global --offline --prefix "$WORK/prefix" "${OUT_DIR}/${TARBALL}"
+          npm install --global --offline --prefix "$WORK/prefix" "./${OUT_DIR}/${TARBALL}"
 
           BIN="${WORK}/prefix/bin/creditdaddy"
           PKG_DIR="${WORK}/prefix/lib/node_modules/creditdaddy"
