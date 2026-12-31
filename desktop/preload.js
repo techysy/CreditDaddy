@@ -81,4 +81,10 @@ contextBridge.exposeInMainWorld('creditdaddy', {
   onQoderWebSessionBound: (cb) => { const l = (_e, p) => cb(p); ipcRenderer.on('qoder-web-session:bound', l); return () => ipcRenderer.removeListener('qoder-web-session:bound', l); },
   /** 把面板当前生效的主题推给桌面壳（验证码窗等壳内小窗按它渲染，和面板同一套视觉） */
   setUiTheme: (theme) => ipcRenderer.send('ui:theme', String(theme || '')),
+  /** 打开本机数据目录（设置 → 备份与数据） */
+  openDataDir: () => ipcRenderer.invoke('open-data-dir'),
+  /** 读取开机自启状态（与托盘菜单同源） */
+  getAutoLaunch: () => ipcRenderer.invoke('get-auto-launch'),
+  /** 切换开机自启（与托盘菜单同源） */
+  setAutoLaunch: (enabled) => ipcRenderer.invoke('set-auto-launch', Boolean(enabled)),
 });

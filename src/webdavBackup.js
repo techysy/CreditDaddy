@@ -58,22 +58,34 @@ export function normalizeFileName(name) {
   return s || DEFAULT_FILE_NAME;
 }
 
+export const AUTO_BACKUP_MODES = ['off', 'daily', 'weekly'];
+const AUTO_BACKUP_INTERVAL_MS = {
+  daily: 24 * 60 * 60 * 1000,
+  weekly: 7 * 24 * 60 * 60 * 1000,
+};
+
 /** 读配置（不含 lastBackupAt 等运行时字段的校验） */
 export async function loadWebdavConfig() {
   const s = await loadSettings();
   const w = s.webdav && typeof s.webdav === 'object' ? s.webdav : {};
+  const autoBackup = AUTO_BACKUP_MODES.includes(w.autoBackup) ? w.autoBackup : 'off';
   return {
     url: typeof w.url === 'string' ? w.url.trim() : '',
     user: typeof w.user === 'string' ? w.user : '',
     password: typeof w.password === 'string' ? w.password : '',
     fileName: normalizeFileName(w.fileName),
     lastBackupAt: typeof w.lastBackupAt === 'string' ? w.lastBackupAt : null,
+    autoBackup,
+    autoBackupPassword: typeof w.autoBackupPassword === 'string' ? w.autoBackupPassword : '',
+    autoBackupNextAt: typeof w.autoBackupNextAt === 'string' ? w.autoBackupNextAt : null,
+    autoBackupLastError: typeof w.autoBackupLastError === 'string' ? w.autoBackupLastError : null,
   };
 }
 
 /**
  * 保存配置。patch.password 为 undefined = 不修改已有口令；null/空串 = 清除。
- * 校验 url 形态（new URL），fileName 规范化。返回脱敏视图（不含 password）。
+ * patch.autoBackup 为 'off' | 'daily' | 'weekly'；开启时须有 >=8 位加密口令（新传或已存），
+ * 关闭时同步清空 autoBackupPassword 与调度时间。返回脱敏视图（绝不回显任何口令）。
  */
 export async function saveWebdavConfig(patch = {}) {
   const cur = await loadWebdavConfig();
@@ -83,9 +95,38 @@ export async function saveWebdavConfig(patch = {}) {
     password: cur.password,
     fileName: patch.fileName !== undefined ? normalizeFileName(patch.fileName) : cur.fileName,
     lastBackupAt: cur.lastBackupAt,
+    autoBackup: cur.autoBackup,
+    autoBackupPassword: cur.autoBackupPassword,
+    autoBackupNextAt: cur.autoBackupNextAt,
+    autoBackupLastError: cur.autoBackupLastError,
   };
   if (patch.password !== undefined) {
     next.password = patch.password ? String(patch.password) : '';
+  }
+  if (patch.autoBackup !== undefined) {
+    if (!AUTO_BACKUP_MODES.includes(patch.autoBackup)) {
+      throw new WebdavError('BAD_AUTO_BACKUP', '自动备份周期无效（仅支持 off / daily / weekly）');
+    }
+    next.autoBackup = patch.autoBackup;
+  }
+  if (patch.autoBackupPassword !== undefined) {
+    next.autoBackupPassword = patch.autoBackupPassword ? String(patch.autoBackupPassword) : '';
+  }
+  if (next.autoBackup === 'off') {
+    next.autoBackupPassword = '';
+    next.autoBackupNextAt = null;
+    next.autoBackupLastError = null;
+  } else {
+    if (!next.url) {
+      throw new WebdavError('NOT_CONFIGURED', '开启自动备份前请先配置 WebDAV 连接地址');
+    }
+    if (!next.autoBackupPassword || next.autoBackupPassword.length < MIN_PASSPHRASE_LEN) {
+      throw new WebdavError('PASSWORD_REQUIRED', '开启自动备份必须设置加密口令（至少 8 位）');
+    }
+    if (patch.autoBackup !== undefined && patch.autoBackup !== cur.autoBackup || !next.autoBackupNextAt) {
+      next.autoBackupNextAt = new Date(Date.now() + AUTO_BACKUP_INTERVAL_MS[next.autoBackup]).toISOString();
+      next.autoBackupLastError = null;
+    }
   }
   if (next.url) {
     let parsed;
@@ -118,7 +159,7 @@ export async function saveWebdavConfig(patch = {}) {
   return publicWebdavConfig(next);
 }
 
-/** 对外（面板）脱敏视图：口令只回布尔 */
+/** 对外（面板）脱敏视图：所有口令只回布尔 */
 export function publicWebdavConfig(w) {
   return {
     url: w.url || '',
@@ -126,6 +167,10 @@ export function publicWebdavConfig(w) {
     hasPassword: Boolean(w.password),
     fileName: w.fileName,
     lastBackupAt: w.lastBackupAt || null,
+    autoBackup: AUTO_BACKUP_MODES.includes(w.autoBackup) ? w.autoBackup : 'off',
+    hasAutoPassword: Boolean(w.autoBackupPassword),
+    autoBackupNextAt: w.autoBackupNextAt || null,
+    autoBackupLastError: w.autoBackupLastError || null,
   };
 }
 
@@ -372,4 +417,56 @@ export async function testWebdav() {
   const t = transportOf(cfg);
   await t.options('/');
   return true;
+}
+
+// ─── WebDAV 定时自动备份（仅在用户主动开启并本机保存加密口令时运行） ───
+let autoBackupTimer = null;
+let autoBackupRunning = false;
+
+export function clearWebdavAutoBackupTimer() {
+  if (autoBackupTimer) {
+    clearTimeout(autoBackupTimer);
+    autoBackupTimer = null;
+  }
+}
+
+async function runScheduledWebdavBackup() {
+  if (autoBackupRunning) return;
+  autoBackupRunning = true;
+  try {
+    const cfg = await loadWebdavConfig();
+    if (cfg.autoBackup === 'off' || !cfg.url || !cfg.autoBackupPassword) return;
+    await backupToWebdav({ password: cfg.autoBackupPassword });
+    const latest = await loadWebdavConfig();
+    const interval = AUTO_BACKUP_INTERVAL_MS[latest.autoBackup] || AUTO_BACKUP_INTERVAL_MS.daily;
+    await saveSettings({ webdav: { ...latest, autoBackupNextAt: new Date(Date.now() + interval).toISOString(), autoBackupLastError: null } });
+  } catch (e) {
+    const msg = String((e && e.message) || e || '自动备份失败');
+    logger.warn('DAEMON', 'WebDAV 自动备份失败:{message}', { message: msg });
+    try {
+      const latest = await loadWebdavConfig();
+      if (latest.autoBackup !== 'off') {
+        await saveSettings({ webdav: { ...latest, autoBackupLastError: msg, autoBackupNextAt: new Date(Date.now() + 60 * 60 * 1000).toISOString() } });
+      }
+    } catch {}
+  } finally {
+    autoBackupRunning = false;
+    resyncWebdavAutoBackupScheduler().catch(() => {});
+  }
+}
+
+export async function resyncWebdavAutoBackupScheduler() {
+  clearWebdavAutoBackupTimer();
+  const cfg = await loadWebdavConfig();
+  if (cfg.autoBackup === 'off' || !cfg.url || !cfg.autoBackupPassword) return null;
+  const interval = AUTO_BACKUP_INTERVAL_MS[cfg.autoBackup] || AUTO_BACKUP_INTERVAL_MS.daily;
+  let nextMs = cfg.autoBackupNextAt ? Date.parse(cfg.autoBackupNextAt) : NaN;
+  if (!Number.isFinite(nextMs)) {
+    nextMs = Date.now() + interval;
+    await saveSettings({ webdav: { ...cfg, autoBackupNextAt: new Date(nextMs).toISOString() } });
+  }
+  const delay = Math.max(15_000, Math.min(nextMs - Date.now(), 2147483000));
+  autoBackupTimer = setTimeout(() => { runScheduledWebdavBackup().catch(() => {}); }, delay);
+  autoBackupTimer.unref?.();
+  return new Date(nextMs).toISOString();
 }

@@ -245,6 +245,36 @@ export function readArchiveJsonl({ day = null, limit = 2000 } = {}) {
  * process.exit()，不等的话回调根本没机会跑，今天的日志既不落盘也不归档。
  * 调用方不 await（测试里就是）也完全兼容，只是没人等它。
  */
+export function getArchiveDir() {
+  return archiveDir;
+}
+
+/**
+ * 手动清理历史归档日志（面板「备份与数据 → 清理历史日志」）：
+ * 只清理早于今天的 daemon-YYYY-MM-DD.(log|jsonl)(.gz)? 文件，绝不碰当天正在写入的流或其它文件。
+ */
+export function cleanupArchiveNow({ keepToday = true } = {}) {
+  if (!archiveDir) return { deleted: 0, freedBytes: 0 };
+  const today = ts().slice(0, 10);
+  let deleted = 0;
+  let freedBytes = 0;
+  try {
+    for (const name of fsSync.readdirSync(archiveDir)) {
+      const m = /^daemon-(\d{4}-\d{2}-\d{2})\.(?:log|jsonl)(\.gz)?$/.exec(name);
+      if (!m) continue;
+      if (keepToday && m[1] >= today) continue;
+      const f = path.join(archiveDir, name);
+      try {
+        const st = fsSync.statSync(f);
+        fsSync.unlinkSync(f);
+        deleted += 1;
+        freedBytes += st.size || 0;
+      } catch {}
+    }
+  } catch {}
+  return { deleted, freedBytes };
+}
+
 export function closeArchiveStream() {
   const prev = archiveStream;
   const prevJ = jsonlStream;

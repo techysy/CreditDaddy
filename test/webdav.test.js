@@ -528,3 +528,47 @@ test('G i18n：新词条四份词典 key 集一致（node --test 环境不跑 ch
     }
   }
 });
+
+test('H 自动备份配置校验：未配地址/短口令拒开、开启不回显口令、关闭自动清除口令', async () => {
+  const { saveWebdavConfig, loadWebdavConfig } = await import('../src/webdavBackup.js');
+  await saveWebdavConfig({ url: '', user: '', password: '', fileName: 'auto.json', autoBackup: 'off' });
+  await assert.rejects(() => saveWebdavConfig({ autoBackup: 'daily', autoBackupPassword: 'password123' }), (e) => e.code === 'NOT_CONFIGURED');
+  await saveWebdavConfig({ url: 'https://dav.example.com/dav/' });
+  await assert.rejects(() => saveWebdavConfig({ autoBackup: 'daily', autoBackupPassword: '123' }), (e) => e.code === 'PASSWORD_REQUIRED');
+  const on = await saveWebdavConfig({ autoBackup: 'daily', autoBackupPassword: 'password123' });
+  assert.equal(on.autoBackup, 'daily');
+  assert.equal(on.hasAutoPassword, true);
+  assert.equal('autoBackupPassword' in on, false, '脱敏视图绝不能回显自动备份口令');
+  assert.ok(on.autoBackupNextAt, '开启后应算出下次自动备份时间');
+  const off = await saveWebdavConfig({ autoBackup: 'off' });
+  assert.equal(off.autoBackup, 'off');
+  assert.equal(off.hasAutoPassword, false);
+  assert.equal(off.autoBackupNextAt, null);
+  const raw = await loadWebdavConfig();
+  assert.equal(raw.autoBackupPassword, '', '关闭自动备份应清除落盘口令');
+});
+
+test('I 历史归档日志清理：只清早于今天的归档，保留今天日志与无关文件', async () => {
+  const fsSync = (await import('node:fs')).default;
+  const { getArchiveDir, cleanupArchiveNow } = await import('../src/logger.js');
+  const dir = getArchiveDir();
+  assert.ok(dir, '测试环境应有归档目录');
+  const oldLog = path.join(dir, 'daemon-2020-01-01.log.gz');
+  const keepFile = path.join(dir, 'other-note.txt');
+  const now = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  const todayName = `daemon-${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}.log`;
+  const todayLog = path.join(dir, todayName);
+  fsSync.writeFileSync(oldLog, 'old');
+  fsSync.writeFileSync(keepFile, 'keep');
+  fsSync.writeFileSync(todayLog, 'today');
+  try {
+    const r = cleanupArchiveNow({ keepToday: true });
+    assert.ok(r.deleted >= 1, '应清理掉旧归档');
+    assert.equal(fsSync.existsSync(oldLog), false);
+    assert.equal(fsSync.existsSync(keepFile), true, '非本程序归档文件不得误删');
+    assert.equal(fsSync.existsSync(todayLog), true, '当天日志必须保留');
+  } finally {
+    for (const f of [oldLog, keepFile, todayLog]) { try { fsSync.unlinkSync(f); } catch {} }
+  }
+});

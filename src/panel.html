@@ -167,6 +167,35 @@
   .setpop { position: absolute; right: 0; top: calc(100% + 10px); z-index: 60; width: min(560px, calc(100vw - 24px)); display: none; }
   .setpop.show { display: block; }
   .setpop .modal { width: 100%; max-height: calc(100vh - 120px); border: 1px solid var(--border-subtle); padding: 16px 18px; }
+  .setpop #set-tabs .tab { font-size: 11.5px; padding: 7px 6px; white-space: nowrap; }
+  .set-sub-err { color: var(--err); }
+  /* 面板设置紧凑摘要行（方案 C：主层只留高频开关与状态摘要，重表单收进独立子弹窗） */
+  .set-list { display: flex; flex-direction: column; }
+  .set-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 0; border-top: 1px dashed var(--border-subtle); }
+  .set-row:first-child { border-top: 0; padding-top: 2px; }
+  .set-row:last-child { padding-bottom: 2px; }
+  .set-row[hidden] { display: none; }
+  .set-row-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 auto; }
+  .set-row-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
+  .set-row-lbl { font-size: 12.5px; font-weight: 650; color: var(--text); line-height: 1.35; }
+  .set-row-sub { font-size: 11px; color: var(--text-3); line-height: 1.45; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .set-row-ctrl { display: inline-flex; align-items: center; gap: 7px; flex: none; flex-wrap: nowrap; }
+  .set-row-ctrl .input { width: auto; padding: 5px 8px; font-size: 12px; }
+  .set-row-ctrl .btn { padding: 5px 11px; font-size: 12px; white-space: nowrap; }
+  .set-row-ctrl .sec-status { flex: none; }
+  .set-row-ctrl .row { flex-wrap: nowrap; gap: 6px; align-items: center; }
+  .set-tip { display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; border-radius: 50%; border: 1px solid var(--border); background: var(--surface-2); color: var(--text-3); font-size: 10px; font-weight: 700; line-height: 1; cursor: help; flex: none; user-select: none; }
+  .set-tip:hover, .set-tip:focus-visible { color: var(--text); border-color: var(--border-strong); outline: none; }
+  #m-znet .modal { width: min(540px, calc(100vw - 24px)); }
+  #m-webdav .modal { width: min(600px, calc(100vw - 24px)); max-height: min(720px, calc(100vh - 48px)); overflow-y: auto; }
+  .wd-sec { border: 1px solid var(--border-subtle); border-radius: 12px; padding: 9px 12px; background: var(--surface-2); }
+  .wd-sec + .wd-sec { margin-top: 8px; }
+  .wd-sec .field { margin-bottom: 0; gap: 5px; }
+  .wd-sec .hint { margin-top: 2px; line-height: 1.48; }
+  @media (max-width: 480px) {
+    .set-row { flex-wrap: wrap; gap: 6px; }
+    .set-row-ctrl { width: 100%; justify-content: flex-end; flex-wrap: wrap; }
+  }
   .hmenu-pop { position: absolute; right: 0; top: calc(100% + 10px); z-index: 60; width: 320px; background: var(--surface); border: 1px solid var(--border-subtle); border-radius: 14px; padding: 7px; box-shadow: var(--shadow); display: none; }
   /* 组合菜单毛玻璃（12-24 用户反馈实底盖住页面不好看）：轻量磨砂透出背景，
      暗色主题抬高不透明度保证可读性；狂野派保持实色纸感。 */
@@ -1123,7 +1152,8 @@
      整窗滚动模态，标题拉通到边并加底边，和外观弹窗头部同一节奏。必须排在 .modal-title 之后才能盖住它的 margin-bottom。 */
   #m-donate .modal-title, #m-announcements .modal-title,
   #m-dialog .modal-title, #m-pool .modal-title, #m-pick .modal-title, #m-google .modal-title,
-  #m-free-sites .modal-title, #m-comp-mgr .modal-title, #m-comp-onboard .modal-title {
+  #m-free-sites .modal-title, #m-comp-mgr .modal-title, #m-comp-onboard .modal-title,
+  #m-znet .modal-title, #m-webdav .modal-title {
     margin: -16px -18px 12px; padding: 13px 14px 12px 18px;
     border-bottom: 1px solid var(--border-subtle);
   }
@@ -1131,7 +1161,8 @@
   html[data-theme="brutal"] #m-dialog .modal-title, html[data-theme="brutal"] #m-pool .modal-title,
   html[data-theme="brutal"] #m-pick .modal-title, html[data-theme="brutal"] #m-google .modal-title,
   html[data-theme="brutal"] #m-free-sites .modal-title, html[data-theme="brutal"] #m-comp-mgr .modal-title,
-  html[data-theme="brutal"] #m-comp-onboard .modal-title { border-bottom: 1.5px solid #14131a; }
+  html[data-theme="brutal"] #m-comp-onboard .modal-title,
+  html[data-theme="brutal"] #m-znet .modal-title, html[data-theme="brutal"] #m-webdav .modal-title { border-bottom: 1.5px solid #14131a; }
   .modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
   .close { border: none; background: none; color: var(--text-3); font-size: 16px; cursor: pointer; padding: 2px 6px; border-radius: 6px; }
   .close:hover { background: var(--hover); color: var(--text); }
@@ -1562,118 +1593,195 @@
           <div class="modal">
             <div class="modal-title"><span data-i18n="面板设置">面板设置</span><button class="close" data-close>✕</button></div>
             <div class="tabs" id="set-tabs">
-              <button class="tab active" data-set-tab="net" data-i18n="通用">通用</button>
-              <button class="tab" data-set-tab="backup" data-i18n="备份与恢复">备份与恢复</button>
-              <button class="tab" data-set-tab="comp" data-i18n="组件与排序">组件与排序</button>
+              <button class="tab active" data-set-tab="net" data-i18n="常规">常规</button>
+              <button class="tab" data-set-tab="comp" data-i18n="连接与组件">连接与组件</button>
+              <button class="tab" data-set-tab="backup" data-i18n="备份与数据">备份与数据</button>
             </div>
-        
+
             <div class="pane active" data-set-pane="net">
-              <div class="field">
-                <label data-i18n="全局自动签到">全局自动签到</label>
-                <label class="check"><input type="checkbox" id="cfg-auto-checkin"> <span data-i18n="开启自动签到">开启自动签到</span></label>
-                <div style="display:flex;gap:8px;align-items:center;margin-top:6px">
-                  <span class="hint" data-i18n="签到频率">签到频率</span>
-                  <select class="input" id="cfg-checkin-interval" style="width:auto">
-                    <option value="60" data-i18n="每 1 小时">每 1 小时</option>
-                    <option value="120" data-i18n="每 2 小时">每 2 小时</option>
-                    <option value="240" data-i18n="每 4 小时">每 4 小时</option>
-                    <option value="480" data-i18n="每 8 小时">每 8 小时</option>
-                  </select>
+              <div class="set-list">
+                <div class="set-row">
+                  <div class="set-row-main">
+                    <div class="set-row-head">
+                      <span class="set-row-lbl" data-i18n="全局自动签到">全局自动签到</span>
+                      <span class="set-tip" id="cfg-auto-checkin-tip" tabindex="0" title="作用于全局自动签到轮（ZCode 活动领取、小浣熊每日定时各自单独排程）；修改立即生效，下一轮按新间隔执行。">?</span>
+                    </div>
+                    <div class="set-row-sub" id="cfg-auto-checkin-sub" data-i18n="签到频率">签到频率</div>
+                  </div>
+                  <div class="set-row-ctrl">
+                    <select class="input" id="cfg-checkin-interval" aria-label="签到频率">
+                      <option value="60" data-i18n="每 1 小时">每 1 小时</option>
+                      <option value="120" data-i18n="每 2 小时">每 2 小时</option>
+                      <option value="240" data-i18n="每 4 小时">每 4 小时</option>
+                      <option value="480" data-i18n="每 8 小时">每 8 小时</option>
+                    </select>
+                    <input type="checkbox" class="tz" id="cfg-auto-checkin" title="开启自动签到">
+                  </div>
                 </div>
-                <div class="hint" data-i18n="作用于全局自动签到轮（ZCode 活动领取、小浣熊每日定时各自单独排程）；修改立即生效，下一轮按新间隔执行。">作用于全局自动签到轮（ZCode 活动领取、小浣熊每日定时各自单独排程）；修改立即生效，下一轮按新间隔执行。</div>
-              </div>
-              <div class="field">
-                <label data-i18n="面板访问密码">面板访问密码</label>
-                <div id="sec-block"></div>
-              </div>
-              <div class="field">
-                <label data-i18n="日志显示">日志显示</label>
-                <select class="input" id="cfg-logs-display" style="width:auto">
-                  <option value="expanded" data-i18n="默认展开">默认展开</option>
-                  <option value="collapsed" data-i18n="默认收起">默认收起</option>
-                </select>
-              </div>
-              <div class="field" id="cfg-update-silent-field" hidden>
-                <label data-i18n="软件更新">软件更新</label>
-                <label class="check"><input type="checkbox" id="cfg-update-silent"> <span data-i18n="后台静默下载最新版本">后台静默下载最新版本</span></label>
-                <div class="hint" data-i18n="开启（默认）：检测到新版本自动在后台下载，退出程序时安装。关闭：仍会检测新版本并提示，但由你点「下载并安装」才开始下载。">开启（默认）：检测到新版本自动在后台下载，退出程序时安装。关闭：仍会检测新版本并提示，但由你点「下载并安装」才开始下载。</div>
-              </div>
-              <div class="field" id="cfg-tray-recycle-field" hidden>
-                <label data-i18n="常驻轻量化">常驻轻量化</label>
-                <label class="check"><input type="checkbox" id="cfg-tray-recycle"> <span data-i18n="托盘时回收面板渲染进程">托盘时回收面板渲染进程</span></label>
-                <div class="hint" data-i18n="开启（默认）：面板收进托盘 10 分钟后释放渲染进程，后台自动领取不受影响；下次点托盘重新加载。关闭：面板进程常驻，重新打开更快。">开启（默认）：面板收进托盘 10 分钟后释放渲染进程，后台自动领取不受影响；下次点托盘重新加载。关闭：面板进程常驻，重新打开更快。</div>
-              </div>
-              <div class="field">
-                <div class="znet-head">
-                  <label data-i18n="网络出口（全局）">网络出口（全局）</label>
-                  <span class="znet-badge none" id="znet-badge" data-i18n="未配置代理">未配置代理</span>
+                <div class="set-row">
+                  <div class="set-row-main">
+                    <div class="set-row-head">
+                      <span class="set-row-lbl" data-i18n="默认启动视图">默认启动视图</span>
+                    </div>
+                    <div class="set-row-sub" data-i18n="打开面板时默认进入的页面">打开面板时默认进入的页面</div>
+                  </div>
+                  <div class="set-row-ctrl">
+                    <select class="input" id="cfg-default-view"></select>
+                  </div>
                 </div>
-                <div class="znet-summary" id="znet-summary" data-i18n="当前未配置代理，所有请求仅直连。">当前未配置代理，所有请求仅直连。</div>
-                <div class="znet-warn" id="znet-warn" hidden data-i18n="已选「代理优先」，但当前没有可用代理，实际仍会直接连接。">已选「代理优先」，但当前没有可用代理，实际仍会直接连接。</div>
-                <label class="check"><input type="radio" name="znet-order" id="znet-direct"> 直连优先（代理兜底）</label>
-                <label class="check"><input type="radio" name="znet-order" id="znet-proxy"> 代理优先（直连兜底）</label>
-                <label style="margin-top:6px" data-i18n="出口代理（http://host:port，支持口令 http://user:pass@host:port）">出口代理（http://host:port，支持口令 http://user:pass@host:port）</label>
-                <input class="input mono" id="znet-url" placeholder="例如 http://127.0.0.1:7890" autocomplete="off" spellcheck="false">
-                <div class="hint" data-i18n="作用于所有出网请求：ZCode 活动与额度、Qoder 国际版登录与凭据探测（按 IP 识别地区，国内直连会被拦）等。留空保存保持当前代理不变；如需移除手动代理，请点「清除代理」。">作用于所有出网请求：ZCode 活动与额度、Qoder 国际版登录与凭据探测（按 IP 识别地区，国内直连会被拦）等。留空保存保持当前代理不变；如需移除手动代理，请点「清除代理」。</div>
-                <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px"><button class="btn primary" id="znet-ok" data-i18n="保存出口">保存出口</button><button class="btn" id="znet-clear" hidden data-i18n="清除代理">清除代理</button><span class="hint" id="znet-state"></span></div>
-              </div>
-              <div class="field" id="cfg-client-dirs-field">
-                <label data-i18n="自定义安装目录">自定义安装目录</label>
-                <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-                  <button class="btn" id="cfg-client-dirs-open" data-i18n="配置安装目录">配置安装目录</button>
-                  <span class="hint" id="cfg-client-dirs-summary"></span>
+                <div class="set-row">
+                  <div class="set-row-main">
+                    <div class="set-row-head">
+                      <span class="set-row-lbl" data-i18n="日志显示">日志显示</span>
+                    </div>
+                  </div>
+                  <div class="set-row-ctrl">
+                    <select class="input" id="cfg-logs-display">
+                      <option value="expanded" data-i18n="默认展开">默认展开</option>
+                      <option value="collapsed" data-i18n="默认收起">默认收起</option>
+                    </select>
+                  </div>
                 </div>
-                <div class="hint" data-i18n="客户端装在非常规位置（如 D:\Apps）导致「本机扫描不到」时，点此在弹窗中手填各产品安装目录。">客户端装在非常规位置（如 D:\Apps）导致「本机扫描不到」时，点此在弹窗中手填各产品安装目录。</div>
-              </div>
-            </div>
-        
-            <div class="pane" data-set-pane="backup">
-              <div class="field">
-                <label data-i18n="本地文件备份">本地文件备份</label>
-                <div style="display:flex;gap:8px;align-items:center">
-                  <button class="btn" id="wd-file-import" data-i18n="从文件导入">从文件导入</button>
-                  <button class="btn primary" id="wd-file-export" data-i18n="导出到文件">导出到文件</button>
+                <div class="set-row" id="cfg-autolaunch-field" hidden>
+                  <div class="set-row-main">
+                    <div class="set-row-head">
+                      <span class="set-row-lbl" data-i18n="开机自启">开机自启</span>
+                    </div>
+                    <div class="set-row-sub" data-i18n="开机后静默驻留托盘">开机后静默驻留托盘</div>
+                  </div>
+                  <div class="set-row-ctrl">
+                    <input type="checkbox" class="tz" id="cfg-autolaunch">
+                  </div>
                 </div>
-                <div class="hint" data-i18n="导出全部账号（含凭据）为加密文件到本机，或从加密文件合并导入；跨设备迁移可与下方 WebDAV 云备份配合使用。">导出全部账号（含凭据）为加密文件到本机，或从加密文件合并导入；跨设备迁移可与下方 WebDAV 云备份配合使用。</div>
-              </div>
-              <div class="field">
-                <label data-i18n="WebDAV 连接">WebDAV 连接</label>
-                <input class="input" id="wd-url" placeholder="https://dav.jianguoyun.com/dav/" style="margin-bottom:6px">
-                <div style="display:flex;gap:8px;margin-bottom:6px">
-                  <input class="input" id="wd-user" placeholder="用户名（可留空）" autocomplete="off" style="flex:1">
-                  <input class="input" id="wd-password" type="password" placeholder="密码" autocomplete="new-password" style="flex:1">
+                <div class="set-row" id="cfg-desktop-notify-field" hidden>
+                  <div class="set-row-main">
+                    <div class="set-row-head">
+                      <span class="set-row-lbl" data-i18n="桌面通知">桌面通知</span>
+                    </div>
+                    <div class="set-row-sub" data-i18n="新版本与领取完成系统提醒">新版本与领取完成系统提醒</div>
+                  </div>
+                  <div class="set-row-ctrl">
+                    <input type="checkbox" class="tz" id="cfg-desktop-notify">
+                  </div>
                 </div>
-                <div style="display:flex;gap:8px;align-items:center">
-                  <input class="input" id="wd-file" placeholder="creditdaddy-backup.json" style="width:220px">
-                  <button class="btn" id="wd-save" data-i18n="保存连接">保存连接</button>
-                  <button class="btn" id="wd-test" data-i18n="测试连接">测试连接</button>
+                <div class="set-row" id="cfg-update-silent-field" hidden>
+                  <div class="set-row-main">
+                    <div class="set-row-head">
+                      <span class="set-row-lbl" data-i18n="软件更新">软件更新</span>
+                    </div>
+                    <div class="set-row-sub" data-i18n="后台静默下载最新版本">后台静默下载最新版本</div>
+                  </div>
+                  <div class="set-row-ctrl">
+                    <input type="checkbox" class="tz" id="cfg-update-silent">
+                  </div>
                 </div>
-                <div class="hint" data-i18n="兼容坚果云 / InfiniCloud / 群晖等标准 WebDAV。备份目录为远端的 /creditdaddy/，文件名可自定义。口令不回显：留空保存 = 不修改已有密码。">兼容坚果云 / InfiniCloud / 群晖等标准 WebDAV。备份目录为远端的 /creditdaddy/，文件名可自定义。口令不回显：留空保存 = 不修改已有密码。</div>
-                <div style="display:flex;gap:8px;align-items:center;margin-top:6px"><span class="hint" id="wd-state"></span></div>
-              </div>
-              <div class="field">
-                <label data-i18n="备份到 WebDAV">备份到 WebDAV</label>
-                <div style="display:flex;gap:8px;align-items:center">
-                  <input class="input" id="wd-backup-password" type="password" placeholder="备份加密口令（至少 8 位）" autocomplete="new-password" style="width:220px">
-                  <button class="btn primary" id="wd-backup-now" data-i18n="立即备份">立即备份</button>
+                <div class="set-row" id="cfg-tray-recycle-field" hidden>
+                  <div class="set-row-main">
+                    <div class="set-row-head">
+                      <span class="set-row-lbl" data-i18n="常驻轻量化">常驻轻量化</span>
+                    </div>
+                    <div class="set-row-sub" data-i18n="托盘时回收面板渲染进程">托盘时回收面板渲染进程</div>
+                  </div>
+                  <div class="set-row-ctrl">
+                    <input type="checkbox" class="tz" id="cfg-tray-recycle">
+                  </div>
                 </div>
-                <label class="check" style="margin-top:6px"><input type="checkbox" id="wd-backup-remember"> <span data-i18n="记住口令（本机保存，下次自动回填）">记住口令（本机保存，下次自动回填）</span></label>
-                <div class="hint" data-i18n="备份内容：全部账号（含凭据）+ 可迁移设置 + 签到状态。文件一律加密（scrypt + AES-256-GCM），勾选「记住口令」时口令只保存在本机（不上传、不落日志），遗失口令远端备份无法解开。">备份内容：全部账号（含凭据）+ 可迁移设置 + 签到状态。文件一律加密（scrypt + AES-256-GCM），勾选「记住口令」时口令只保存在本机（不上传、不落日志），遗失口令远端备份无法解开。</div>
-                <div style="display:flex;gap:8px;align-items:center;margin-top:6px"><span class="hint" id="wd-last-backup"></span></div>
-              </div>
-              <div class="field">
-                <label data-i18n="从 WebDAV 恢复">从 WebDAV 恢复</label>
-                <div style="display:flex;gap:8px;align-items:center">
-                  <input class="input" id="wd-restore-password" type="password" placeholder="备份加密口令" autocomplete="off" style="width:220px">
-                  <button class="btn" id="wd-restore-now" data-i18n="恢复">恢复</button>
-                </div>
-                <label class="check" style="margin-top:6px"><input type="checkbox" id="wd-restore-remember"> <span data-i18n="记住口令（本机保存，下次自动回填）">记住口令（本机保存，下次自动回填）</span></label>
-                <div class="hint" data-i18n="下载远端备份并合并恢复：已存在的账号（token/uid 相同）续期不重复，本地多出的账号不删除；同时恢复语言、自动签到等可迁移设置。面板密码 / 客户端安装目录 / WebDAV 配置等本机属性不随备份迁移。">下载远端备份并合并恢复：已存在的账号（token/uid 相同）续期不重复，本地多出的账号不删除；同时恢复语言、自动签到等可迁移设置。面板密码 / 客户端安装目录 / WebDAV 配置等本机属性不随备份迁移。</div>
               </div>
             </div>
 
             <div class="pane" data-set-pane="comp">
               <div class="comp-menu" id="comp-menu"></div>
+              <div class="set-list" style="margin-top:10px;border-top:1px dashed var(--border-subtle);padding-top:4px">
+                <div class="set-row">
+                  <div class="set-row-main">
+                    <div class="set-row-head">
+                      <span class="set-row-lbl" data-i18n="面板访问密码">面板访问密码</span>
+                    </div>
+                    <div class="set-row-sub" data-i18n="开启后打开面板需输入密码（不影响导出）">开启后打开面板需输入密码（不影响导出）</div>
+                  </div>
+                  <div class="set-row-ctrl" id="sec-block"></div>
+                </div>
+                <div class="set-row">
+                  <div class="set-row-main">
+                    <div class="set-row-head">
+                      <span class="set-row-lbl" data-i18n="网络出口（全局）">网络出口（全局）</span>
+                      <span class="znet-badge none" id="znet-badge" data-i18n="未配置代理">未配置代理</span>
+                    </div>
+                    <div class="set-row-sub" id="znet-summary-short" data-i18n="当前未配置代理，所有请求仅直连。">当前未配置代理，所有请求仅直连。</div>
+                  </div>
+                  <div class="set-row-ctrl">
+                    <button type="button" class="btn" id="znet-open" data-i18n="配置出口">配置出口</button>
+                  </div>
+                </div>
+                <div class="set-row" id="cfg-client-dirs-field">
+                  <div class="set-row-main">
+                    <div class="set-row-head">
+                      <span class="set-row-lbl" data-i18n="自定义安装目录">自定义安装目录</span>
+                    </div>
+                    <div class="set-row-sub" id="cfg-client-dirs-summary"></div>
+                  </div>
+                  <div class="set-row-ctrl">
+                    <button type="button" class="btn" id="cfg-client-dirs-open" data-i18n="配置安装目录">配置安装目录</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="pane" data-set-pane="backup">
+              <div class="set-list">
+                <div class="set-row">
+                  <div class="set-row-main">
+                    <div class="set-row-head">
+                      <span class="set-row-lbl" data-i18n="本地文件备份">本地文件备份</span>
+                    </div>
+                    <div class="set-row-sub" data-i18n="导出加密文件或合并导入本机备份">导出加密文件或合并导入本机备份</div>
+                  </div>
+                  <div class="set-row-ctrl">
+                    <button type="button" class="btn" id="wd-file-import" data-i18n="从文件导入">从文件导入</button>
+                    <button type="button" class="btn primary" id="wd-file-export" data-i18n="导出到文件">导出到文件</button>
+                  </div>
+                </div>
+                <div class="set-row">
+                  <div class="set-row-main">
+                    <div class="set-row-head">
+                      <span class="set-row-lbl" data-i18n="WebDAV 云备份">WebDAV 云备份</span>
+                      <span class="znet-badge none" id="wd-badge" data-i18n="未配置">未配置</span>
+                    </div>
+                    <div class="set-row-sub" id="wd-summary-short" data-i18n="远端加密备份与跨设备合并恢复">远端加密备份与跨设备合并恢复</div>
+                  </div>
+                  <div class="set-row-ctrl">
+                    <button type="button" class="btn" id="wd-open" data-i18n="管理云备份">管理云备份</button>
+                  </div>
+                </div>
+                <div class="set-row">
+                  <div class="set-row-main">
+                    <div class="set-row-head">
+                      <span class="set-row-lbl" data-i18n="WebDAV 自动备份">WebDAV 自动备份</span>
+                      <span class="set-tip" tabindex="0" title="开启后按周期自动将加密备份上传到 WebDAV；加密口令仅保存在本机 settings.json（0600），关闭时立即清除。">?</span>
+                    </div>
+                    <div class="set-row-sub" id="wd-auto-sub" data-i18n="已关闭">已关闭</div>
+                  </div>
+                  <div class="set-row-ctrl">
+                    <select class="input" id="cfg-wd-auto">
+                      <option value="off" data-i18n="关闭">关闭</option>
+                      <option value="daily" data-i18n="每日">每日</option>
+                      <option value="weekly" data-i18n="每周">每周</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="set-row">
+                  <div class="set-row-main">
+                    <div class="set-row-head">
+                      <span class="set-row-lbl" data-i18n="数据目录与日志">数据目录与日志</span>
+                    </div>
+                    <div class="set-row-sub" id="cfg-data-dir-sub"></div>
+                  </div>
+                  <div class="set-row-ctrl">
+                    <button type="button" class="btn" id="btn-open-data-dir" hidden data-i18n="打开目录">打开目录</button>
+                    <button type="button" class="btn" id="btn-cleanup-logs" title="仅清理早于今天的旧归档日志" data-i18n="清理日志">清理日志</button>
+                  </div>
+                </div>
+              </div>
             </div>
         
             <div class="modal-actions"><button class="btn" data-close>关闭</button></div>
@@ -2483,6 +2591,81 @@
   </div>
 </div>
 
+<!-- 网络出口（全局）：方案 C 从「面板设置 → 通用」拆出的二级子弹窗 -->
+<div class="mask ap-mask" id="m-znet">
+  <div class="modal ap-modal" role="dialog" aria-labelledby="znet-modal-title">
+    <div class="modal-title">
+      <span class="znet-head"><span id="znet-modal-title" data-i18n="网络出口（全局）">网络出口（全局）</span><span class="znet-badge none" id="znet-modal-badge" data-i18n="未配置代理">未配置代理</span></span>
+      <button class="close" data-close>✕</button>
+    </div>
+    <div class="field" style="margin-bottom:0">
+      <div class="znet-summary" id="znet-summary" data-i18n="当前未配置代理，所有请求仅直连。">当前未配置代理，所有请求仅直连。</div>
+      <div class="znet-warn" id="znet-warn" hidden data-i18n="已选「代理优先」，但当前没有可用代理，实际仍会直接连接。">已选「代理优先」，但当前没有可用代理，实际仍会直接连接。</div>
+      <label class="check"><input type="radio" name="znet-order" id="znet-direct"> 直连优先（代理兜底）</label>
+      <label class="check"><input type="radio" name="znet-order" id="znet-proxy"> 代理优先（直连兜底）</label>
+      <label style="margin-top:6px" data-i18n="出口代理（http://host:port，支持口令 http://user:pass@host:port）">出口代理（http://host:port，支持口令 http://user:pass@host:port）</label>
+      <input class="input mono" id="znet-url" placeholder="例如 http://127.0.0.1:7890" autocomplete="off" spellcheck="false">
+      <div class="hint" data-i18n="作用于所有出网请求：ZCode 活动与额度、Qoder 国际版登录与凭据探测（按 IP 识别地区，国内直连会被拦）等。留空保存保持当前代理不变；如需移除手动代理，请点「清除代理」。">作用于所有出网请求：ZCode 活动与额度、Qoder 国际版登录与凭据探测（按 IP 识别地区，国内直连会被拦）等。留空保存保持当前代理不变；如需移除手动代理，请点「清除代理」。</div>
+    </div>
+    <div class="modal-actions">
+      <span class="hint" id="znet-state" style="margin-right:auto"></span>
+      <button type="button" class="btn" id="znet-clear" hidden data-i18n="清除代理">清除代理</button>
+      <button type="button" class="btn" data-close data-i18n="关闭">关闭</button>
+      <button type="button" class="btn primary" id="znet-ok" data-i18n="保存出口">保存出口</button>
+    </div>
+  </div>
+</div>
+
+<!-- WebDAV 云备份与恢复：方案 C 从「面板设置 → 备份与恢复」拆出的二级子弹窗 -->
+<div class="mask ap-mask" id="m-webdav">
+  <div class="modal ap-modal" role="dialog" aria-labelledby="wd-modal-title">
+    <div class="modal-title"><span id="wd-modal-title" data-i18n="WebDAV 云备份">WebDAV 云备份</span><button class="close" data-close>✕</button></div>
+    <div class="wd-sec">
+      <div class="field">
+        <label data-i18n="WebDAV 连接">WebDAV 连接</label>
+        <input class="input" id="wd-url" placeholder="https://dav.jianguoyun.com/dav/">
+        <div style="display:flex;gap:8px">
+          <input class="input" id="wd-user" placeholder="用户名（可留空）" autocomplete="off" style="flex:1">
+          <input class="input" id="wd-password" type="password" placeholder="密码" autocomplete="new-password" style="flex:1">
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <input class="input" id="wd-file" placeholder="creditdaddy-backup.json" style="flex:1;min-width:180px">
+          <button type="button" class="btn" id="wd-save" data-i18n="保存连接">保存连接</button>
+          <button type="button" class="btn" id="wd-test" data-i18n="测试连接">测试连接</button>
+        </div>
+        <div class="hint" data-i18n="兼容坚果云 / InfiniCloud / 群晖等标准 WebDAV。备份目录为远端的 /creditdaddy/，文件名可自定义。口令不回显：留空保存 = 不修改已有密码。">兼容坚果云 / InfiniCloud / 群晖等标准 WebDAV。备份目录为远端的 /creditdaddy/，文件名可自定义。口令不回显：留空保存 = 不修改已有密码。</div>
+      </div>
+    </div>
+    <div class="wd-sec">
+      <div class="field">
+        <label data-i18n="备份到 WebDAV">备份到 WebDAV</label>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <input class="input" id="wd-backup-password" type="password" placeholder="备份加密口令（至少 8 位）" autocomplete="new-password" style="flex:1;min-width:180px">
+          <button type="button" class="btn primary" id="wd-backup-now" data-i18n="立即备份">立即备份</button>
+        </div>
+        <label class="check"><input type="checkbox" id="wd-backup-remember"> <span data-i18n="记住口令（本机保存，下次自动回填）">记住口令（本机保存，下次自动回填）</span></label>
+        <div class="hint" data-i18n="备份内容：全部账号（含凭据）+ 可迁移设置 + 签到状态。文件一律加密（scrypt + AES-256-GCM），勾选「记住口令」时口令只保存在本机（不上传、不落日志），遗失口令远端备份无法解开。">备份内容：全部账号（含凭据）+ 可迁移设置 + 签到状态。文件一律加密（scrypt + AES-256-GCM），勾选「记住口令」时口令只保存在本机（不上传、不落日志），遗失口令远端备份无法解开。</div>
+        <span class="hint" id="wd-last-backup"></span>
+      </div>
+    </div>
+    <div class="wd-sec">
+      <div class="field">
+        <label data-i18n="从 WebDAV 恢复">从 WebDAV 恢复</label>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <input class="input" id="wd-restore-password" type="password" placeholder="备份加密口令" autocomplete="off" style="flex:1;min-width:180px">
+          <button type="button" class="btn" id="wd-restore-now" data-i18n="恢复">恢复</button>
+        </div>
+        <label class="check"><input type="checkbox" id="wd-restore-remember"> <span data-i18n="记住口令（本机保存，下次自动回填）">记住口令（本机保存，下次自动回填）</span></label>
+        <div class="hint" data-i18n="下载远端备份并合并恢复：已存在的账号（token/uid 相同）续期不重复，本地多出的账号不删除；同时恢复语言、自动签到等可迁移设置。面板密码 / 客户端安装目录 / WebDAV 配置等本机属性不随备份迁移。">下载远端备份并合并恢复：已存在的账号（token/uid 相同）续期不重复，本地多出的账号不删除；同时恢复语言、自动签到等可迁移设置。面板密码 / 客户端安装目录 / WebDAV 配置等本机属性不随备份迁移。</div>
+      </div>
+    </div>
+    <div class="modal-actions">
+      <span class="hint" id="wd-state" style="margin-right:auto"></span>
+      <button type="button" class="btn" data-close data-i18n="关闭">关闭</button>
+    </div>
+  </div>
+</div>
+
 <!-- ZCode 自动领取计划：每日定时与单次窗口两条独立路径、各自保存；开关即存（2026-11-17 实测：底部孤零零的「取消」无解） -->
 <div class="mask" id="m-zac">
   <div class="modal sm">
@@ -3152,7 +3335,11 @@ async function loadSettings() {
     state.updateSilentDownload = d.updateSilentDownload !== false;
     // 托盘轻量化：面板收进托盘后回收渲染进程（缺省 true=省内存）
     state.trayRendererRecycle = d.trayRendererRecycle !== false;
-    // 自定义客户端安装目录（设置→通用入口打开独立弹窗维护，2026-11-30 通用机制）
+    // 桌面系统通知开关（缺省 true）
+    state.desktopNotify = d.desktopNotify !== false;
+    // 数据目录（供设置 → 备份与数据展示摘要）
+    if (d.dataDir) state.dataDir = d.dataDir;
+    // 自定义客户端安装目录（设置→连接与组件入口打开独立弹窗维护，2026-11-30 通用机制）
     state.clientInstallDirs = d.clientInstallDirs && typeof d.clientInstallDirs === 'object' ? d.clientInstallDirs : {};
     fillClientDirsSummary();
     if (!d.panelKeyEnabled) setKey('');   // 关闭后清掉本地缓存的旧密钥
@@ -3193,8 +3380,19 @@ document.getElementById('set-locale')?.addEventListener('change', (ev) => setLoc
 function fillAutoCheckin() {
   const sc = state.status && state.status.scheduler;
   if (!sc) return;
-  $('cfg-auto-checkin').checked = sc.enabled !== false;
+  const on = sc.enabled !== false;
+  $('cfg-auto-checkin').checked = on;
   $('cfg-checkin-interval').value = String(sc.intervalMin || 120);
+  const sub = $('cfg-auto-checkin-sub');
+  if (sub) {
+    const nextTxt = on && sc.nextTickAt ? T('，下次执行 ') + String(sc.nextTickAt).slice(11, 16) : '';
+    sub.textContent = on ? (T('已开启') + nextTxt) : T('未开启');
+  }
+  const tip = $('cfg-auto-checkin-tip');
+  if (tip && typeof autoCheckinHint === 'function') {
+    const plain = autoCheckinHint().replace(/<[^>]+>/g, '');
+    tip.title = plain;
+  }
 }
 function logsDisplayDefault() {
   try { return localStorage.getItem('qd_logs_expanded') !== '0' ? 'expanded' : 'collapsed'; } catch { return 'expanded'; }
@@ -3221,6 +3419,106 @@ $('cfg-checkin-interval').addEventListener('change', async (e) => {
 });
 $('cfg-logs-display').addEventListener('change', (e) => applyLogsDisplay(e.target.value));
 applyLogsDisplay(logsDisplayDefault());
+
+// ── 默认启动视图（面板本地偏好，仅无 hash 直接打开面板时生效） ──
+function defaultViewPref() {
+  try { return localStorage.getItem('qd_default_view') || 'dash'; } catch { return 'dash'; }
+}
+function fillDefaultView() {
+  const sel = document.getElementById('cfg-default-view');
+  if (!sel) return;
+  const cur = defaultViewPref();
+  const opts = [{ id: 'dash', label: T('仪表盘') }];
+  for (const id of state.compOrder || []) {
+    if (!compVisible(id)) continue;
+    const c = COMPONENTS.find((x) => x.id === id);
+    if (c) opts.push({ id, label: T(c.label) });
+  }
+  sel.innerHTML = opts.map((o) => '<option value="' + esc(o.id) + '">' + esc(o.label) + '</option>').join('');
+  sel.value = opts.some((o) => o.id === cur) ? cur : 'dash';
+}
+document.getElementById('cfg-default-view')?.addEventListener('change', (e) => {
+  const v = e.target.value || 'dash';
+  try { localStorage.setItem('qd_default_view', v); } catch {}
+  toast(T('已保存，下次打开面板生效'), true);
+});
+
+// ── 开机自启（设置 → 常规，仅桌面壳显示，与托盘菜单同源） ──
+async function fillAutoLaunch() {
+  const field = document.getElementById('cfg-autolaunch-field');
+  const el = document.getElementById('cfg-autolaunch');
+  if (!field || !el) return;
+  const hasBridge = Boolean(window.creditdaddy && typeof window.creditdaddy.getAutoLaunch === 'function');
+  field.hidden = !hasBridge;
+  if (!hasBridge) return;
+  try {
+    const r = await window.creditdaddy.getAutoLaunch();
+    el.checked = Boolean(r && r.enabled);
+  } catch {}
+}
+document.getElementById('cfg-autolaunch')?.addEventListener('change', async (e) => {
+  if (!(window.creditdaddy && typeof window.creditdaddy.setAutoLaunch === 'function')) return;
+  const next = e.target.checked;
+  try {
+    const r = await window.creditdaddy.setAutoLaunch(next);
+    e.target.checked = Boolean(r && r.enabled);
+    toast(T('已保存，立即生效'), true);
+  } catch (err) {
+    toast(String((err && err.message) || err), false);
+    e.target.checked = !next;
+  }
+});
+
+// ── 桌面系统通知开关（设置 → 常规，仅桌面壳显示，落盘 settings.json） ──
+function fillDesktopNotify() {
+  const field = document.getElementById('cfg-desktop-notify-field');
+  const el = document.getElementById('cfg-desktop-notify');
+  if (!field || !el) return;
+  const desktopShell = Boolean(window.creditdaddy && window.creditdaddy.update);
+  field.hidden = !desktopShell;
+  if (desktopShell) el.checked = state.desktopNotify !== false;
+}
+document.getElementById('cfg-desktop-notify')?.addEventListener('change', async (e) => {
+  try {
+    const r = await api('/api/settings', { method: 'PUT', json: { desktopNotify: e.target.checked } });
+    state.desktopNotify = Boolean(r.desktopNotify);
+    toast(T('已保存，立即生效'), true);
+  } catch (err) {
+    toast(err.message, false);
+    e.target.checked = state.desktopNotify !== false;
+  }
+});
+
+// ── 数据目录与历史日志清理（设置 → 备份与数据） ──
+function fillDataDirRow() {
+  const sub = document.getElementById('cfg-data-dir-sub');
+  const dir = state.dataDir || (state.status && state.status.dataDir) || '';
+  if (sub) {
+    sub.textContent = dir || '~/.creditdaddy';
+    sub.title = dir || '';
+  }
+  const openBtn = document.getElementById('btn-open-data-dir');
+  if (openBtn) {
+    openBtn.hidden = !(window.creditdaddy && typeof window.creditdaddy.openDataDir === 'function');
+  }
+}
+document.getElementById('btn-open-data-dir')?.addEventListener('click', async () => {
+  try {
+    const r = await window.creditdaddy.openDataDir();
+    if (r && r.ok === false) toast(r.error || T('打开失败'), false);
+  } catch (err) { toast(String((err && err.message) || err), false); }
+});
+document.getElementById('btn-cleanup-logs')?.addEventListener('click', async () => {
+  const ok = await uiConfirm(T('只清理早于今天的旧归档日志，不影响当天日志。确定继续吗？'), T('清理日志'), T('清理'));
+  if (!ok) return;
+  try {
+    const r = await api('/api/logs/cleanup', { method: 'POST' });
+    const mb = r.freedBytes ? (r.freedBytes / 1024).toFixed(1) + ' KB' : '0 KB';
+    toast(r.deleted > 0
+      ? T('已清理 {n} 个旧日志文件（释放 {size}）', { n: r.deleted, size: mb })
+      : T('没有可清理的历史日志'), true);
+  } catch (err) { toast(err.message, false); }
+});
 
 // ── 后台静默下载最新版本（设置 → 通用）：桌面版壳的更新行为开关，落盘 settings.json ──
 // 只对桌面版壳里打开的面板显示（纯浏览器 / NAS 部署没有本机更新通道，开关无意义）；
@@ -3455,7 +3753,7 @@ function initTheme() {
   document.addEventListener('click', (e) => {
     const st = $('m-settings');
     // target 已脱离 DOM = 点击者所在区域刚被重渲染（如组件显隐切换重建 comp-menu），不算「点外面」
-    if (st && st.classList.contains('show') && e.target.isConnected && !e.target.closest('#m-settings') && !e.target.closest('.head-setpop') && !e.target.closest('#m-client-dirs')) closeModal('m-settings');
+    if (st && st.classList.contains('show') && e.target.isConnected && !e.target.closest('#m-settings') && !e.target.closest('.head-setpop') && !e.target.closest('#m-client-dirs') && !e.target.closest('#m-znet') && !e.target.closest('#m-webdav')) closeModal('m-settings');
   });
   window.addEventListener('scroll', closeHmenu, true);
   // 菜单项图标：与头部按钮同款 Lucide 描边（保留含 .hm-lbl / .hm-chip-lbl 的内部结构）
@@ -8122,6 +8420,22 @@ function openModal(id) {
   if (id !== 'm-settings') { const st = $('m-settings'); if (st) st.classList.remove('show'); }
   $(id).classList.add('show');
 }
+let znetReturnToSettings = false;
+let webdavReturnToSettings = false;
+function openZNetModal(opts) {
+  znetReturnToSettings = Boolean(opts && opts.returnToSettings);
+  (state.zProxyFirst === true ? $('znet-proxy') : $('znet-direct')).checked = true;
+  $('znet-url').value = '';
+  $('znet-state').textContent = '';
+  renderZNetStatus();
+  openModal('m-znet');
+}
+function openWebdavModal(opts) {
+  webdavReturnToSettings = Boolean(opts && opts.returnToSettings);
+  if (wdState()) wdState().textContent = '';
+  loadWebdav();
+  openModal('m-webdav');
+}
 function closeModal(id) {
   $(id).classList.remove('show');
   if (id === 'm-add') deviceStop();
@@ -8132,6 +8446,22 @@ function closeModal(id) {
     // 延后一拍再回显设置面板，避免同一次 click 冒泡到 document 误触「点外部关闭设置」
     setTimeout(() => {
       const m = $('m-client-dirs');
+      if (!m || !m.classList.contains('show')) openModal('m-settings');
+    }, 0);
+  }
+  if (id === 'm-znet' && znetReturnToSettings) {
+    znetReturnToSettings = false;
+    renderZNetStatus();
+    setTimeout(() => {
+      const m = $('m-znet');
+      if (!m || !m.classList.contains('show')) openModal('m-settings');
+    }, 0);
+  }
+  if (id === 'm-webdav' && webdavReturnToSettings) {
+    webdavReturnToSettings = false;
+    if (typeof renderWebdavSummary === 'function') renderWebdavSummary();
+    setTimeout(() => {
+      const m = $('m-webdav');
       if (!m || !m.classList.contains('show')) openModal('m-settings');
     }, 0);
   }
@@ -8583,13 +8913,18 @@ function updateZNetWarn() {
 }
 function renderZNetStatus() {
   const src = state.zProxySource || (state.zProxyUrl ? 'manual' : (state.zHasEnvProxy ? 'env' : 'none'));
-  const badge = $('znet-badge');
-  const summary = $('znet-summary');
-  const clearBtn = $('znet-clear');
-  if (badge) {
-    badge.className = 'znet-badge ' + src;
-    badge.textContent = src === 'manual' ? T('已配置代理') : (src === 'env' ? T('环境变量生效') : T('未配置代理'));
+  const badgeText = src === 'manual' ? T('已配置代理') : (src === 'env' ? T('环境变量生效') : T('未配置代理'));
+  for (const id of ['znet-badge', 'znet-modal-badge']) {
+    const b = $(id);
+    if (b) {
+      b.className = 'znet-badge ' + src;
+      b.textContent = badgeText;
+    }
   }
+  const summary = $('znet-summary');
+  const shortEl = $('znet-summary-short');
+  const clearBtn = $('znet-clear');
+  const routeTxt = state.zProxyFirst === true ? T('代理优先') : T('直连优先');
   if (summary) {
     if (src === 'manual') {
       summary.innerHTML = esc(T('当前生效：')) + '<code>' + esc(state.zProxyUrl || '') + '</code> ' + esc(T('（手动配置）'));
@@ -8602,12 +8937,22 @@ function renderZNetStatus() {
       summary.textContent = T('当前未配置代理，所有请求仅直连。');
     }
   }
+  if (shortEl) {
+    if (src === 'manual') {
+      shortEl.textContent = routeTxt + ' · ' + (state.zProxyUrl || '');
+    } else if (src === 'env') {
+      shortEl.textContent = routeTxt + ' · ' + (state.zEnvProxyUrl || (state.zEnvProxyName || 'HTTPS_PROXY'));
+    } else {
+      shortEl.textContent = T('当前未配置代理，所有请求仅直连。');
+    }
+  }
   $('znet-url').placeholder = src === 'manual'
     ? T('已配置，输入新地址可更换，留空保持不变')
     : (src === 'env' ? T('留空继续使用环境变量，例如 http://127.0.0.1:7890') : T('例如 http://127.0.0.1:7890'));
   if (clearBtn) clearBtn.hidden = src !== 'manual';
   updateZNetWarn();
 }
+$('znet-open')?.addEventListener('click', () => openZNetModal({ returnToSettings: true }));
 $('znet-direct').addEventListener('change', updateZNetWarn);
 $('znet-proxy').addEventListener('change', updateZNetWarn);
 $('znet-url').addEventListener('input', updateZNetWarn);
@@ -9883,15 +10228,9 @@ function openCompMgrModal() {
 function renderCompMenu() {
   const total = state.compOrder.length;
   const shown = state.compOrder.filter(compVisible).length;
-  $('sec-block').innerHTML =
-    secStatusHtml()
-    + T('<div class="hint">开启后每次打开面板都需要输入密码；密码可随时在此修改或关闭。')
-    + (state.sec.enabled ? '' : T('账号导出不受影响（导出口令始终必填）。')) + '</div>'
-    + '<div class="row">' + renderSecActions() + '</div>';
+  $('sec-block').innerHTML = secStatusHtml() + '<div class="row">' + renderSecActions() + '</div>';
   $('comp-menu').innerHTML =
-    T('<div class="comp-menu-title">自动签到</div>')
-    + '<div class="hint">' + autoCheckinHint() + '</div>'
-    + T('<div class="comp-menu-title">产品线与组件（仪表盘与标签栏同步）</div>')
+    T('<div class="comp-menu-title">产品线与组件（仪表盘与标签栏同步）</div>')
     + '<div class="cm-entry" id="comp-mgr-entry">'
     + '<div class="cm-entry-info">'
     + '<div class="cm-entry-stat">' + esc(T('已启用 {shown} / {total} 个产品线', { shown, total })) + '</div>'
@@ -9923,7 +10262,7 @@ function autoCheckinHint() {
 }
 
 // 右上角齿轮 → 面板设置弹窗（访问密码 + 组件显隐与排序）
-// 面板设置分页签：通用 / 网络 / 组件与排序（内容越来越长的解法——分 pane 而不是一条流水账）
+// 面板设置分页签：常规 / 连接与组件 / 备份与数据（3 Tab · 方案 A）
 $('set-tabs').addEventListener('click', (e) => {
   const b = e.target.closest('button[data-set-tab]');
   if (!b) return;
@@ -9934,12 +10273,16 @@ $('set-tabs').addEventListener('click', (e) => {
 async function openSettingsModal() {
   renderCompMenu();
   openModal('m-settings');
-  // 每次打开都回到「通用」页签
+  // 每次打开都回到「常规」页签
   document.querySelectorAll('#set-tabs .tab').forEach((x) => x.classList.toggle('active', x.dataset.setTab === 'net'));
   document.querySelectorAll('#m-settings .pane[data-set-pane]').forEach((p) => p.classList.toggle('active', p.dataset.setPane === 'net'));
   await loadSettings();
   renderCompMenu();
   fillAutoCheckin();
+  fillDefaultView();
+  fillAutoLaunch();
+  fillDesktopNotify();
+  fillDataDirRow();
   fillUpdateSilent();
   fillTrayRecycle();
   fillClientDirsSummary();
@@ -10090,9 +10433,97 @@ $('cm-list')?.addEventListener('drop', (e) => {
 // 连接配置（地址/用户/口令/文件名）存服务端 settings.json；备份加密口令永不保存。
 function wdState() { return $('wd-state'); }
 function wdFileName() { return ($('wd-file').value || 'creditdaddy-backup.json').trim().replace(/[/\\]/g, '') || 'creditdaddy-backup.json'; }
+function renderWebdavSummary(data) {
+  const info = data || state.webdav || null;
+  const url = String((info && info.url) || '').trim();
+  const lastAt = info && info.lastBackupAt;
+  const badge = $('wd-badge');
+  if (badge) {
+    badge.className = 'znet-badge ' + (url ? 'manual' : 'none');
+    badge.textContent = url ? T('已配置') : T('未配置');
+  }
+  const sub = $('wd-summary-short');
+  if (sub) {
+    if (url) {
+      let shortUrl = url;
+      try { shortUrl = new URL(url).host; } catch {}
+      sub.textContent = shortUrl + (lastAt ? ' · ' + T('上次备份：') + fmtTime(lastAt) : '');
+    } else {
+      sub.textContent = T('远端加密备份与跨设备合并恢复');
+    }
+  }
+  const autoSel = $('cfg-wd-auto');
+  const autoMode = (info && (info.autoBackup === 'daily' || info.autoBackup === 'weekly')) ? info.autoBackup : 'off';
+  if (autoSel) autoSel.value = autoMode;
+  const autoSub = $('wd-auto-sub');
+  if (autoSub) {
+    autoSub.classList.toggle('set-sub-err', Boolean(autoMode !== 'off' && info && info.autoBackupLastError));
+    if (autoMode === 'off') {
+      autoSub.textContent = T('已关闭');
+    } else if (info && info.autoBackupLastError) {
+      autoSub.textContent = T('上次失败：') + info.autoBackupLastError;
+    } else {
+      const label = autoMode === 'daily' ? T('每日') : T('每周');
+      const nextStr = info && info.autoBackupNextAt ? ' · ' + T('下次 ') + fmtTime(info.autoBackupNextAt).slice(5, 16) : '';
+      autoSub.textContent = label + nextStr;
+    }
+  }
+}
+$('cfg-wd-auto')?.addEventListener('change', async (e) => {
+  const mode = e.target.value || 'off';
+  const prevInfo = state.webdav || {};
+  const prevMode = (prevInfo.autoBackup === 'daily' || prevInfo.autoBackup === 'weekly') ? prevInfo.autoBackup : 'off';
+  if (mode === 'off') {
+    try {
+      const r = await api('/api/webdav', { method: 'PUT', json: { autoBackup: 'off' } });
+      state.webdav = r;
+      renderWebdavSummary(r);
+      toast(T('已关闭 WebDAV 自动备份'), true);
+    } catch (err) {
+      e.target.value = prevMode;
+      toast(err.message, false);
+    }
+    return;
+  }
+  if (!String(prevInfo.url || '').trim()) {
+    e.target.value = prevMode;
+    toast(T('请先配置 WebDAV 连接地址'), false);
+    openWebdavModal({ returnToSettings: true });
+    return;
+  }
+  let autoBackupPassword;
+  if (!prevInfo.hasAutoPassword) {
+    const preset = ioSavedPass(IO_WD_PASS_STORE) || '';
+    const pw = await uiPrompt(T('设置自动备份加密口令'), preset, {
+      type: 'password',
+      okText: T('开启'),
+      placeholder: T('至少 8 位'),
+      message: T('口令仅保存在本机 settings.json（0600），用于后台自动加密上传；关闭自动备份时自动清除。'),
+    });
+    if (!pw || String(pw).length < 8) {
+      e.target.value = prevMode;
+      if (pw !== null && pw !== false) toast(T('备份必须设置加密口令（至少 8 位）'), false);
+      return;
+    }
+    autoBackupPassword = String(pw);
+  }
+  try {
+    const body = { autoBackup: mode };
+    if (autoBackupPassword) body.autoBackupPassword = autoBackupPassword;
+    const r = await api('/api/webdav', { method: 'PUT', json: body });
+    state.webdav = r;
+    renderWebdavSummary(r);
+    toast(T('已保存，立即生效'), true);
+  } catch (err) {
+    e.target.value = prevMode;
+    toast(err.message, false);
+  }
+});
+$('wd-open')?.addEventListener('click', () => openWebdavModal({ returnToSettings: true }));
 async function loadWebdav() {
   try {
     const d = await api('/api/webdav');
+    state.webdav = d;
     $('wd-url').value = d.url || '';
     $('wd-user').value = d.user || '';
     $('wd-file').value = d.fileName || 'creditdaddy-backup.json';
@@ -10104,6 +10535,7 @@ async function loadWebdav() {
     $('wd-backup-remember').checked = ioRememberOn();
     $('wd-restore-remember').checked = ioRememberOn();
     $('wd-last-backup').textContent = d.lastBackupAt ? T('上次备份：') + fmtTime(d.lastBackupAt) : '';
+    renderWebdavSummary(d);
   } catch (e) { wdState().textContent = e.message; }
 }
 $('wd-save').addEventListener('click', async () => {
@@ -10148,7 +10580,10 @@ $('wd-backup-now').addEventListener('click', async () => {
   try {
     const r = await api('/api/webdav/backup', { method: 'POST', json: { password }, timeoutMs: 180_000 });
     wdState().textContent = '';
-    $('wd-last-backup').textContent = T('上次备份：') + fmtTime(r.lastBackupAt || Date.now());
+    const lastAt = r.lastBackupAt || Date.now();
+    $('wd-last-backup').textContent = T('上次备份：') + fmtTime(lastAt);
+    state.webdav = { ...(state.webdav || {}), lastBackupAt: lastAt };
+    renderWebdavSummary(state.webdav);
     ioSavePassPref($('wd-backup-remember').checked);
     if ($('wd-backup-remember').checked) ioSavePass(IO_WD_PASS_STORE, password);
     $('wd-backup-password').value = '';
@@ -10175,6 +10610,8 @@ $('wd-restore-now').addEventListener('click', async () => {
     if ($('wd-restore-remember').checked) ioSavePass(IO_WD_PASS_STORE, password);
     $('wd-restore-password').value = '';
     toast(T('恢复完成：新增 {added}，续期 {updated}，跳过 {skipped}', { added: r.added, updated: r.updated, skipped: r.skipped }), true);
+    webdavReturnToSettings = false;
+    closeModal('m-webdav');
     closeModal('m-settings');
     await loadAccounts();
     await loadStatus();
@@ -10264,7 +10701,11 @@ $('list').addEventListener('click', onCardClick);
 // 标签页：用 URL hash 记住（刷新 / 前进后退保持）
 function applyView() {
   const raw = location.hash.slice(1);
-  const [v, sub] = raw.split('/');
+  let defView = 'dash';
+  if (!raw) {
+    try { defView = localStorage.getItem('qd_default_view') || 'dash'; } catch {}
+  }
+  const [v, sub] = raw ? raw.split('/') : [defView, ''];
   state.view = VIEWS.includes(v) ? v : 'dash';
   // 被组件开关收起的页面回仪表盘
   if (state.view !== 'dash' && !compVisible(state.view)) state.view = 'dash';

@@ -52,7 +52,8 @@ let bootDone = false;           // boot 尾部（daemon 已监听、面板可加
 let pendingShow = false;        // boot 完成前收到的显示请求（second-instance / 托盘点击）：等 boot 完成后建窗
 let childClosingAt = 0;         // 最近一次登录子窗 close 的时间戳：主窗 close 落在其后 1.5s 内视为级联而非用户点 X
 let hideRecycleTimer = null;    // 托盘轻量化：面板隐藏后的渲染进程回收定时器（默认 10 分钟）
-let trayRendererRecycle = true; // 托盘时回收面板渲染进程（面板设置→通用，缺省开；只作用于桌面壳）
+let trayRendererRecycle = true; // 托盘时回收面板渲染进程（面板设置→常规，缺省开；只作用于桌面壳）
+let desktopNotifyEnabled = true; // 桌面系统通知开关（面板设置→常规，缺省开；端口漂移等严重告警除外）
 let openLoginWindows = 0;       // 在途的登录 / 扫码子窗数：有子窗开着时不回收面板渲染进程（回收会把扫码握手打断）
 let lastSummary = '';
 // Loomy 2.0 微信扫码登录：官网回调页靠 window.opener.postMessage 把 code/state 交回
@@ -181,6 +182,7 @@ async function boot() {
     // 局域网网关：设置开启后绑定 0.0.0.0（面板访问密码开启时才建议，/gateway/* 数据面有自己的密钥）
     const bootSettings = await store.loadSettings();
     trayRendererRecycle = bootSettings.trayRendererRecycle !== false;  // 缺省开=隐藏 10 分钟后回收面板进程
+    desktopNotifyEnabled = bootSettings.desktopNotify !== false;       // 缺省开=允许桌面系统通知
     // ZCode 体验包接口（/gateway/zcode）已于 1.9.0-test.19 下架，不再参与局域网绑定判定
     const anyLan = bootSettings.minimaxGatewayLan === true
       || bootSettings.traeGatewayLan === true;
@@ -233,6 +235,10 @@ async function boot() {
           trayRendererRecycle = s;
           if (!s) cancelHideRecycle();
           else if (mainHiddenToTray && win && !win.isDestroyed() && !win.isVisible()) scheduleHideRecycle();
+          try {
+            const latest = await store.loadSettings();
+            desktopNotifyEnabled = latest.desktopNotify !== false;
+          } catch {}
         }, 400);
       });
     } catch { /* watcher 失败不影响功能,托盘在下一次状态变化时仍会重建 */ }
@@ -277,15 +283,17 @@ function setupAutoUpdate() {
       updateState.available = info.version; refreshTrayMenu();
       pushUpdateUi({ phase: 'available', version: info.version, via: 'updater', silentDownload: updateSilentDownload });
       if (!updateSilentDownload) {
-        try {
-          const n = new Notification({
-            title: Tt('CreditDaddy 有新版本'),
-            body: Tt('v{v} 已发布，可随时到托盘菜单「检查更新…」下载安装。', { v: info.version }),
-            silent: true,
-          });
-          n.on('click', () => openUpdateUi());
-          n.show();
-        } catch {}
+        if (desktopNotifyEnabled) {
+          try {
+            const n = new Notification({
+              title: Tt('CreditDaddy 有新版本'),
+              body: Tt('v{v} 已发布，可随时到托盘菜单「检查更新…」下载安装。', { v: info.version }),
+              silent: true,
+            });
+            n.on('click', () => openUpdateUi());
+            n.show();
+          } catch {}
+        }
       }
     });
     autoUpdater.on('update-not-available', () => { updateState.available = null; refreshTrayMenu(); });
@@ -293,16 +301,18 @@ function setupAutoUpdate() {
       updateState.downloaded = info.version;
       refreshTrayMenu();
       pushUpdateUi({ phase: 'downloaded', version: info.version, via: 'updater' });
-      try {
-        const n = new Notification({
-          title: Tt('CreditDaddy 新版本已就绪'),
-          body: Tt('v{v} 已在后台下载完成，退出 CreditDaddy 时自动安装（也可在托盘菜单里立即重启更新）。', { v: info.version }),
-          silent: true,
-        });
-        // 点通知直接开独立更新窗（不依赖主窗口——主窗卡死时这条通道仍可用）
-        n.on('click', () => openUpdateUi());
-        n.show();
-      } catch {}
+      if (desktopNotifyEnabled) {
+        try {
+          const n = new Notification({
+            title: Tt('CreditDaddy 新版本已就绪'),
+            body: Tt('v{v} 已在后台下载完成，退出 CreditDaddy 时自动安装（也可在托盘菜单里立即重启更新）。', { v: info.version }),
+            silent: true,
+          });
+          // 点通知直接开独立更新窗（不依赖主窗口——主窗卡死时这条通道仍可用）
+          n.on('click', () => openUpdateUi());
+          n.show();
+        } catch {}
+      }
     });
     autoUpdater.on('error', () => {});   // 更新失败不影响主流程，托盘手动检查时会给出具体报错
   }
@@ -463,29 +473,33 @@ async function checkFallbackSilently() {
       if (buildInfoLib && buildInfo && rel.buildInfo && buildInfoLib.isNewerRebuild(buildInfo, rel.buildInfo)) {
         updateState.fallback = { ...rel, rebuild: true };
         refreshTrayMenu();
-        try {
-          const n = new Notification({
-            title: Tt('CreditDaddy 新版本已就绪'),
-            body: Tt('检测到同版本新构建 v{v}（{commit}），可能包含修复，建议更新。', { v: rel.version, commit: rel.buildInfo.commit }),
-            silent: true,
-          });
-          n.on('click', () => openUpdateUi());
-          n.show();
-        } catch {}
+        if (desktopNotifyEnabled) {
+          try {
+            const n = new Notification({
+              title: Tt('CreditDaddy 新版本已就绪'),
+              body: Tt('检测到同版本新构建 v{v}（{commit}），可能包含修复，建议更新。', { v: rel.version, commit: rel.buildInfo.commit }),
+              silent: true,
+            });
+            n.on('click', () => openUpdateUi());
+            n.show();
+          } catch {}
+        }
       }
       return;
     }
     updateState.fallback = rel;
     refreshTrayMenu();
-    try {
-      const n = new Notification({
-        title: Tt('CreditDaddy 有新版本'),
-        body: Tt('v{v} 已发布，点这里或从托盘菜单「检查更新…」下载安装。', { v: rel.version }),
-        silent: true,
-      });
-      n.on('click', () => openUpdateUi());
-      n.show();
-    } catch {}
+    if (desktopNotifyEnabled) {
+      try {
+        const n = new Notification({
+          title: Tt('CreditDaddy 有新版本'),
+          body: Tt('v{v} 已发布，点这里或从托盘菜单「检查更新…」下载安装。', { v: rel.version }),
+          silent: true,
+        });
+        n.on('click', () => openUpdateUi());
+        n.show();
+      } catch {}
+    }
   } catch {}
 }
 
@@ -2041,7 +2055,17 @@ function registerAuthWindowIpc() {
   });
   // 唤起小窗显示更新日志摘要（任何入口统一走 openChangelogBrief；IPC 只注册一次）
   ipcMain.handle('open-changelog-brief', () => openChangelogBrief());
-  ipcMain.handle('open-auth-window', async (_e, url, opts) => {
+  ipcMain.handle('open-data-dir', async () => {
+  if (!daemonInfo.dataDir) return { ok: false, error: Tt('数据目录尚未就绪') };
+  const err = await shell.openPath(daemonInfo.dataDir);
+  return err ? { ok: false, error: err } : { ok: true };
+});
+ipcMain.handle('get-auto-launch', () => ({ ok: true, enabled: autoLaunchEnabled() }));
+ipcMain.handle('set-auto-launch', (_e, enabled) => {
+  setAutoLaunch(Boolean(enabled));
+  return { ok: true, enabled: autoLaunchEnabled() };
+});
+ipcMain.handle('open-auth-window', async (_e, url, opts) => {
     if (typeof url !== 'string' || !url.toLowerCase().startsWith('https://')) {
       return { ok: false, error: Tt('只允许打开 https 链接') };
     }
@@ -2520,6 +2544,7 @@ function openChangelogBrief() {
 }
 
 function notify(title, body) {
+  if (!desktopNotifyEnabled) return;
   if (process.platform === 'win32' && tray && typeof tray.displayBalloon === 'function') {
     tray.displayBalloon({ title, content: body, iconType: 'info' });
   } else if (Notification.isSupported()) {

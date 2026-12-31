@@ -54,7 +54,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { execFileSync, execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { logger, getLogs, readArchiveJsonl } from './logger.js';
+import { logger, getLogs, readArchiveJsonl, cleanupArchiveNow } from './logger.js';
 import {
   loadAccounts,
   zcodeFlavor, zcodeV4, loadState, withAccounts, withState, publicAccount, dataDir, loadSettings, saveSettings, withSettings, normalizeAccountInput,
@@ -88,7 +88,7 @@ import * as minimaxGateway from './minimaxGateway.js';
 import * as traeGateway from './traeGateway.js';
 import { fetchClaimPlans, claimPlan, fetchCaptchaConfig, proxyFirst, setProxyFirst, proxyUrl, setProxyUrl, maskProxyUrl, proxyStatus, autoClaimEnabled, autoClaimUntil, setAutoClaimEnabled, claimIntervalMin, setClaimIntervalMin, claimWindowMin, setClaimWindowMin, dailyClaimPlan, setDailyClaimPlan } from './zcodeClient.js';
 import { exportAccounts, buildExportPayload, parseImport, TransferError, MIN_PASSPHRASE_LEN } from './transfer.js';
-import { loadWebdavConfig, saveWebdavConfig, publicWebdavConfig, testWebdav, backupToWebdav, restoreFromWebdav, WebdavError } from './webdavBackup.js';
+import { loadWebdavConfig, saveWebdavConfig, publicWebdavConfig, testWebdav, backupToWebdav, restoreFromWebdav, resyncWebdavAutoBackupScheduler, clearWebdavAutoBackupTimer, WebdavError } from './webdavBackup.js';
 import { DavError } from './webdav.js';
 import { syncAccountsTo10r } from './tenrouterAccounts.js';
 import { runCheckinTick, getSchedulerInfo, dayKey, enableZcodeAutoClaimWindow, refreshZcodeScheduler, refreshZcodeDailyPlan, pollZcodeNow, resyncAutoCheckinScheduler, zcodeDailyPlanInfo, refreshXhxDailyPlan, xhxDailyPlanInfo } from './checkin.js';
@@ -3344,7 +3344,11 @@ async function handleApi(req, res, url) {
       updateSilentDownload: settings.updateSilentDownload !== false,
       // 托盘轻量化：面板收进托盘 10 分钟后回收渲染进程（缺省 true；仅桌面壳有意义）
       trayRendererRecycle: settings.trayRendererRecycle !== false,
-      // 自定义客户端安装目录（2026-11-30 通用机制）：产品线 → 安装目录，面板设置→通用维护
+      // 桌面系统通知开关（缺省 true；控制新版本、自动领取等桌面提醒）
+      desktopNotify: settings.desktopNotify !== false,
+      // 本机数据目录（设置 → 备份与数据展示摘要）
+      dataDir: dataDir(),
+      // 自定义客户端安装目录（2026-11-30 通用机制）：产品线 → 安装目录，面板设置→连接与组件维护
       clientInstallDirs: settings.clientInstallDirs && typeof settings.clientInstallDirs === 'object' ? settings.clientInstallDirs : {},
     });
   }
@@ -3371,10 +3375,14 @@ async function handleApi(req, res, url) {
     if (typeof body?.updateSilentDownload === 'boolean') {
       await saveSettings({ updateSilentDownload: body.updateSilentDownload });
     }
-    // 托盘轻量化开关（面板「设置 → 通用」）：桌面壳监听 settings.json 变更即时生效，
+    // 托盘轻量化开关（面板「设置 → 常规」）：桌面壳监听 settings.json 变更即时生效，
     // 关掉即撤销待回收计时器；缺省 true = 隐藏 10 分钟后回收面板渲染进程。
     if (typeof body?.trayRendererRecycle === 'boolean') {
       await saveSettings({ trayRendererRecycle: body.trayRendererRecycle });
+    }
+    // 桌面系统通知开关（面板「设置 → 常规」）：桌面壳监听 settings.json 即时生效。
+    if (typeof body?.desktopNotify === 'boolean') {
+      await saveSettings({ desktopNotify: body.desktopNotify });
     }
     // 自定义客户端安装目录（2026-11-30 通用机制）：整份 map 替换（面板每次带全量）。
     // 校验：产品线必须在册；目录空串=清除该线；非空必须存在且是目录（.app 束也认），
@@ -3427,6 +3435,10 @@ async function handleApi(req, res, url) {
     // 轻量化开关单独保存同样回 200（同款 400 误报教训）
     if (typeof body?.trayRendererRecycle === 'boolean') {
       return json(res, 200, { ok: true, panelKeyEnabled: panelKeyRequired(), locale: getLocale(), trayRendererRecycle: body.trayRendererRecycle });
+    }
+    // 桌面通知开关单独保存同样回 200
+    if (typeof body?.desktopNotify === 'boolean') {
+      return json(res, 200, { ok: true, panelKeyEnabled: panelKeyRequired(), locale: getLocale(), desktopNotify: body.desktopNotify });
     }
     // 安装目录单独保存也回 200（同款 400 误报教训）；resolved 回每线找到的 exe 供面板提示
     if (body?.clientInstallDirs !== undefined) {
@@ -3500,12 +3512,20 @@ async function handleApi(req, res, url) {
         user: body?.user,
         password: body?.password,   // undefined = 不修改；null/空串 = 清除
         fileName: body?.fileName,
+        autoBackup: body?.autoBackup,
+        autoBackupPassword: body?.autoBackupPassword,
       });
+      await resyncWebdavAutoBackupScheduler().catch(() => {});
       return json(res, 200, { ok: true, ...view });
     } catch (e) {
       if (e instanceof WebdavError) return json(res, 400, { error: e.message, code: e.code });
       throw e;
     }
+  }
+  if (p === '/api/logs/cleanup' && method === 'POST') {
+    const r = cleanupArchiveNow({ keepToday: true });
+    logger.info('DAEMON', '已清理历史归档日志:{n} 个文件', { n: r.deleted });
+    return json(res, 200, { ok: true, ...r });
   }
   if (p === '/api/webdav/test' && method === 'POST') {
     try {
@@ -3880,6 +3900,8 @@ export async function startDaemon(port = DEFAULT_PORT, host = '127.0.0.1') {
           if ((host === '0.0.0.0' || host === '::') && !panelKeyRequired()) {
             logger.warn('DAEMON', '监听 0.0.0.0 且未设置面板访问密码 —— 账号接口与面板仅对本机开放（非本机请求一律拒绝），需要从局域网访问请先设置访问密钥', {});
           }
+          server.once('close', () => { clearWebdavAutoBackupTimer(); });
+          resyncWebdavAutoBackupScheduler().catch(() => {});
           resolve({ server, port: bound });
         });
       };
