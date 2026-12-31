@@ -7,6 +7,7 @@
 ## [Unreleased]
 
 ## [1.9.0] (2026-12-30)
+- **修复连续导入多个手机号账号时第二个卡在「登录中…」（issue #93）**：`src/panel.html` 中 Loomy 与 AutoClaw 两条短信直登处理逻辑（`btn-loomy-login` / `btn-ac-login`）此前只在 `catch` 分支恢复按钮状态，成功路径未复位，导致同会话连续导入第 2 个手机号时按钮一直禁用显示「登录中…」。现统一移入 `finally` 块复位按钮（与微信扫码 `doLoomyWechatLogin` 同口径），并在 Loomy 登录成功后清空 `loomyMsgId` 与两处倒计时计数；补可执行回归用例 `test/loomy.test.js`。
 - **CodeBuddy 国际版浏览器登录与账号合并边界修复（issue #92）**：`workbuddyAuth.js` / `authDevice.js` / `panel.html` 新增 `codebuddy-intl` 浏览器登录入口（走 `www.codebuddy.ai`、`platform=ide`，标记 `meta.codebuddyIdeFlavor = 'intl'`），原生下拉框补主题配色与毛玻璃实色兜底；同时修复 `accounts.js` 的 `refreshExisting` 边界——重登或重导 WorkBuddy（非 IDE）时自动清理旧 `codebuddyIdeFlavor` / `cbIdeSession`，换新 token 未带原生快照时清掉过期 `cbIdeSession`（防止切换写回旧凭据）。补回归用例 `test/smoke.test.js`。
 - **WorkBuddy 国际版签到统计口径同步与残留清理**：`panel.html` WorkBuddy 页头「今日已领」改为合并统计国内与国际版（`workbuddy-intl` 自 1.8.9 已恢复每日签到）；同步更新 `README.md` 与 `providers.js` 旧说明；清理四语词典 2 条已下架 ZCode 3012 的占位符不匹配孤儿词条（译文多出 `{label}`）；修复 `test/doubao.test.js` 尾随空格；`announcements.json` 补 `1.9.0` 正式版发布公告并微调小浣熊验证描述。
 - **仪表盘总览卡片按内容配宽并隐藏重复调度胶囊（1.9.0-test.36 / test.37）**：优化总览 hero 卡片为标题旁小胶囊与紧凑 3 列分格（按内容配宽），仪表盘视图下隐藏顶栏重复的调度胶囊与分隔线；补视觉守卫断言。

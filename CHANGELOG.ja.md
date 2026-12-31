@@ -7,6 +7,7 @@
 ## [Unreleased]
 
 ## [1.9.0] (2026-12-30)
+- **連続での電話番号ログイン時に 2 件目が「ログイン中…」で固まる不具合を修正（issue #93）**：`src/panel.html` の Loomy と AutoClaw の SMS ログイン処理（`btn-loomy-login` / `btn-ac-login`）は `catch` 内のみでボタン状態を戻しており、成功後にボタンが無効化されたまま残っていました。`finally` ブロックで必ず復元するよう統一し（`doLoomyWechatLogin` と同方針）、成功時に `loomyMsgId` とカウントダウンもリセット。`test/loomy.test.js` に回帰テストを追加。
 - **CodeBuddy 国際版ブラウザログインとアカウント統合境界の修正（issue #92）**：`codebuddy-intl` ブラウザログイン入口（`www.codebuddy.ai`、`platform=ide`、`meta.codebuddyIdeFlavor = 'intl'`）とテーマ対応のネイティブ `<select>` 配色を追加。`accounts.js` の `refreshExisting` で非 IDE WorkBuddy として再ログイン／再インポートした際に古い `codebuddyIdeFlavor` / `cbIdeSession` を消し、トークン更新時に新しいスナップショットが無い場合は古い `cbIdeSession` を削除（期限切れ資格情報の書き戻し防止）。`test/smoke.test.js` に回帰テストを追加。
 - **WorkBuddy 国際版チェックイン集計の同期と残骸整理**：パネル WorkBuddy ヘッダーの「本日受取済み」集計に `workbuddy-intl` を統合（1.8.9 で毎日チェックイン復旧済み）。`README.md` と `providers.js` の旧記述を更新、4 言語辞書の廃止済み ZCode 3012 プレースホルダー不一致キー 2 件を削除、`test/doubao.test.js` の末尾空白を除去、`announcements.json` に `1.9.0` お知らせ草稿を追加し小浣熊の検証文言を微調整。
 - **ダッシュボード総覧カードの幅最適化と重複スケジュールチップ非表示（1.9.0-test.36 / test.37）**：総覧カードをタイトル横の小チップと内容基準の 3 列グリッドに整理し、ダッシュボード画面では上部バーの重複スケジュールチップを非表示に。視覚ガードを更新。

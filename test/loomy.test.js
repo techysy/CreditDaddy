@@ -668,3 +668,99 @@ test('Loomy 2.0 切号：读取与写回 loomy_web_session / profile.json / sess
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('面板短信直登（issue #93）：Loomy 与 AutoClaw 连续登录成功后按钮必须复位且清理状态', async () => {
+  const fs = await import('node:fs');
+  const vm = await import('node:vm');
+  const html = fs.readFileSync(new URL('../src/panel.html', import.meta.url), 'utf8');
+
+  const startMark = '// ── 讯飞 Loomy 手机号直登 ──';
+  const endMark = '// ── AutoClaw 国内版（+86）短信直登';
+  const loomyStart = html.indexOf(startMark);
+  const acStart = html.indexOf(endMark);
+  const acEnd = html.indexOf('// Qoder 卡片徽章：', acStart);
+  assert.ok(loomyStart >= 0 && acStart > loomyStart && acEnd > acStart, '未找到短信直登脚本段');
+
+  // 只截取两段短信直登代码块（跳过中间的微信扫码段）
+  const loomyBlock = html.slice(loomyStart, html.indexOf('// 回填写码：', loomyStart));
+  const acBlock = html.slice(acStart, acEnd);
+
+  const els = new Map();
+  const makeEl = (id) => {
+    const el = {
+      id,
+      value: '',
+      disabled: false,
+      textContent: id.includes('login') ? '登录并导入' : '获取验证码',
+      style: { display: '' },
+      listeners: {},
+      addEventListener(ev, fn) { this.listeners[ev] = fn; },
+      async trigger(ev) { if (this.listeners[ev]) return this.listeners[ev](); },
+    };
+    els.set(id, el);
+    return el;
+  };
+  const $ = (id) => els.get(id) || makeEl(id);
+  const apiCalls = [];
+  let shouldFail = false;
+
+  const sandbox = {
+    $,
+    T: (s) => s,
+    toast: () => {},
+    closeModal: () => {},
+    loadAccounts: async () => {},
+    render: () => {},
+    clearInterval: () => {},
+    setInterval: () => 1,
+    api: async (url, opts) => {
+      apiCalls.push({ url, json: opts?.json });
+      if (url.endsWith('/sms/send')) return { msgid: `msg-${apiCalls.length}` };
+      if (shouldFail) throw new Error('验证码错误');
+      return { ok: true, duplicate: false };
+    },
+  };
+  vm.runInNewContext(`${loomyBlock}\n${acBlock}`, sandbox);
+
+  // Loomy：第 1 个账号成功 → 按钮必须复位、loomyMsgId 必须清空 → 第 2 个账号可正常提交
+  $('loomy-phone').value = '13800000001';
+  await $('btn-loomy-sms').trigger('click');
+  $('loomy-code').value = '123456';
+  await $('btn-loomy-login').trigger('click');
+  assert.equal($('btn-loomy-login').disabled, false, 'Loomy 第 1 次登录成功后按钮仍被禁用');
+  assert.equal($('btn-loomy-login').textContent, '登录并导入', 'Loomy 第 1 次登录成功后按钮文案未复位');
+  assert.equal(vm.runInNewContext('loomyMsgId', sandbox), '', 'Loomy 登录成功后应清空 loomyMsgId');
+
+  // 未重发验证码直接再点登录应被拦截（不发脏请求）
+  const beforeStale = apiCalls.length;
+  $('loomy-phone').value = '13800000002';
+  $('loomy-code').value = '654321';
+  await $('btn-loomy-login').trigger('click');
+  assert.equal(apiCalls.length, beforeStale, 'Loomy 清空 loomyMsgId 后不应拿旧 msgid 提交');
+
+  // 发第 2 个验证码并登录（先失败一次再成功）
+  await $('btn-loomy-sms').trigger('click');
+  shouldFail = true;
+  await $('btn-loomy-login').trigger('click');
+  assert.equal($('btn-loomy-login').disabled, false, 'Loomy 登录失败后按钮应可重试');
+  assert.equal($('btn-loomy-login').textContent, '登录并导入');
+  shouldFail = false;
+  await $('btn-loomy-login').trigger('click');
+  assert.equal($('btn-loomy-login').disabled, false, 'Loomy 第 2 次登录成功后按钮仍被禁用');
+  assert.equal($('btn-loomy-login').textContent, '登录并导入');
+
+  // AutoClaw：连续 2 个账号登录成功后按钮必须复位
+  $('ac-phone').value = '13900000001';
+  await $('btn-ac-sms').trigger('click');
+  $('ac-code').value = '111111';
+  await $('btn-ac-login').trigger('click');
+  assert.equal($('btn-ac-login').disabled, false, 'AutoClaw 第 1 次登录成功后按钮仍被禁用');
+  assert.equal($('btn-ac-login').textContent, '登录并导入', 'AutoClaw 第 1 次登录成功后按钮文案未复位');
+
+  $('ac-phone').value = '13900000002';
+  await $('btn-ac-sms').trigger('click');
+  $('ac-code').value = '222222';
+  await $('btn-ac-login').trigger('click');
+  assert.equal($('btn-ac-login').disabled, false, 'AutoClaw 第 2 次登录成功后按钮仍被禁用');
+  assert.equal($('btn-ac-login').textContent, '登录并导入');
+});

@@ -9068,6 +9068,8 @@ $('btn-loomy-login').addEventListener('click', async () => {
     closeModal('m-add');
     $('loomy-phone').value = '';
     $('loomy-code').value = '';
+    loomyMsgId = '';
+    loomyCountdown = 0;
     $('loomy-code-field').style.display = 'none';
     $('loomy-login-actions').style.display = 'none';
     if (loomyTimer) { clearInterval(loomyTimer); loomyTimer = null; }
@@ -9076,9 +9078,10 @@ $('btn-loomy-login').addEventListener('click', async () => {
     await loadAccounts();
     render();
   } catch (e) {
+    toast(e.message, false);
+  } finally {
     btn.disabled = false;
     btn.textContent = T('登录并导入');
-    toast(e.message, false);
   }
 });
 
@@ -9243,6 +9246,7 @@ $('btn-ac-login')?.addEventListener('click', async () => {
     closeModal('m-add');
     $('ac-phone').value = '';
     $('ac-code').value = '';
+    acCountdown = 0;
     $('ac-code-field').style.display = 'none';
     $('ac-login-actions').style.display = 'none';
     if (acTimer) { clearInterval(acTimer); acTimer = null; }
@@ -9251,9 +9255,10 @@ $('btn-ac-login')?.addEventListener('click', async () => {
     await loadAccounts();
     render();
   } catch (e) {
+    toast(e.message, false);
+  } finally {
     btn.disabled = false;
     btn.textContent = T('登录并导入');
-    toast(e.message, false);
   }
 });
 

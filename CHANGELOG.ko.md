@@ -7,6 +7,7 @@
 ## [Unreleased]
 
 ## [1.9.0] (2026-12-30)
+- **연속 휴대폰 번호 로그인 시 두 번째 계정이 "로그인 중…"에 멈추는 문제 수정(issue #93)**: `src/panel.html`의 Loomy 및 AutoClaw SMS 로그인 핸들러(`btn-loomy-login` / `btn-ac-login`)가 `catch`에서만 버튼을 복구해 성공 후 비활성 상태로 남던 문제를 `finally`에서 항상 복구하도록 통일했습니다(`doLoomyWechatLogin`과 동일 기준). 성공 시 `loomyMsgId`와 카운트다운도 초기화하며 `test/loomy.test.js`에 회귀 테스트를 추가했습니다.
 - **CodeBuddy 국제판 브라우저 로그인 및 계정 병합 경계 수정(issue #92)**: `codebuddy-intl` 브라우저 로그인 진입점(`www.codebuddy.ai`, `platform=ide`, `meta.codebuddyIdeFlavor = 'intl'`)과 테마 대응 네이티브 `<select>` 색상을 추가했습니다. `accounts.js`의 `refreshExisting`에서 비 IDE WorkBuddy로 재로그인/재가져오기할 때 이전 `codebuddyIdeFlavor` / `cbIdeSession`을 정리하고, 토큰 변경 시 새 스냅샷이 없으면 이전 `cbIdeSession`을 제거해 만료 자격 증명 덮어쓰기를 방지합니다. `test/smoke.test.js`에 회귀 테스트를 추가했습니다.
 - **WorkBuddy 국제판 출석 집계 동기화 및 잔재 정리**: 패널 WorkBuddy 상단 「오늘 받음」 집계에 `workbuddy-intl`을 통합(1.8.9에서 일일 출석 복구)하고, `README.md`와 `providers.js`의 구 설명을 갱신했습니다. 4개 언어 사전에서 종료된 ZCode 3012 플레이스홀더 불일치 키 2개를 삭제하고, `test/doubao.test.js` 끝 공백을 제거했으며, `announcements.json`에 `1.9.0` 공지 초안을 추가하고 너구리 검증 안내를 다듬었습니다.
 - **대시보드 총람 카드 너비 최적화 및 중복 스케줄 칩 숨김(1.9.0-test.36 / test.37)**: 총람 카드를 제목 옆 작은 칩과 내용 기준 3열 그리드로 정리하고 대시보드 화면에서 상단 바의 중복 스케줄 칩을 숨겼습니다. 시각 가드도 갱신했습니다.
