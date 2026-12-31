@@ -51,10 +51,14 @@ export function mergeFeeds(remoteFeed, bundledFeed) {
   const remote = normalizeFeed(remoteFeed) || { items: [] };
   const bundled = normalizeFeed(bundledFeed) || { items: [] };
   if (!bundled.items.length) return remote;
-  const seen = new Set(remote.items.map((it) => it && it.id).filter(Boolean));
+  const bundledPinned = new Set(bundled.items.filter((it) => it && it.id && it.pinned).map((it) => it.id));
+  const remoteItems = bundledPinned.size
+    ? remote.items.map((it) => (it && it.id && bundledPinned.has(it.id) && !it.pinned ? { ...it, pinned: true } : it))
+    : remote.items;
+  const seen = new Set(remoteItems.map((it) => it && it.id).filter(Boolean));
   const extra = bundled.items.filter((it) => it && it.id && !seen.has(it.id));
-  if (!extra.length) return remote;
-  return { ...remote, items: [...remote.items, ...extra] };
+  if (!extra.length && remoteItems === remote.items) return remote;
+  return { ...remote, items: [...remoteItems, ...extra] };
 }
 
 export function createAnnouncementsService({

@@ -72,7 +72,8 @@ test('announcements.json：数据结构与首期公告字段完备', async () =>
   const raw = JSON.parse(await fs.readFile(path.join(ROOT, 'announcements.json'), 'utf8'));
   assert.ok(raw._format && typeof raw._format === 'object', '缺少 _format 规范说明');
   assert.match(String(raw.updatedAt || ''), /^\d{4}-\d{2}-\d{2}$/, 'updatedAt 应为 YYYY-MM-DD');
-  assert.ok(Array.isArray(raw.items) && raw.items.length >= 3 && raw.items.length <= 10, '首期应包含 3~10 条公告');
+  // 保留既有 10 条公告不动，新增跨年/新年祝福等条目时允许适度超出 10 条；面板仍按 ANN_MAX_DISPLAY=10 展示
+  assert.ok(Array.isArray(raw.items) && raw.items.length >= 3 && raw.items.length <= 12, '随包公告条数应在合理范围（3~12 条）');
 
   const ids = new Set();
   for (const it of raw.items) {
@@ -96,6 +97,11 @@ test('announcements.json：数据结构与首期公告字段完备', async () =>
   assert.match(zcRetired.title + zcRetired.body, /下架/);
   assert.ok(zcRetired.body.includes('/gateway/zcode/v1/messages'), '下架条应写明接口路径');
   assert.match(zcRetired.bodyEn, /retired/i);
+  // 2027 新年快乐公告应在顶部且中英文齐全
+  assert.equal(raw.items[0].id, '2026-12-31-happy-new-year-2027');
+  assert.equal(raw.items[0].date, '2026-12-31');
+  assert.match(raw.items[0].title, /新年快乐/);
+  assert.match(raw.items[0].titleEn, /Happy New Year 2027/i);
   // Croli 2026-11-28 再次下架——公告文案本轮不动线上（挂「已下架」条由用户另行拍板），
   // 这里不再反向钉「不得出现下架」。
 });
