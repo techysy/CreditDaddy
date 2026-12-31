@@ -265,7 +265,7 @@ const PRODUCTS = {
   doubao: {
     label: '豆包',
     // 网页会话捕获线（issue #32）：凭据是 doubao.com 会话 cookie（meta.cookieSiteSession.cookie）。
-    // 每日签到 +400 额度（服务端幂等）；「额度」= 官方「订阅与额度管理」里的可用额度余额
+    // 每日签到 +200 额度（服务端幂等）；「额度」= 官方「订阅与额度管理」里的可用额度余额
     // （quota_balance/detail 的 total_remaining_amount），不是活动累计领取点数（issue #90）。
     checkin: (account, ctx = {}) => checkinDoubao(account, ctx),
     quota: async (account) => {

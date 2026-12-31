@@ -7,6 +7,7 @@
 ## [Unreleased]
 
 ## [1.9.0] (2026-12-31)
+- **豆包每日签到奖励文案与缺省兜底调整为 +200 额度**：按当前实际发放口径将 `src/cookieSites.js`、`src/doubaoClient.js`、`src/providers.js` 及四语词典中的豆包每日签到提示与缺省兜底从 `400` 调整为 `200`（上游实际返回 `reward_amount` 时仍以上游为准）。
 - **WebDAV 自动备份并发覆盖修复与 2027 新年快乐公告**：修复 `src/webdavBackup.js` 中 `saveWebdavConfig` / `backupToWebdav` / `runScheduledWebdavBackup` / `resyncWebdavAutoBackupScheduler` 在网络上传（最长 180 秒）期间整对象回写旧快照导致「已删自动备份口令复活」或覆盖新配置的问题，统一改为 `withSettings()` 字段级合并（并发切换目标 URL 时也不误写新目标的 `lastBackupAt`），并补并发回归测试（`test/webdav.test.js`）。`announcements.json` 顶部新增 `2026-12-31` 跨年 / 2027 新年快乐公告（保留既有 10 条公告不变），并补齐 `mergeFeeds` 保留随包 `pinned` 标记。
 - **全量弹窗视觉统一、公告弹窗排版与豆包额度解析修复**：① 全部模态弹窗统一迁入 `ap-mask` / `ap-modal` 视觉规范（清零旧 `.mask` 残留）；② 优化公告弹窗排版可读性与 3 个逻辑修复；③ 豆包 `fetchDoubaoQuotaBalance` 支持千分位逗号金额字符串（`parseDoubaoAmount`，如 `"1,366"`）与过期明细过滤、补重探提示兜底（补 `test/doubao.test.js` 用例）；④ 网页会话槽上限从 6 扩展到 9（默认展示 5 个，可手动添加会话槽至 9）。
 - **账号管理弹窗改造与移除已下线 ZCode 的 10R 推送入口**：账号管理弹窗升级为紧凑清单表格 + 筛选胶囊 + Tab 拆分，修复保存时静默覆盖未显示渠道配置的问题；移除 ZCode 向 10Router 的账号推送与同步映射（保留本地 ZCode 账号管理、切换账号、活动领取与额度查询）。

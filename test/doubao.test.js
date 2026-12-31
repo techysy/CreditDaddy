@@ -840,7 +840,7 @@ test('providers.doubao.quota：余额不可用时抛 quotaUnavailable，不展�
   } finally { restore(); }
 });
 
-test('checkinDoubao：detail 与 claim 均缺 reward_amount 时兜底 400', async () => {
+test('checkinDoubao：detail 与 claim 均缺 reward_amount 时兜底 200', async () => {
   const restore = stubFetch(async (url) => {
     const u = String(url);
     if (u.includes('/quota_balance/detail/')) return mkRes(QUOTA_BALANCE);
@@ -857,8 +857,8 @@ test('checkinDoubao：detail 与 claim 均缺 reward_amount 时兜底 400', asyn
   try {
     const r = await dc.checkinDoubao({ id: 'db_fallback', name: '豆包A', provider: 'doubao', token: 'sid=X' });
     assert.equal(r.status, 'checked-in');
-    assert.equal(r.claimedAmount, 400);
-    assert.match(r.message, /\+400 额度/);
+    assert.equal(r.claimedAmount, 200);
+    assert.match(r.message, /\+200 额度/);
   } finally { restore(); }
 });
 
