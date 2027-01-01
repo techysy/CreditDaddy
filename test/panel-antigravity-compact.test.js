@@ -20,7 +20,7 @@ function runStub() {
   });
 }
 
-test('面板反重力额度卡：账号两列 + 桶 2×2 + 环形百分比 + 呼吸灯/Pro/缺桶补 0%', async () => {
+test('面板反重力额度卡：账号两列 + 桶 2×2/缺桶隐藏 + 环形百分比 + 呼吸灯/套餐徽标', async () => {
   const out = await runStub();
   assert.equal(out.code, 0, 'DOM 桩未通过：\n' + (out.stdout + out.stderr).slice(-2000));
   assert.match(out.stdout, /ANTIGRAVITY COMPACT OK/);

@@ -74,19 +74,24 @@ for (const s of scripts) vm.runInContext(s, ctx, { filename: 'panel.html' });
 const evalIn = (expr) => vm.runInContext(expr, ctx, { filename: 'compact-assert' });
 
 const accounts = [
-  ['ag-dev', '.dev', [100, 100, 100, 100]],
-  ['ag-cn', '余师洋', [100, 100, 100, 100]],
-  ['ag-ai', '.ai', [100, 0, 0, 0]],  // 12-04 截图实况：Gemini·每周真 0 → 同族 Gemini·5h 强制 0；Claude 族两桶本来 0
-  ['ag-mid', '.mid', [85.35, 59.17, 100, 100]],  // 圆环与百分比数字按三态着色（≥70 绿 / 0<p<70 橙 / 0% 置灰）
-  ['ag-partial', '.partial', [100, 26.57], true],  // 只回 2 桶（26.57% 也走橙色不用红），另 2 桶应补 0% 占位并置灰
+  ['ag-dev', '.dev', [100, 100, 100, 100], 'acctPro'],
+  ['ag-cn', '余师洋', [100, 100, 100, 100], null],
+  ['ag-ai', '.ai', [100, 0, 0, 0], 'quotaTrial'],  // 12-04 截图实况：Gemini·每周真 0 → 同族 Gemini·5h 强制 0；Claude 族真 0 保留显示
+  ['ag-mid', '.mid', [85.35, 59.17, 100, 100], null],  // 圆环与百分比数字按三态着色（≥70 绿 / 0<p<70 橙 / 0% 置灰）
+  ['ag-partial', '.partial', [100, 26.57], 'partial'],  // Trial/免费号上游只回 Gemini 两桶：缺的 Claude 两格直接隐藏，不再补 0% 占位
 ];
 const names = ['Gemini Models · 5 小时窗口', 'Gemini Models · 每周窗口', 'Claude and GPT models · 5 小时窗口', 'Claude and GPT models · 每周窗口'];
 const shortNames = ['Gemini · 5h', 'Gemini · 每周', 'Claude · GPT · 5h', 'Claude · 每周'];
 const resetAt = ['2026-12-02T13:00:00.000Z', '2026-12-09T11:00:00.000Z', '2026-12-02T13:00:00.000Z', '2026-12-02T22:46:00.000Z'].map((x) => new Date(x).toISOString());
-for (const [id, name, pcts, partial] of accounts) {
-  const parts = (partial ? names.slice(0, 2) : names).map((n, i) => ({ name: n, remainingPercentage: pcts[i], resetAt: resetAt[i], recurring: true }));
-  evalIn(`state.accounts.push({ id: '${id}', provider: 'antigravity', product: 'antigravity', name: '${name}', email: '${name}@gmail.com', token: '', meta: {}, agTier: ${JSON.stringify((id === 'ag-dev' || id === 'ag-ai') ? 'Pro' : null)} }); true`);
-  evalIn(`state.quotas[${JSON.stringify(id)}] = ${JSON.stringify({ parts, total: 0, remaining: 0, remainingPercentage: pcts[0] })}; true`);
+for (const [id, name, pcts, kind] of accounts) {
+  const parts = (kind === 'partial' ? names.slice(0, 2) : names).map((n, i) => ({ name: n, remainingPercentage: pcts[i], resetAt: resetAt[i], recurring: true }));
+  // 套餐徽章三条数据路径：ag-dev 用账号字段 agTier（额度未回来时回退）；
+  // ag-ai 用本轮额度返回的 planLabel/isTrial（优先且最新，带 trial 样式）；ag-cn 两边都没有 → 不渲染
+  const acct = `state.accounts.push({ id: '${id}', provider: 'antigravity', product: 'antigravity', name: '${name}', email: '${name}@gmail.com', token: '', meta: {}${id === 'ag-dev' ? ", agTier: 'Pro'" : ''} }); true`;
+  evalIn(acct);
+  const q = { parts, total: 0, remaining: 0, remainingPercentage: pcts[0] };
+  if (id === 'ag-ai') { q.planLabel = 'Pro · Trial'; q.isTrial = true; q.plan = 'Google AI Pro · Trial'; }
+  evalIn(`state.quotas[${JSON.stringify(id)}] = ${JSON.stringify(q)}; true`);
 }
 evalIn(`state.status = { todayDone: {}, todayByProduct: {}, currentUid: {} };
   state.view = 'antigravity'; state.region = ''; state.busy = {}; state.loadErrors = {};`);
@@ -98,21 +103,27 @@ const cards = listHtml.split('<div class="card"').slice(1);
 check(cards.length === accounts.length, `反重力页应渲染 ${accounts.length} 张卡，实际 ${cards.length} 张`);
 
 const tier = (p) => (p <= 0 ? 'zero' : p >= 70 ? 'hi' : 'mid');
-for (const [idx, [id, name, pcts, partial]] of accounts.entries()) {
+for (const [idx, [id, name, pcts, kind]] of accounts.entries()) {
+  const partial = kind === 'partial';
   const card = cards[idx] || '';
   check(card.includes(`data-id="${id}"`), `第 ${idx + 1} 张卡不是 ${id}`);
   check(card.includes(`>${name}<`) || card.includes(name), `${name} 账号名未渲染`);
-  check(card.includes('<div class="ag-grid">'), `${name} 未使用 ag-grid 小卡行`);
-  check((card.match(/class="ag-cell(?:\s+is-zero)?"/g) || []).length === 4, `${name} 的 ag-cell 不是 4 个`);
+  check(/<div class="ag-grid" data-cells="\d+">/.test(card), `${name} 未使用 ag-grid 小卡行（缺 data-cells 计数）`);
+  const expectedCells = partial ? 2 : 4;
+  check((card.match(/class="ag-cell(?:\s+is-zero)?"/g) || []).length === expectedCells, `${name} 的 ag-cell 不是 ${expectedCells} 个（缺桶应隐藏不补 0%）`);
+  check(card.includes(`data-cells="${expectedCells}"`), `${name} 的 data-cells 计数不是 ${expectedCells}`);
   const cells = card.split(/<div class="ag-cell(?:\s+is-zero)?">/).slice(1);
   const rawCells = card.match(/<div class="ag-cell(?:\s+is-zero)?">/g) || [];
   for (let i = 0; i < 4; i++) {
     const cell = cells[i] || '';
     const rawOpen = rawCells[i] || '';
-    check(cell.includes(shortNames[i]) || cell.includes(names[i]), `${name} 第 ${i + 1} 桶缺短名`);
     if (partial && i >= 2) {
-      check(cell.includes('该窗口暂无额度数据'), `${name} 第 ${i + 1} 个缺桶未标「暂无额度数据」`);
-    } else check(cell.includes(names[i]), `${name} 第 ${i + 1} 桶完整名未进 title`);
+      // 01-01 定稿：上游没下发该窗口 → 整格隐藏，不再有 0% 占位卡
+      check(!rawOpen && !cell, `${name} 第 ${i + 1} 个缺桶应整格隐藏，实际仍渲染`);
+      continue;
+    }
+    check(cell.includes(shortNames[i]) || cell.includes(names[i]), `${name} 第 ${i + 1} 桶缺短名`);
+    check(cell.includes(names[i]), `${name} 第 ${i + 1} 桶完整名未进 title`);
     const p = pcts[i] ?? 0;
     // 12-04 test.15 定稿：大字百分比统一正文黑（.tr-q-val 无 hi/mid/low 上色类），
     // 颜色只留给水位条（三档配色不变）；族零传染后显示值与水位条都按 0 算（low 红）
@@ -154,9 +165,10 @@ for (const [idx, [id, name, pcts, partial]] of accounts.entries()) {
   }
   check(card.includes('data-act="quota"'), `${name} 的手动刷新按钮丢了`);
   check(card.includes('data-act="del"'), `${name} 的删除按钮丢了`);
-  // 00:24 反馈：官方客户端的 Pro 档位徽标——描边圆角小牌，名字旁边
-  if (id === 'ag-dev' || id === 'ag-ai') check(/class="ag-tier"[^>]*>PRO<\/span>/.test(card), `${name} 缺 Pro 档位徽标`);
-  if (id === 'ag-cn') check(!card.includes('ag-tier'), `${name} 无 tier 时不应渲染档位徽标`);
+  // 套餐徽章：ag-dev 走账号字段回退（额度未回来也显示）；ag-ai 走额度 planLabel 优先且带 trial 样式；ag-cn 无档位不渲染
+  if (id === 'ag-dev') check(/class="ag-tier"[^>]*>Pro<\/span>/.test(card), `${name} 缺套餐徽标（账号字段回退路径）`);
+  if (id === 'ag-ai') check(/class="ag-tier trial"[^>]*title="[^"]*"[^>]*>Pro · Trial<\/span>/.test(card), `${name} 缺 Pro · Trial 试用徽标（额度字段优先路径）`);
+  if (id === 'ag-cn') check(!card.includes('ag-tier'), `${name} 无档位时不应渲染徽标`);
   // 00:14 反馈：凭据状态用呼吸灯小圆点（.dot.on.pulse），文字进 title
   check(/class="dot on( probe-warn)? pulse"/.test(card), `${name} 标题行缺凭据状态呼吸灯`);
   check(/class="dot on( probe-warn)? pulse" style="width:8px;height:8px" title="[^"]+"/.test(card), `${name} 凭据呼吸灯缺悬停说明`);
@@ -204,12 +216,14 @@ check(/\.ag-cell \.tr-ring \.ring-val\.mid\s*\{\s*color:\s*var\(--warn\)/.test(h
 check(/\.ag-cell \.tr-ring \.ring-val\.zero\s*\{\s*color:\s*var\(--text-3\)/.test(html), '百分比数字 0% 置灰配色不在样式表');
 check(/\.ag-cell \.tr-ring\.is-zero \.ring-fg\s*\{\s*opacity:\s*0/.test(html), '0% 圆环未隐藏起点圆点');
 check(!/\.ag-cell[^}]*var\(--err\)/.test(html), 'ag-cell 样式中仍残留红色 var(--err)');
-check(/\.ag-tier\s*\{[^}]*border:\s*1px solid var\(--border\)[^}]*border-radius:\s*6px/.test(html), 'Pro 档位描边小徽标样式不在样式表');
+check(/\.ag-tier\s*\{[^}]*border:\s*1px solid var\(--border\)[^}]*border-radius:\s*6px/.test(html), '套餐描边小徽标样式不在样式表');
+check(/\.ag-tier\.trial\s*\{[^}]*border-style:\s*dashed[^}]*color:\s*(?:var\(--warn\)|color-mix\()/.test(html), 'Trial 试用徽标虚线描边+警示色样式不在样式表');
+check(/\.ag-cell\s*\{[^}]*display:\s*flex/.test(html) && !/该窗口暂无额度数据/.test(html), '缺桶 0% 占位文案应已从面板移除（改为整格隐藏）');
 
 Date.now = origNow;
 if (fails.length) {
   console.error('COMPACT FAIL:\n- ' + fails.join('\n- '));
   process.exit(1);
 }
-console.log('ANTIGRAVITY COMPACT OK: 账号卡硬两列并排、桶卡 2×2（5h+每周同系列同排），左右双区布局（左列模型·周期+重置行不重叠，右列 18px SVG 圆环+绿/橙/置灰三态百分比），0% 整体置灰，呼吸灯/Pro/缺桶补 0% 齐全');
+console.log('ANTIGRAVITY COMPACT OK: 账号卡硬两列并排、桶卡 2×2（有数据才画格，缺桶整格隐藏），套餐徽标 Pro/Pro · Trial（额度字段优先+账号字段回退，Trial 虚线警示色），0% 真耗尽置灰，呼吸灯齐全');
 process.exit(0);

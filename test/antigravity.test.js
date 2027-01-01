@@ -616,4 +616,7 @@ test('套餐规格归一化与老账号补齐：Trial / Pro / Ultra / Free 与 p
   assert.equal(pub.agPlanLabel, 'Pro · Trial');
   assert.equal(pub.agTierId, 'g1-pro-tier');
   assert.equal(pub.agIsTrial, true);
+  const pubNonAg = publicAccount({ id: 'q1', provider: 'qoder', token: 't', meta: { tier: 'Pro' } });
+  assert.equal(pubNonAg.agPlanLabel, null);
+  assert.equal(pubNonAg.agIsTrial, false);
 });
