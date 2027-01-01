@@ -20,7 +20,7 @@
 [![Node](https://img.shields.io/badge/Node.js-%E2%89%A5%2022.5-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
 [![License](https://img.shields.io/badge/%E8%AE%B8%E5%8F%AF-AGPL--3.0-a3552d)](LICENSE)
 
-[界面预览](#界面预览) · [核心亮点](#核心亮点) · [支持清单](#支持站点与渠道速查) · [10Router 集成](#10router-集成) · [快速安装](#快速安装) · [架构](#系统架构) · [HTTP API](#本地-http-api) · [文档](#相关文档与链接) · [致谢](#贡献者致谢)
+[界面预览](#界面预览) · [核心亮点](#核心亮点) · [支持清单](#支持站点与渠道速查) · [10Router 集成](#10router-集成) · [快速安装](#快速安装) · [架构](#系统架构) · [HTTP API](#本地-http-api) · [文档](#相关文档与链接) · [致谢](#贡献者致谢) · [咖啡捐赠](#咖啡捐赠)
 
 </div>
 
@@ -251,9 +251,9 @@ npm test
 
 ## 交流群
 
-欢迎加入 **CreditDaddy 交流群** 反馈问题与交流使用体验：
+欢迎加入 **CreditDaddy 交流群** 反馈问题与交流使用体验（点击徽章即可一键加群）：
 
-<img src="assets/feishu-group-qr.jpg" width="260" alt="CreditDaddy 交流群二维码">
+[![加入飞书 CreditDaddy 群](https://img.shields.io/badge/飞书群-CreditDaddy-00D3A7?logo=feishu&logoColor=white)](https://applink.feishu.cn/client/chat/chatter/add_by_link?link_token=481hbb68-39fd-4568-9dfb-9173be3650e6&qr_code=true)
 
 ## 贡献者致谢
 
@@ -285,6 +285,18 @@ npm test
 </p>
 
 <sub>名单由 issue 与 PR 的反馈者及协同项目汇总，PR 合入者另见 GitHub Contributors 统计；若有遗漏欢迎提 issue 补充。</sub>
+
+## 咖啡捐赠
+
+感谢请作者喝咖啡的朋友们 ☕ 名单陆续补充中（头像 + 昵称）。
+
+<!-- 捐赠名单模板：照下面格式追加，每位捐赠者一项（头像 + 昵称，可附留言/链接）；头像可用 GitHub 头像或仓库内图片
+  <a href="https://github.com/用户名" title="昵称 — 留言"><img src="https://github.com/用户名.png?size=160" width="72" height="72" alt="昵称" /></a>
+  <a href="#" title="昵称"><img src="assets/头像文件名.png" width="72" height="72" alt="昵称" /></a>
+-->
+<p>
+  <sub>☕ 虚位以待，欢迎请作者喝一杯咖啡</sub>
+</p>
 
 ---
 
