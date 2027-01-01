@@ -1,6 +1,6 @@
 /**
  * 常驻轻量化回归（issue #77）：
- *  - P1 壳：app ready 前禁 GPU 与音视频独立进程，网络服务保持独立；
+ *  - P1 壳：app ready 前合并音视频服务（保留 GPU 硬件加速以支持透明更新窗），网络服务保持独立；
  *  - P2 壳：面板隐藏到托盘 10 分钟后回收渲染进程，关闭时撤销，showWin 无条件重建；
  *  - P3 daemon：GET/PUT /api/settings 带 trayRendererRecycle，缺省 true、单独保存回 200；
  *  - P4 面板：开关仅桌面壳显示、change 即 PUT、四语文案齐备。
@@ -18,12 +18,13 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (...p) => fs.readFileSync(path.join(ROOT, ...p), 'utf8');
 
-test('P1 桌面壳：启动早期禁 GPU + 合并音视频服务，网络服务不合并（daemon 隔离）', () => {
+test('P1 桌面壳：保留 GPU 合成（保障透明更新窗无白框）+ 合并音视频服务，网络服务不合并（daemon 隔离）', () => {
   const main = read('desktop', 'main.js');
   const readyIdx = main.indexOf('app.whenReady().then(boot)');
   assert.ok(readyIdx > 0, 'app.whenReady 引导没了？');
   const early = main.slice(0, readyIdx);
-  assert.match(early, /app\.disableHardwareAcceleration\(\)/, '必须在 ready 前禁用硬件加速');
+  assert.doesNotMatch(early, /app\.disableHardwareAcceleration\(\)/,
+    'Windows 禁 GPU 会让 transparent:true 更新窗透明边距退化为纯白矩形框，绝不能全局禁用硬件加速');
   assert.match(early, /appendSwitch\('disable-features',\s*'AudioServiceOutOfProcess,VideoCaptureService'\)/,
     '必须在 ready 前把音视频服务合并到主进程');
   assert.doesNotMatch(early, /NetworkServiceInProcess/, '网络服务必须保持独立进程——daemon 崩溃隔离不能丢');

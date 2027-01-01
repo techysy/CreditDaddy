@@ -8,12 +8,10 @@
  */
 const { app, BrowserWindow, Tray, Menu, nativeImage, nativeTheme, shell, Notification, dialog, ipcMain, session, safeStorage, net, screen } = require('electron');
 
-// 常驻轻量化（issue #77）：GPU 合成进程与音/视频 utility 进程对托盘常驻和静态面板都不必要。
-// 必须在 app ready 之前调用，daemon/自动领取/网络服务均不受影响；网络服务刻意留在独立进程。
-// macOS 的 app.disableHardwareAcceleration 不可用，按平台守卫。
-if (process.platform === 'win32' && typeof app.disableHardwareAcceleration === 'function') {
-  app.disableHardwareAcceleration();
-}
+// 常驻轻量化（issue #77）：音/视频 utility 进程合并与托盘渲染进程回收保留。
+// ⚠️ Windows 下绝不能全局禁用 GPU 硬件加速：
+// 软件光栅化下 Chromium 不支持 layered window alpha 合成，transparent:true 的独立更新窗
+// 四周透明边距会被 DWM 刷成不透明白底（白框）。开启 GPU 合成后圆角与阴影才能真正透明。
 if (typeof app.commandLine?.appendSwitch === 'function') {
   app.commandLine.appendSwitch('disable-features', 'AudioServiceOutOfProcess,VideoCaptureService');
 }

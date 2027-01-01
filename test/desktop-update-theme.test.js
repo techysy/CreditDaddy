@@ -56,6 +56,9 @@ test('主进程与 preload 联通透明单卡更新窗主题 + 主窗体遮罩�
   assert.match(main, /transparent:\s*true/);
   assert.match(main, /hasShadow:\s*false/);
   assert.match(main, /backgroundColor:\s*'#00000000'/);
+  const earlyStartup = main.slice(0, main.indexOf('app.whenReady().then(boot)'));
+  assert.doesNotMatch(earlyStartup, /app\.disableHardwareAcceleration\(\)/,
+    '禁止在启动早期调用 disableHardwareAcceleration，否则 Windows 透明更新窗会被 DWM 刷成白底外框');
   assert.doesNotMatch(main, /updateWin\.setBackgroundColor\(/, '绝不能对透明更新窗调用 setBackgroundColor，否则会刷回直角底色');
   assert.match(main, /updateWin\.loadFile\(UPDATE_HTML,\s*\{\s*query:\s*\{\s*theme:\s*shellTheme\s*\}\s*\}\)|uw\.loadFile\(UPDATE_HTML,\s*\{\s*query:\s*\{\s*theme:\s*shellTheme\s*\}\s*\}\)/);
   assert.match(main, /ipcMain\.handle\('update:win-bootstrap'[\s\S]*?theme:\s*currentShellTheme\(\)/);
