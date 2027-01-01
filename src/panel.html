@@ -1678,7 +1678,12 @@
   html[data-theme="glass-light"] #m-update .meter { background: rgba(15, 23, 42, .11); }
   html[data-theme="glass-dark"] #m-update .meter { background: rgba(255, 255, 255, .14); }
   html[data-theme="brutal"] #m-update .meter { background: #ffedcf; border: 1.5px solid #14131a; }
-  #m-free-notice .modal { width: min(500px, calc(100vw - 24px)); }
+  #m-free-notice .modal { width: min(676px, calc(100vw - 24px)); }
+  #m-free-notice .free-notice-body { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; line-height: 1.65; color: var(--text-2); }
+  #m-free-notice .free-notice-body p { margin: 0; }
+  #m-free-notice .free-notice-body .free-notice-lead { margin-bottom: 2px; font-size: 13px; font-weight: 700; line-height: 1.55; color: var(--text); }
+  #m-free-notice .free-notice-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; }
+  #m-free-notice .free-notice-foot .ann-card-link { margin-top: 0; align-self: center; }
   #m-10r .modal { width: min(540px, calc(100vw - 24px)); }
   #m-ac-note .modal, #m-xhx-act .modal { width: min(520px, calc(100vw - 24px)); }
   #m-my-invite .modal { width: min(480px, calc(100vw - 24px)); }
@@ -2251,6 +2256,118 @@
   #toast { position: fixed; bottom: 24px; left: 50%; transform: translate(-50%, 8px); z-index: 130; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 9px 14px; font-size: 12px; box-shadow: var(--toast-shadow); opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; max-width: 80vw; }
   #toast.show { opacity: 1; transform: translate(-50%, 0); }
   #toast.err { border-color: var(--err); color: var(--err); }
+  #toast.has-action { display: inline-flex; align-items: center; gap: 10px; padding: 7px 9px 7px 14px; pointer-events: auto; }
+  #toast .toast-msg { line-height: 1.35; }
+  #toast .toast-act {
+    appearance: none; border: 1px solid rgba(22, 163, 74, .34);
+    background: rgba(22, 163, 74, .11); color: #15803d;
+    border-radius: 999px; padding: 3px 10px; font-size: 12px; font-weight: 600;
+    line-height: 1.3; cursor: pointer; white-space: nowrap; flex-shrink: 0;
+    transition: background .14s, border-color .14s, transform .1s;
+  }
+  #toast .toast-act:hover { background: rgba(22, 163, 74, .19); border-color: rgba(22, 163, 74, .5); }
+  #toast .toast-act:active { transform: scale(.97); }
+  #toast .toast-act:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  html[data-theme="dark"] #toast,
+  html[data-theme="gruvbox"] #toast,
+  html[data-theme="nord"] #toast,
+  html[data-theme="dracula"] #toast,
+  html[data-theme="glass-dark"] #toast { border-color: rgba(255,255,255,.14); }
+  html[data-theme="dark"] #toast .toast-act,
+  html[data-theme="glass-dark"] #toast .toast-act {
+    color: #c8c2ff; background: rgba(127,119,221,.22); border-color: rgba(167,160,245,.42);
+  }
+  html[data-theme="dark"] #toast .toast-act:hover,
+  html[data-theme="glass-dark"] #toast .toast-act:hover {
+    background: rgba(127,119,221,.34); border-color: rgba(190,185,255,.62);
+  }
+  html[data-theme="gruvbox"] #toast .toast-act {
+    color: #fabd2f; background: rgba(254,128,25,.16); border-color: rgba(254,128,25,.4);
+  }
+  html[data-theme="gruvbox"] #toast .toast-act:hover { background: rgba(254,128,25,.26); }
+  html[data-theme="nord"] #toast .toast-act {
+    color: #88c0d0; background: rgba(136,192,208,.16); border-color: rgba(136,192,208,.4);
+  }
+  html[data-theme="nord"] #toast .toast-act:hover { background: rgba(136,192,208,.26); }
+  html[data-theme="dracula"] #toast .toast-act {
+    color: #d6bcfa; background: rgba(189,147,249,.18); border-color: rgba(189,147,249,.42);
+  }
+  html[data-theme="dracula"] #toast .toast-act:hover { background: rgba(189,147,249,.28); }
+  html[data-theme="glass-light"] #toast {
+    background: rgba(255,255,255,.92); border-color: rgba(15,23,42,.10); color: #0f172a;
+    backdrop-filter: blur(22px) saturate(1.7); -webkit-backdrop-filter: blur(22px) saturate(1.7);
+  }
+  html[data-theme="glass-dark"] #toast {
+    background: rgba(24,27,38,.90); color: #f8fafc;
+    backdrop-filter: blur(22px) saturate(1.6); -webkit-backdrop-filter: blur(22px) saturate(1.6);
+  }
+  html[data-theme="brutal"] #toast {
+    border: 2px solid #14131a; border-radius: 8px; box-shadow: 4px 4px 0 0 #14131a;
+    backdrop-filter: none; -webkit-backdrop-filter: none;
+  }
+  html[data-theme="brutal"] #toast .toast-act {
+    border: 1.5px solid #14131a; border-radius: 6px; background: var(--accent); color: #fffdf7;
+  }
+  html[data-theme="brutal"] #toast .toast-act:hover { background: #14131a; color: #fffdf7; }
+
+  /* 顶部产品线标签右键菜单 */
+  #nav-ctx-menu {
+    position: fixed; left: 0; top: 0; z-index: 125;
+    min-width: 196px; max-width: min(268px, calc(100vw - 16px));
+    padding: 5px;
+    background: var(--menu-bg);
+    backdrop-filter: var(--menu-blur); -webkit-backdrop-filter: var(--menu-blur);
+    border: 1px solid rgba(15,23,42,.10);
+    border-radius: 12px;
+    box-shadow: var(--shadow-float);
+    display: none;
+    user-select: none;
+  }
+  #nav-ctx-menu.show { display: block; animation: hmenuPopIn .12s cubic-bezier(.22, 1, .36, 1) forwards; }
+  #nav-ctx-menu .nav-ctx-item {
+    width: 100%; display: flex; align-items: center; gap: 8px;
+    border: none; background: transparent; color: var(--text);
+    font-size: 12.5px; font-weight: 500; line-height: 1.35;
+    padding: 7px 10px; border-radius: 8px; text-align: left;
+    cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    transition: background .12s, color .12s;
+  }
+  #nav-ctx-menu .nav-ctx-item svg { width: 14px; height: 14px; flex-shrink: 0; opacity: .78; }
+  #nav-ctx-menu .nav-ctx-item span { overflow: hidden; text-overflow: ellipsis; }
+  #nav-ctx-menu .nav-ctx-item:hover, #nav-ctx-menu .nav-ctx-item:focus-visible {
+    background: var(--hover); color: var(--text); outline: none;
+  }
+  #nav-ctx-menu .nav-ctx-item:hover svg, #nav-ctx-menu .nav-ctx-item:focus-visible svg { opacity: 1; }
+  #nav-ctx-menu .nav-ctx-sep { height: 1px; margin: 4px 6px; background: var(--hmenu-sep); }
+  html[data-theme="dark"] #nav-ctx-menu,
+  html[data-theme="gruvbox"] #nav-ctx-menu,
+  html[data-theme="nord"] #nav-ctx-menu,
+  html[data-theme="dracula"] #nav-ctx-menu,
+  html[data-theme="glass-dark"] #nav-ctx-menu { border-color: rgba(255,255,255,.14); }
+  html[data-theme="dark"] #nav-ctx-menu .nav-ctx-item:hover,
+  html[data-theme="dark"] #nav-ctx-menu .nav-ctx-item:focus-visible,
+  html[data-theme="glass-dark"] #nav-ctx-menu .nav-ctx-item:hover,
+  html[data-theme="glass-dark"] #nav-ctx-menu .nav-ctx-item:focus-visible { background: rgba(255,255,255,.11); color: #f8fafc; }
+  html[data-theme="glass-light"] #nav-ctx-menu {
+    background: rgba(255,255,255,.92); border-color: rgba(15,23,42,.10);
+    backdrop-filter: blur(22px) saturate(1.7); -webkit-backdrop-filter: blur(22px) saturate(1.7);
+  }
+  html[data-theme="glass-light"] #nav-ctx-menu .nav-ctx-item { color: #1e293b; }
+  html[data-theme="glass-light"] #nav-ctx-menu .nav-ctx-item:hover,
+  html[data-theme="glass-light"] #nav-ctx-menu .nav-ctx-item:focus-visible { background: rgba(15,23,42,.07); color: #0f172a; }
+  html[data-theme="glass-dark"] #nav-ctx-menu {
+    background: rgba(24,27,38,.90); border-color: rgba(255,255,255,.15);
+    backdrop-filter: blur(22px) saturate(1.6); -webkit-backdrop-filter: blur(22px) saturate(1.6);
+  }
+  html[data-theme="glass-dark"] #nav-ctx-menu .nav-ctx-item { color: rgba(241,245,249,.92); }
+  html[data-theme="brutal"] #nav-ctx-menu {
+    background: var(--surface); border: 2px solid #14131a; border-radius: 10px;
+    box-shadow: 4px 4px 0 0 #14131a; backdrop-filter: none; -webkit-backdrop-filter: none;
+  }
+  html[data-theme="brutal"] #nav-ctx-menu .nav-ctx-item { border-radius: 6px; font-weight: 600; color: #14131a; }
+  html[data-theme="brutal"] #nav-ctx-menu .nav-ctx-item:hover,
+  html[data-theme="brutal"] #nav-ctx-menu .nav-ctx-item:focus-visible { background: var(--surface-2); }
+  html[data-theme="brutal"] #nav-ctx-menu .nav-ctx-sep { height: 1.5px; background: rgba(20,19,26,.22); }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
   @media (max-width: 560px) { .list { grid-template-columns: 1fr; } .wrap { padding: 12px; } }
 
@@ -3237,13 +3354,16 @@
   <div class="modal ap-modal" role="dialog" aria-labelledby="free-notice-title">
     <div class="modal-title"><span id="free-notice-title" data-i18n="使用前必读">使用前必读</span></div>
     <div class="pm-card">
-      <div class="hint" style="font-size:12px;line-height:1.75">
-        <p style="margin:0 0 10px;font-weight:700;color:var(--text)" data-i18n="CreditDaddy 是永久免费开源软件（AGPL-3.0），不售卖、没有付费版。">CreditDaddy 是永久免费开源软件（AGPL-3.0），不售卖、没有付费版。</p>
-        <p style="margin:0 0 10px" data-i18n="唯一官方发布渠道是 GitHub Releases（github.com/techysy/CreditDaddy），安装包一律免费下载。">唯一官方发布渠道是 GitHub Releases（github.com/techysy/CreditDaddy），安装包一律免费下载。</p>
-        <p style="margin:0" data-i18n="如果你付费购买了本软件，那是倒卖行为——与本项目无关，请立即申请退款并向平台举报卖家。">如果你付费购买了本软件，那是倒卖行为——与本项目无关，请立即申请退款并向平台举报卖家。</p>
+      <div class="free-notice-body">
+        <p class="free-notice-lead" data-i18n="CreditDaddy 是永久免费开源软件（AGPL-3.0），不售卖、没有付费版。">CreditDaddy 是永久免费开源软件（AGPL-3.0），不售卖、没有付费版。</p>
+        <p data-i18n="唯一官方发布渠道是 GitHub Releases（github.com/techysy/CreditDaddy），安装包一律免费下载。">唯一官方发布渠道是 GitHub Releases（github.com/techysy/CreditDaddy），安装包一律免费下载。</p>
+        <p data-i18n="如果你付费购买了本软件，那是倒卖行为——与本项目无关，请立即申请退款并向平台举报卖家。">如果你付费购买了本软件，那是倒卖行为——与本项目无关，请立即申请退款并向平台举报卖家。</p>
       </div>
     </div>
-    <div class="modal-actions"><button class="btn primary" id="free-notice-ok" data-i18n="我知道了">我知道了</button></div>
+    <div class="free-notice-foot">
+      <a class="ann-card-link" href="https://github.com/techysy/CreditDaddy/blob/main/docs/anti-resale-notice.md" target="_blank" rel="noopener"><span data-i18n="了解更多">了解更多</span></a>
+      <button class="btn primary" id="free-notice-ok" data-i18n="我知道了">我知道了</button>
+    </div>
   </div>
 </div>
 
@@ -3857,6 +3977,17 @@
 </div>
 
 <input type="file" id="file-input" accept=".json,application/json" style="display:none">
+<div id="nav-ctx-menu" role="menu" aria-hidden="true">
+  <button type="button" class="nav-ctx-item" id="nav-ctx-hide" role="menuitem">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+    <span id="nav-ctx-hide-lbl"></span>
+  </button>
+  <div class="nav-ctx-sep" role="separator"></div>
+  <button type="button" class="nav-ctx-item" id="nav-ctx-mgr" role="menuitem">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h5m4 0h7M4 12h9m4 0h3M4 18h6m4 0h6"/><circle cx="11" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="12" cy="18" r="2"/></svg>
+    <span id="nav-ctx-mgr-lbl" data-i18n="管理产品线与顺序…">管理产品线与顺序…</span>
+  </button>
+</div>
 <div id="toast"></div>
 
 <script>
@@ -4242,13 +4373,36 @@ function maskPhone(p) {
 
 let toastTimer = null;
 const armed = {};
-function toast(msg, ok) {
+function toast(msg, ok, opts) {
   const t = $('toast');
-  t.textContent = T(msg);
-  t.classList.toggle('err', ok === false);
-  t.classList.add('show');
+  const o = opts && typeof opts === 'object' ? opts : null;
+  const hasAction = Boolean(o && o.actionLabel && typeof o.onAction === 'function');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove('show'), 4200);
+  t.classList.toggle('err', ok === false);
+  t.classList.toggle('has-action', hasAction);
+  if (hasAction) {
+    t.textContent = '';
+    const span = document.createElement('span');
+    span.className = 'toast-msg';
+    span.textContent = T(msg);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'toast-act';
+    btn.textContent = T(o.actionLabel);
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      clearTimeout(toastTimer);
+      t.classList.remove('show', 'has-action');
+      o.onAction();
+    });
+    t.appendChild(span);
+    t.appendChild(btn);
+  } else {
+    t.textContent = T(msg);
+  }
+  t.classList.add('show');
+  const ms = (o && Number(o.duration) > 0) ? Number(o.duration) : (hasAction ? 5500 : 4200);
+  toastTimer = setTimeout(() => t.classList.remove('show', 'has-action'), ms);
 }
 
 // ── API ──
@@ -12165,6 +12319,102 @@ bindCardDrag($('prods'), {
     applyComponents();   // 内部 render + renderStatus，标签栏与仪表盘按新序同步
     renderCompMenu();    // 组件设置 chips 顺序同步
   });
+})();
+// 顶部产品线标签右键菜单：快速隐藏 + 撤销 + 打开管理弹窗（「仪表盘」固定入口不可隐藏）
+(() => {
+  const nav = $('nav');
+  const menu = $('nav-ctx-menu');
+  const hideBtn = $('nav-ctx-hide');
+  const hideLbl = $('nav-ctx-hide-lbl');
+  const mgrBtn = $('nav-ctx-mgr');
+  const mgrLbl = $('nav-ctx-mgr-lbl');
+  if (!nav || !menu || !hideBtn || !mgrBtn) return;
+  let targetId = '';
+  const closeCtx = () => {
+    if (!menu.classList.contains('show')) return;
+    menu.classList.remove('show');
+    menu.setAttribute('aria-hidden', 'true');
+    targetId = '';
+  };
+  const setCompVisibleSynced = (id, visible) => {
+    if (!id || id === 'dash') return;
+    if (visible) state.hidden.delete(id);
+    else state.hidden.add(id);
+    saveHiddenComps();
+    applyComponents();
+    renderCompMenu();
+    updateCompMgrCardInPlace(id);
+  };
+  const openCtx = (id, x, y) => {
+    if (!id || id === 'dash') { closeCtx(); return; }
+    const comp = COMPONENTS.find((c) => c.id === id);
+    if (!comp) { closeCtx(); return; }
+    targetId = id;
+    const name = T(comp.label);
+    if (hideLbl) hideLbl.textContent = T('隐藏「{name}」', { name });
+    if (mgrLbl) mgrLbl.textContent = T('管理产品线与顺序…');
+    menu.style.visibility = 'hidden';
+    menu.classList.add('show');
+    menu.setAttribute('aria-hidden', 'false');
+    const pad = 8;
+    const rect = menu.getBoundingClientRect();
+    const mw = rect.width || menu.offsetWidth || 200;
+    const mh = rect.height || menu.offsetHeight || 88;
+    const vw = window.innerWidth || 1280;
+    const vh = window.innerHeight || 720;
+    const left = Math.max(pad, Math.min(x, vw - mw - pad));
+    const top = Math.max(pad, Math.min(y, vh - mh - pad));
+    menu.style.left = left + 'px';
+    menu.style.top = top + 'px';
+    menu.style.visibility = '';
+  };
+  nav.addEventListener('contextmenu', (e) => {
+    const btn = e.target.closest && e.target.closest('button[data-view]');
+    if (!btn || btn.dataset.view === 'dash') { closeCtx(); return; }
+    e.preventDefault();
+    e.stopPropagation();
+    openCtx(btn.dataset.view, e.clientX, e.clientY);
+  });
+  hideBtn.addEventListener('click', () => {
+    const id = targetId;
+    closeCtx();
+    if (!id || id === 'dash') return;
+    const comp = COMPONENTS.find((c) => c.id === id);
+    if (!comp) return;
+    const name = T(comp.label);
+    setCompVisibleSynced(id, false);
+    toast(T('已隐藏「{name}」', { name }), true, {
+      actionLabel: '撤销',
+      duration: 5500,
+      onAction: () => {
+        setCompVisibleSynced(id, true);
+      },
+    });
+  });
+  mgrBtn.addEventListener('click', () => {
+    closeCtx();
+    openCompMgrModal();
+  });
+  document.addEventListener('pointerdown', (e) => {
+    if (!menu.classList.contains('show')) return;
+    if (menu.contains(e.target)) return;
+    closeCtx();
+  }, true);
+  document.addEventListener('contextmenu', (e) => {
+    if (!menu.classList.contains('show')) return;
+    if (menu.contains(e.target)) { e.preventDefault(); return; }
+    if (!nav.contains(e.target)) closeCtx();
+  }, true);
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && menu.classList.contains('show')) {
+      e.preventDefault();
+      e.stopPropagation();
+      closeCtx();
+    }
+  }, true);
+  window.addEventListener('scroll', closeCtx, true);
+  window.addEventListener('resize', closeCtx);
+  window.addEventListener('blur', closeCtx);
 })();
 // 免费额度页站点卡拖拽：与其他两处一样只在启动时绑一次。此前在 renderFreePool 里绑定，
 // 而 render() 每次刷新都调它——监听器按渲染次数无限累积，一次 drop 触发 N 次重排

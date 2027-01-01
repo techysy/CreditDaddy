@@ -33,11 +33,12 @@
       "id": "2026-11-25-free-opensource-official",
       "date": "2026-11-25",
       "level": "critical",
+      "pinned": true,
       "title": "永久免费开源声明：唯一官方发布渠道为 GitHub Releases",
-      "body": "CreditDaddy 是永久免费开源软件（AGPL-3.0），没有付费版。任何付费购买的版本均非官方，请立即申请退款并向平台举报倒卖卖家。",
+      "body": "CreditDaddy 是永久免费开源软件（AGPL-3.0），没有付费版。任何付费购买的版本均非官方，请立即申请退款并向平台举报倒卖卖家。此前已收到网友反馈闲鱼倒卖事件，详情、校验方法与退款举报指引见独立说明文档。",
       "titleEn": "Free & open-source notice: GitHub Releases is the only official channel",
-      "bodyEn": "CreditDaddy is permanently free and open-source (AGPL-3.0) with no paid edition. Any copy you paid for is unofficial — request a refund immediately and report the reseller.",
-      "link": "https://github.com/techysy/CreditDaddy/releases"
+      "bodyEn": "CreditDaddy is permanently free and open-source (AGPL-3.0) with no paid edition. Any copy you paid for is unofficial — request a refund immediately and report the reseller. Following user reports of unauthorized reselling on second-hand marketplaces, see the standalone notice doc for details, verification steps, and refund/reporting guidance.",
+      "link": "https://github.com/techysy/CreditDaddy/blob/main/docs/anti-resale-notice.md"
     },
     {
       "id": "2026-11-25-doubao-personal-only",

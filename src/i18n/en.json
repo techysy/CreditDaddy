@@ -3593,5 +3593,9 @@
   "正在测试通道…": "Testing channel…",
   "通道测试成功": "Channel test succeeded",
   "通道测试消息已发送": "Channel test message sent",
-  "已发送 {ok}/{total} 个通道": "Sent to {ok}/{total} channels"
+  "已发送 {ok}/{total} 个通道": "Sent to {ok}/{total} channels",
+  "隐藏「{name}」": "Hide \"{name}\"",
+  "管理产品线与顺序…": "Manage lines & order…",
+  "已隐藏「{name}」": "Hidden \"{name}\"",
+  "撤销": "Undo"
 }
