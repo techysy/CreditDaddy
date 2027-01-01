@@ -578,12 +578,15 @@ export function identityLabel(id) {
   return null;
 }
 
-/** 是否已登录：有任意 oauth:*:access_token，或有非空 zcodejwttoken，或有套餐 identity */
+/** 是否已登录：必须持有非空登录凭据（oauth:*:access_token 或 zcodejwttoken）。
+ *  不能凭残留的 account-provider:account:*:identity / project-key-location / oauth:linked_bigmodel
+ *  判为已登录——ZCode 注销或切号时这些键会残留在 credentials.json 里，误判会导致扫描/导入无 token 的空壳账号。 */
 export function isLoggedIn(creds) {
   if (!creds || typeof creds !== 'object') return false;
-  if (Object.keys(creds).some((k) => k.startsWith('oauth:') && k.endsWith(':access_token'))) return true;
-  if (Object.keys(creds).some((k) => k.startsWith('account-provider:account:') && k.endsWith(':identity'))) return true;
-  if (creds['oauth:linked_bigmodel']) return true;
+  const hasOAuthToken = Object.entries(creds).some(
+    ([k, v]) => k.startsWith('oauth:') && k.endsWith(':access_token') && typeof v === 'string' && v.trim().length > 0,
+  );
+  if (hasOAuthToken) return true;
   const jwt = creds.zcodejwttoken;
   return typeof jwt === 'string' && jwt.trim().length > 0;
 }

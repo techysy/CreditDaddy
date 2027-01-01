@@ -232,7 +232,7 @@ test('dailyClaimPlan：默认关、8:00；setDailyClaimPlan 校验范围并落�
   zc.markDailyClaimRan('2026-11-16');
   assert.equal(zc.dailyClaimPlan().lastRunDay, '2026-11-16');
   const onDisk = JSON.parse(fs.readFileSync(path.join(process.env.CREDITDADDY_HOME, 'zcode-net.json'), 'utf8'));
-  assert.deepEqual(onDisk.dailyPlan, { enabled: true, hour: 8, minute: 15, lastRunDay: '2026-11-16' });
+  assert.deepEqual(onDisk.dailyPlan, { enabled: true, hour: 8, minute: 15, lastRunDay: '2026-11-16', notify: false });
 
   // 收尾：关掉计划，不影响别的用例
   zc.setDailyClaimPlan({ enabled: false });

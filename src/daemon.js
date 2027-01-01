@@ -55,6 +55,7 @@ import path from 'node:path';
 import { execFileSync, execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { logger, getLogs, readArchiveJsonl, cleanupArchiveNow } from './logger.js';
+import { normalizeAutoCheckinExcludedProducts } from './constants.js';
 import {
   loadAccounts,
   zcodeFlavor, zcodeV4, loadState, withAccounts, withState, publicAccount, dataDir, loadSettings, saveSettings, withSettings, normalizeAccountInput,
@@ -90,8 +91,10 @@ import { fetchClaimPlans, claimPlan, fetchCaptchaConfig, proxyFirst, setProxyFir
 import { exportAccounts, buildExportPayload, parseImport, TransferError, MIN_PASSPHRASE_LEN } from './transfer.js';
 import { loadWebdavConfig, saveWebdavConfig, publicWebdavConfig, testWebdav, backupToWebdav, restoreFromWebdav, resyncWebdavAutoBackupScheduler, clearWebdavAutoBackupTimer, WebdavError } from './webdavBackup.js';
 import { DavError } from './webdav.js';
+import { loadNotifyConfig, saveNotifyConfig, publicNotifyConfig, sendTestNotify, NotifyError } from './notify.js';
+import { resyncNotifyScheduler, clearNotifyScheduler, getNotifyNextRunAt, runDailyNotifyNow } from './notifyReport.js';
 import { syncAccountsTo10r } from './tenrouterAccounts.js';
-import { runCheckinTick, getSchedulerInfo, dayKey, enableZcodeAutoClaimWindow, refreshZcodeScheduler, refreshZcodeDailyPlan, pollZcodeNow, resyncAutoCheckinScheduler, zcodeDailyPlanInfo, refreshXhxDailyPlan, xhxDailyPlanInfo } from './checkin.js';
+import { runCheckinTick, getSchedulerInfo, dayKey, enableZcodeAutoClaimWindow, refreshZcodeScheduler, refreshZcodeDailyPlan, pollZcodeNow, resyncAutoCheckinScheduler, zcodeDailyPlanInfo, refreshXhxDailyPlan, xhxDailyPlanInfo, statusLogText } from './checkin.js';
 /** 每日定时计划的对外形状（GET/PUT /api/zcode/net 都回它；nextRunAt 由 checkin.js 时钟维护）。
  *  直读时钟而非 /api/status 的缓存——PUT 保存后面板要立刻看到实排的下次触发时刻。 */
 const getSchedulerDailyPlan = () => zcodeDailyPlanInfo();
@@ -1111,7 +1114,7 @@ async function handleApi(req, res, url) {
         const r = await claimWbActivity(a, act.kind).catch((e) => ({ accountId: a.id, account: a.name || a.id, kind: act.kind, status: 'failed', error: e.message }));
         claimed.push(r);
         const ok = r.status === 'checked-in';
-        (ok ? logger.info : logger.warn)('WB-ACT', '{name} {label}:{msg}', { name: a.name || a.id, label: r.activityLabel || act.kind, msg: ok ? `领取成功 +${r.claimedAmount} 积分` : (r.error || r.message || r.status) });
+        (ok ? logger.info : logger.warn)('WB-ACT', '{name} {label}:{msg}', { name: a.name || a.id, label: r.activityLabel || act.kind, msg: ok ? `领取成功 +${r.claimedAmount} 积分` : (r.error || r.message || statusLogText(r.status)) });
       }
       results.push({ accountId: a.id, name: a.name || a.id, activities: acts, claimed });
     }
@@ -3346,6 +3349,10 @@ async function handleApi(req, res, url) {
       trayRendererRecycle: settings.trayRendererRecycle !== false,
       // 桌面系统通知开关（缺省 true；控制新版本、自动领取等桌面提醒）
       desktopNotify: settings.desktopNotify !== false,
+      // 全局自动签到排除的产品线列表（默认 [] = 全部参与；仅影响全局定时轮，不影响手动签到）
+      autoCheckinExcludedProducts: normalizeAutoCheckinExcludedProducts(settings.autoCheckinExcludedProducts),
+      // 面板隐藏的产品线组件 ID（供日报等后台汇总同步过滤，null = 尚未由面板同步过）
+      hiddenComponents: Array.isArray(settings.hiddenComponents) ? settings.hiddenComponents : null,
       // 本机数据目录（设置 → 备份与数据展示摘要）
       dataDir: dataDir(),
       // 自定义客户端安装目录（2026-11-30 通用机制）：产品线 → 安装目录，面板设置→连接与组件维护
@@ -3363,11 +3370,27 @@ async function handleApi(req, res, url) {
     // 一个请求同时带 autoCheckin 和 panelKey 时，提前返回会让密码分支被静默跳过，
     // 面板以为改密成功、下次解锁却被旧密码挡住
     let resyncedCheckin = false;
+    let savedExcludedProducts = null;
     if (typeof body?.autoCheckin === 'boolean') { await saveSettings({ autoCheckin: body.autoCheckin }); resyncedCheckin = true; }
     if (body?.checkinIntervalMin !== undefined) {
       const min = Math.max(15, Math.min(1440, Number(body.checkinIntervalMin) || 120));
       await saveSettings({ checkinIntervalMin: min });
       resyncedCheckin = true;
+    }
+    if (body?.autoCheckinExcludedProducts !== undefined) {
+      if (!Array.isArray(body.autoCheckinExcludedProducts)) {
+        return json(res, 400, { error: 'autoCheckinExcludedProducts 必须是字符串数组' });
+      }
+      savedExcludedProducts = normalizeAutoCheckinExcludedProducts(body.autoCheckinExcludedProducts);
+      await saveSettings({ autoCheckinExcludedProducts: savedExcludedProducts });
+    }
+    let savedHiddenComponents = null;
+    if (body?.hiddenComponents !== undefined) {
+      if (!Array.isArray(body.hiddenComponents)) {
+        return json(res, 400, { error: 'hiddenComponents 必须是字符串数组' });
+      }
+      savedHiddenComponents = [...new Set(body.hiddenComponents.map((x) => String(x || '').trim()).filter((x) => /^[a-z0-9-]+$/i.test(x)))];
+      await saveSettings({ hiddenComponents: savedHiddenComponents });
     }
     if (resyncedCheckin) await resyncAutoCheckinScheduler();
     // 后台静默下载最新版本（面板「设置 → 通用」）：桌面壳每次检查更新前实时读这份设置，
@@ -3421,7 +3444,9 @@ async function handleApi(req, res, url) {
       return json(res, 200, { ok: true, panelKeyEnabled: panelKeyRequired(), locale: getLocale() });
     }
     if (body?.locale !== undefined) return json(res, 200, { ok: true, panelKeyEnabled: panelKeyRequired(), locale: getLocale() });
-    if (resyncedCheckin) return json(res, 200, { ok: true });
+    if (resyncedCheckin) return json(res, 200, { ok: true, ...(savedExcludedProducts !== null ? { autoCheckinExcludedProducts: savedExcludedProducts } : {}) });
+    if (savedExcludedProducts !== null) return json(res, 200, { ok: true, autoCheckinExcludedProducts: savedExcludedProducts });
+    if (savedHiddenComponents !== null) return json(res, 200, { ok: true, hiddenComponents: savedHiddenComponents });
     // 预填码单独保存也要回 200：值在上面已落盘，落空到兜底 400 会让面板点「保存」弹
     // 「请求未携带任何设置字段」的红错（2026-11-29 验证实例实测，952e2583 漏了回包分支）
     if (body?.autoclawInviteDefault !== undefined) {
@@ -3498,6 +3523,51 @@ async function handleApi(req, res, url) {
     const skipped = r.skipped + parsed.skipped;
     logger.info('DAEMON', '导入完成({source}):新增 {added},续期 {updated},跳过 {skipped}', { source: parsed.source, added: r.added, updated: r.updated, skipped });
     return json(res, 200, { added: r.added, updated: r.updated, skipped, source: parsed.source });
+  }
+
+  // ─── 通用 Webhook 消息通知与每日签到日报（详见 notify.js / notifyReport.js）───
+  if (p === '/api/notify' && method === 'GET') {
+    const cfg = await loadNotifyConfig();
+    return json(res, 200, publicNotifyConfig(cfg, { nextDailyRunAt: getNotifyNextRunAt() }));
+  }
+  if (p === '/api/notify' && method === 'PUT') {
+    const body = await readBody(req).catch(() => ({}));
+    try {
+      const cfg = await saveNotifyConfig(body || {});
+      const nextDailyRunAt = await resyncNotifyScheduler().catch(() => null);
+      return json(res, 200, { ok: true, ...publicNotifyConfig(cfg, { nextDailyRunAt }) });
+    } catch (e) {
+      if (e instanceof NotifyError) return json(res, 400, { error: e.message, code: e.code });
+      throw e;
+    }
+  }
+  if (p === '/api/notify/test' && method === 'POST') {
+    const body = await readBody(req).catch(() => ({}));
+    try {
+      const r = await sendTestNotify(body && typeof body === 'object' ? body : null);
+      return json(res, 200, { ok: true, sentCount: r?.sentCount ?? 1, totalCount: r?.totalCount ?? 1, ...(r?.failed ? { failed: r.failed } : {}) });
+    } catch (e) {
+      if (e instanceof NotifyError) {
+        const status = ['NOT_CONFIGURED', 'BAD_URL', 'BAD_TIME'].includes(e.code) ? 400 : 502;
+        return json(res, status, { error: e.message, code: e.code });
+      }
+      logger.warn('DAEMON', '通知测试发送失败:{message}', { message: e.message });
+      return json(res, 502, { error: e.message, code: 'NOTIFY_FAILED' });
+    }
+  }
+  if (p === '/api/notify/send-daily' && method === 'POST') {
+    const r = await runDailyNotifyNow({ force: true });
+    if (r.sent) {
+      return json(res, 200, {
+        ok: true,
+        stats: r.stats,
+        sentCount: r.sentCount ?? 1,
+        totalCount: r.totalCount ?? 1,
+        ...(Array.isArray(r.failed) && r.failed.length ? { failed: r.failed } : {}),
+      });
+    }
+    const status = r.skipped === 'disabled' ? 400 : 502;
+    return json(res, status, { error: r.error || '消息通知未开启或发送失败', code: r.skipped || 'SEND_FAILED' });
   }
 
   // ─── WebDAV 备份 / 恢复（参考 FlClash；传输层见 webdav.js，业务见 webdavBackup.js）───
@@ -3900,8 +3970,9 @@ export async function startDaemon(port = DEFAULT_PORT, host = '127.0.0.1') {
           if ((host === '0.0.0.0' || host === '::') && !panelKeyRequired()) {
             logger.warn('DAEMON', '监听 0.0.0.0 且未设置面板访问密码 —— 账号接口与面板仅对本机开放（非本机请求一律拒绝），需要从局域网访问请先设置访问密钥', {});
           }
-          server.once('close', () => { clearWebdavAutoBackupTimer(); });
+          server.once('close', () => { clearWebdavAutoBackupTimer(); clearNotifyScheduler(); });
           resyncWebdavAutoBackupScheduler().catch(() => {});
+          resyncNotifyScheduler().catch(() => {});
           resolve({ server, port: bound });
         });
       };

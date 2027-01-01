@@ -164,7 +164,7 @@ export function zcodeLoginIdentity(account, secret) {
   const creds = meta.credentials;
   if (!creds || typeof creds !== 'object' || !Object.keys(creds).length) return null;
   let id = null;
-  try { id = zc.identityWithSecret(creds, secret); } catch { id = null; }
+  try { id = zc.identityWithSecret(creds, secret, { credentialsPath: zcodePaths().credentials }); } catch { id = null; }
   if (!id) return null;
   const channel = id.provider || meta.loginProvider || null;
   const userId = id.userId != null && String(id.userId).trim() ? String(id.userId).trim() : null;

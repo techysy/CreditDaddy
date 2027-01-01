@@ -24,7 +24,7 @@ import tls from 'node:tls';
 import { PassThrough } from 'node:stream';
 import { execFile } from 'node:child_process';
 import { FETCH_TIMEOUT_MS } from './constants.js';
-import { defaultSecret, safeDecrypt, decryptJsonOpt, prefetchOsKey } from './zcrypto.js';
+import { defaultSecret, safeDecrypt, decryptJsonOpt, prefetchOsKey, isLoggedIn } from './zcrypto.js';
 import { customExeCandidates } from './clientDirs.js';
 import { ensureVirtualDeviceMid } from './zcodeLocal.js';
 
@@ -123,12 +123,13 @@ function netPref() {
       dailyPlanMinute: Number.isFinite(j.dailyPlan?.minute) ? Math.round(j.dailyPlan.minute) : null,
       dailyPlanLastDay: typeof j.dailyPlan?.lastRunDay === 'string' ? j.dailyPlan.lastRunDay : null,
       dailyPlanWeek: Array.isArray(j.dailyPlan?.week) ? j.dailyPlan.week : null,
+      dailyPlanNotify: j.dailyPlan?.notify === true,
       // 办公小浣熊每日定时签到（独立于 ZCode 计划；同一份 zcode-net.json，各管各的）
       xhxPlanEnabled: j.xhxPlan?.enabled === true,
       xhxPlanTime: typeof j.xhxPlan?.time === 'string' ? j.xhxPlan.time : null,
       xhxPlanLastDay: typeof j.xhxPlan?.lastRunDay === 'string' ? j.xhxPlan.lastRunDay : null,
     };
-  } catch { netPrefCache = { proxyFirst: false, proxyUrl: null, autoClaim: false, autoClaimUntil: null, claimIntervalMin: null, claimWindowMin: null, dailyPlanEnabled: false, dailyPlanHour: null, dailyPlanMinute: null, dailyPlanLastDay: null, dailyPlanWeek: null, xhxPlanEnabled: false, xhxPlanTime: null, xhxPlanLastDay: null }; }
+  } catch { netPrefCache = { proxyFirst: false, proxyUrl: null, autoClaim: false, autoClaimUntil: null, claimIntervalMin: null, claimWindowMin: null, dailyPlanEnabled: false, dailyPlanHour: null, dailyPlanMinute: null, dailyPlanLastDay: null, dailyPlanWeek: null, dailyPlanNotify: false, xhxPlanEnabled: false, xhxPlanTime: null, xhxPlanLastDay: null }; }
   return netPrefCache;
 }
 function writeNetPref(p) {
@@ -142,6 +143,7 @@ function writeNetPref(p) {
       hour: p.dailyPlanHour ?? 8,
       minute: p.dailyPlanMinute ?? 0,
       ...(Array.isArray(p.dailyPlanWeek) ? { week: p.dailyPlanWeek } : {}),
+      notify: p.dailyPlanNotify === true,
       lastRunDay: p.dailyPlanLastDay || null,
     },
     xhxPlan: {
@@ -251,9 +253,9 @@ export function dailyClaimPlan() {
         return min === null ? null : fmtSlot(min);
       })
     : Array(7).fill(legacy);
-  return { enabled: p.dailyPlanEnabled === true, hour, minute, week, lastRunDay: p.dailyPlanLastDay };
+  return { enabled: p.dailyPlanEnabled === true, hour, minute, week, notify: p.dailyPlanNotify === true, lastRunDay: p.dailyPlanLastDay };
 }
-export function setDailyClaimPlan({ enabled, hour, minute, week } = {}) {
+export function setDailyClaimPlan({ enabled, hour, minute, week, notify } = {}) {
   const cur = dailyClaimPlan();
   let h = cur.hour;
   let m = cur.minute;
@@ -283,6 +285,7 @@ export function setDailyClaimPlan({ enabled, hour, minute, week } = {}) {
     dailyPlanHour: h,
     dailyPlanMinute: m,
     ...(weekOut ? { dailyPlanWeek: weekOut } : {}),
+    dailyPlanNotify: notify !== undefined ? notify === true : cur.notify,
     dailyPlanLastDay: cur.lastRunDay,
   });
 }
@@ -991,6 +994,14 @@ export function normalizeBalance(balanceResp) {
   const d = balanceResp?.data || {};
   const epochMs = (v) => iso(Number(v) * (Number(v) < 1e12 ? 1000 : 1));
   const plans = Array.isArray(d.plans) ? d.plans.filter((p) => String(p.status || '').toLowerCase() === 'active') : [];
+  // 上游 balances[] 不一定下发 period 字段（如 ZCode Start Plan 只在 plans[].entitlements[] 带 period:'daily'），
+  // 且过期时间戳字段可能是 expires_at 或 expire_at。按 entitlement_id 建立周期映射兜底，避免周期额度误标一次性到期包。
+  const entitlementPeriod = new Map();
+  for (const p of plans) {
+    for (const e of (Array.isArray(p.entitlements) ? p.entitlements : [])) {
+      if (e?.entitlement_id && e.period) entitlementPeriod.set(e.entitlement_id, String(e.period).toLowerCase());
+    }
+  }
   // 过期包过滤（2026-11-19 用户实测：已过期的资源包还挂在卡上，有时还配着「已领取」徽章）：
   // 服务端的 balances 不清理过期行（expire_at 已过仍返 remaining=3亿），直接全量映射会让
   // 面板展示已失效的额度。expire_at 已过的行丢弃——one_time 包过期即无意义；周期包
@@ -999,21 +1010,23 @@ export function normalizeBalance(balanceResp) {
   const expired = (ms) => { if (!ms) return false; const t = new Date(ms).getTime(); return Number.isFinite(t) && t <= Date.now(); };
   const balanceParts = (Array.isArray(d.balances) ? d.balances : [])
     .filter((b) => {
-      const exp = epochMs(b.expire_at || 0);
-      return !(expired(exp) && String(b.period || 'one_time').toLowerCase() === 'one_time');
+      const exp = epochMs(b.expires_at || b.expire_at || 0);
+      const period = String(b.period || entitlementPeriod.get(b.entitlement_id) || 'one_time').toLowerCase();
+      return !(expired(exp) && period === 'one_time');
     })
     .map((b) => {
     const total = Number(b.total_units);
     const used = Number(b.used_units);
     const remaining = Number(b.remaining_units ?? b.available_units);
+    const period = String(b.period || entitlementPeriod.get(b.entitlement_id) || 'one_time').toLowerCase();
     return {
       name: b.show_name || b.name || b.entitlement_id || b.plan_id || '额度',
       unit: b.unit_type === 'token' ? 'Token' : (b.unit_type || ''),
       total: Number.isFinite(total) ? total : 0,
       used: Number.isFinite(used) ? used : 0,
       remaining: Number.isFinite(remaining) ? remaining : Math.max(0, (total || 0) - (used || 0)),
-      expiresAt: epochMs(b.expire_at || b.period_end || 0),
-      recurring: Boolean(b.period && b.period !== 'one_time'),
+      expiresAt: epochMs(b.expires_at || b.expire_at || b.period_end || 0),
+      recurring: period !== 'one_time',
     };
   });
   // balances 可能为空（例如活动权益还没到 effective_at）：此时从生效套餐的权益里派生展示额度。
@@ -1128,15 +1141,27 @@ export async function fetchZcodeQuota(account) {
       else lastErr = limit?.msg || lastErr;
     } catch (e) { lastErr = e.message; }
   }
+  let missingCreds = false;
   for (const t of billingTokens(account)) {
     try {
       const bal = await getJson(`${BILLING_BALANCE_URL}?app_version=${await zcodeAppVersion()}`, await zaiHeaders(t, ensureVirtualDeviceMid(account)));
       // balance 是账号级总余额端点，有效答复（含“确无套餐”）即可采信；
       // 与 bigmodel 侧不同——那里“有效但零额度项”不代表账号没额度，必须继续往下试
-      if (businessOk(bal)) return { ...normalizeBalance(bal), source: 'zcode.z.ai' };
+      if (businessOk(bal)) {
+        const out = normalizeBalance(bal);
+        const creds = account?.meta?.credentials;
+        // 存量空壳账号（如注销/切号瞬间误导进来的记录：credentials 有残留键但无 OAuth token / zcodejwttoken）
+        // 可能靠 config.provider 里旧 start-plan apiKey 拿到空余额，不应伪装成「无有效套餐」。
+        if (out.empty && creds && typeof creds === 'object' && Object.keys(creds).length > 0 && !isLoggedIn(creds)) {
+          missingCreds = true;
+          break;
+        }
+        return { ...out, source: 'zcode.z.ai' };
+      }
       if (bal?.code === 401) authFails++;
     } catch (e) { lastErr = e.message; }
   }
+  if (missingCreds) throw new Error('账号快照里没有可用 token，请在 ZCode 登录后重新导入');
   if (authFails && authFails >= tokens.length) throw new Error('鉴权失败，登录可能已过期，请在 ZCode 重新登录后重新导入');
   // 无套餐口径：显式的“不存在coding plan”或整条链没有任何错误
   if (!lastErr || sawNoPlan) {

@@ -344,3 +344,36 @@ test('runQuotaPush：river 账号 live 查询并推送 source=river-*', async ()
     assert.ok(!JSON.stringify(pushes[0].body).includes('at-live'), '载荷中绝不能出现会话 token');
   } finally { restore(); }
 });
+
+test('publicAccount：River 持有 WorkOS 续期链或会话 cookie 时标 hasRefreshToken=true（避免短期 JWT 误报过期）', () => {
+  const shortExp = new Date(Date.now() + 3 * 60_000).toISOString();
+  const withWsRefresh = store.publicAccount({
+    id: 'r-ws-rt',
+    name: '#isyy',
+    provider: 'river',
+    token: 'at-short',
+    expiresAt: shortExp,
+    meta: { workosSession: { accessToken: 'at-short', refreshToken: 'rt-long', expiresAt: shortExp } },
+  });
+  assert.equal(withWsRefresh.hasRefreshToken, true, 'meta.workosSession.refreshToken 应视为可自动续期');
+
+  const withCookieOnly = store.publicAccount({
+    id: 'r-cookie',
+    name: '#techysy',
+    provider: 'river',
+    token: 'at-short',
+    expiresAt: shortExp,
+    meta: { cookieSiteSession: { cookie: 'WORKOS_REFRESH_SESSION=rs-1' } },
+  });
+  assert.equal(withCookieOnly.hasRefreshToken, true, 'meta.cookieSiteSession.cookie 同样可自动续期');
+
+  const bare = store.publicAccount({
+    id: 'r-bare',
+    name: '#bare',
+    provider: 'river',
+    token: 'at-short',
+    expiresAt: shortExp,
+    meta: {},
+  });
+  assert.equal(bare.hasRefreshToken, false, '无任何续期链时仍应为 false，保留真过期提醒');
+});

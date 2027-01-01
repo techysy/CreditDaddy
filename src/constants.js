@@ -131,6 +131,29 @@ export const productOf = (provider) => {
 /** provider 是否国内版 */
 export const isCnProvider = (provider) => provider === 'qoder-cn' || provider === 'workbuddy';
 
+/** 参与「全局自动签到轮」的产品线清单（按实际会被 checkin.js 定时轮调度的产品线；
+ *  不含 zcode / xiaohuanxiong（各自独立排程）、trae-intl（无签到接口）、已下架产品及纯额度线）。 */
+export const GLOBAL_AUTO_CHECKIN_PRODUCTS = [
+  'qoder', 'workbuddy', 'trae', 'minimax', 'loomy', 'dumate', 'quwork', 'autoclaw', 'lobsterai',
+  'doubao', 'lingxi', 'meoo',
+];
+
+/** 规范化全局自动签到排除列表：只保留合法且仍在全局自动签到清单内的产品线 ID，去重并保序。 */
+export function normalizeAutoCheckinExcludedProducts(input) {
+  if (!Array.isArray(input)) return [];
+  const allowed = new Set(GLOBAL_AUTO_CHECKIN_PRODUCTS);
+  const seen = new Set();
+  const out = [];
+  for (const raw of input) {
+    if (typeof raw !== 'string') continue;
+    const id = raw.trim();
+    if (!allowed.has(id) || seen.has(id)) continue;
+    seen.add(id);
+    out.push(id);
+  }
+  return out;
+}
+
 /** Qoder 网页端同源 API 的 host（用量明细逐资源包接口在这里，只认浏览器会话 Cookie） */
 export function webBase(provider) {
   return provider === 'qoder-cn' ? CN_WEB_BASE : WEB_BASE;

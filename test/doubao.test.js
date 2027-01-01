@@ -890,6 +890,8 @@ test('豆包轮签防风控：账号间随机停顿 4–12s（注入 sleep），
     const r = await runCheckinTick({ product: 'doubao', skipIfCheckedToday: true, includeZcode: false });
     assert.equal(r.results.length, 4);
     assert.equal(r.results[0].memoized, true, '已签号应走本地记忆跳过');
+    assert.equal(r.results[0].status, 'already', 'memoized 跳过应保持 already 状态');
+    assert.ok(r.results[0].message && !/^already$/i.test(r.results[0].message), `memoized 跳过应附带可读 message 而非英文枚举，实际：${r.results[0].message}`);
     assert.equal(r.results[1].status, 'checked-in');
     assert.equal(r.results[2].status, 'checked-in');
     assert.equal(r.results[3].status, 'checked-in');
@@ -982,5 +984,15 @@ test('豆包轮签防风控：命中 710010702 即停剩余豆包账号、落 15
     _setCheckinSleepForTests(null, null);
     process.env.CREDITDADDY_HOME = savedHome;
     fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('statusLogText：日志兜底将英文状态枚举映射为中文词条，避免出现 领取失败:failed', async () => {
+  const { statusLogText } = await import('../src/checkin.js');
+  assert.equal(statusLogText('failed', { forFail: true }), '未知原因');
+  assert.equal(statusLogText('failed'), '领取失败');
+  for (const s of ['checked-in', 'already', 'partial', 'limited', 'no-activity', 'skipped', 'expired', 'ok']) {
+    const txt = statusLogText(s);
+    assert.ok(txt && txt !== s, `枚举 ${s} 不应原样漏出：${txt}`);
   }
 });

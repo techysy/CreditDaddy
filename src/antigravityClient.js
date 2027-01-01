@@ -72,7 +72,42 @@ async function withAuth(account, ctx, fn) {
   return doFetch(tokens.access_token, { refreshed: true });
 }
 
-/** loadCodeAssist → projectId / tier；失败返回 null（额度接口可自己带 project 兜底） */
+/**
+ * 将 loadCodeAssist 响应归一化为结构化套餐规格：
+ *   - tier      官方完整方案名（优先 paidTier.name，其次非占位 currentTier.name，free-tier 回退 'Free'）
+ *   - tierId    官方档位 ID（如 g1-pro-tier / g1-ultra-tier / free-tier）
+ *   - planLabel 适合卡片描边小徽标的短标签（如 Pro · Trial / Pro / Ultra / Free）
+ *   - isTrial   是否为试用版（Trial）
+ */
+export function normalizeAntigravityPlan(data) {
+  const d = data || {};
+  const paid = d.paidTier && typeof d.paidTier === 'object' ? d.paidTier : null;
+  const cur = d.currentTier && typeof d.currentTier === 'object' ? d.currentTier : null;
+  const paidName = paid?.name ? String(paid.name).trim() : '';
+  const curName = cur?.name ? String(cur.name).trim() : '';
+  const defaultTier = Array.isArray(d.allowedTiers)
+    ? d.allowedTiers.find((x) => x?.isDefault && x?.id)
+    : null;
+  const tierId = String(paid?.id || cur?.id || defaultTier?.id || '').trim() || null;
+  const isTrial = /\btrial\b/i.test(`${paidName} ${paid?.description || ''} ${paid?.upgradeSubscriptionText || ''}`);
+  // currentTier.name 在消费级账号上固定是产品占位名 "Antigravity"，不作为套餐名展示
+  const meaningfulCurName = curName && !/^antigravity$/i.test(curName) ? curName : '';
+  let tier = paidName || meaningfulCurName || null;
+  if (!tier && tierId === 'free-tier') tier = 'Free';
+  if (!tier && tierId && tierId !== 'standard-tier') tier = tierId;
+
+  const hint = `${paidName} ${tierId || ''} ${meaningfulCurName}`.toLowerCase();
+  let planLabel = null;
+  if (/ultra/.test(hint)) planLabel = isTrial ? 'Ultra · Trial' : 'Ultra';
+  else if (/\bpro\b/.test(hint)) planLabel = isTrial ? 'Pro · Trial' : 'Pro';
+  else if (tierId === 'free-tier' || /\bfree\b/.test(hint)) planLabel = 'Free';
+  else if (paidName) planLabel = paidName;
+  else if (meaningfulCurName) planLabel = meaningfulCurName;
+
+  return { tier, tierId, planLabel, isTrial };
+}
+
+/** loadCodeAssist → projectId / 结构化套餐规格；失败返回 null（额度接口可自己带 project 兜底） */
 export async function loadCodeAssist(token, { fetchImpl = null } = {}) {
   try {
     const res = await req(LOAD_PROJECT_URL, {
@@ -85,11 +120,7 @@ export async function loadCodeAssist(token, { fetchImpl = null } = {}) {
     const d = await res.json().catch(() => null);
     const project = d?.cloudaicompanionProject;
     const projectId = typeof project === 'string' ? project.trim() : (project?.id ? String(project.id).trim() : '');
-    let tier = d?.currentTier?.name || null;
-    if (!tier && Array.isArray(d?.allowedTiers)) {
-      tier = d.allowedTiers.find((x) => x.isDefault && x.id)?.id?.trim() || null;
-    }
-    return { projectId: projectId || null, tier };
+    return { projectId: projectId || null, ...normalizeAntigravityPlan(d) };
   } catch { return null; }
 }
 
@@ -216,6 +247,35 @@ export function parseModelQuotas(data, { importantModels = null } = {}) {
   return parts;
 }
 
+export function isThirdPartyQuotaPart(part) {
+  return /claude|gpt|anthropic|openai|\b3p\b/i.test(String(part?.name || ''));
+}
+
+/**
+ * 依据 fetchAvailableModels 响应判断账号是否真实可用第三方模型（Claude / GPT）。
+ * - 响应缺少非空 models 对象时返回 null（未知，不贸然删组，避免接口临时失败误伤付费号）；
+ * - 存在至少一个未禁用且带 quotaInfo 的第三方模型返回 true；
+ * - models 非空但所有第三方模型均为 disabled 或缺失时返回 false（如 Google AI Pro · Trial）。
+ */
+export function hasAvailableThirdPartyModel(data) {
+  const models = data?.models;
+  if (!models || typeof models !== 'object') return null;
+  const entries = Object.entries(models);
+  if (!entries.length) return null;
+  for (const [key, info] of entries) {
+    if (!info || typeof info !== 'object') continue;
+    const provider = String(info.modelProvider || '');
+    const isThirdParty = provider === 'MODEL_PROVIDER_ANTHROPIC'
+      || provider === 'MODEL_PROVIDER_OPENAI'
+      || /claude|gpt/i.test(key)
+      || /claude|gpt/i.test(String(info.displayName || ''));
+    if (!isThirdParty) continue;
+    if (info.disabled === true || /-disabled$/i.test(key)) continue;
+    if (info.quotaInfo && typeof info.quotaInfo === 'object') return true;
+  }
+  return false;
+}
+
 /** 额度查询（providers.js 入口）。返回统一 quota 结构，parts 走 percentScale 百分比行。 */
 export async function fetchAntigravityQuota(account, ctx = {}) {
   const fetchImpl = ctx.fetchImpl || fetch;
@@ -230,10 +290,32 @@ export async function fetchAntigravityQuota(account, ctx = {}) {
   // 10R #98：消费级账号 loadCodeAssist 没有 cloudaicompanionProject，
   // 正确项目就是官方共享哨兵 aicode-consumers——绝不用它判断「额度读不到」。
   let projectId = account.meta?.projectId || null;
-  if (!projectId) {
+  let tier = account.meta?.tier || null;
+  let tierId = account.meta?.tierId || null;
+  let planLabel = account.meta?.planLabel || null;
+  let isTrial = Boolean(account.meta?.isTrial || /\btrial\b/i.test(String(tier || '')));
+  // 已有 projectId 但尚未补齐套餐规格（如老版本落库的 meta.tier=null）时补拉一次 loadCodeAssist
+  if (!projectId || !planLabel) {
+    const hadProject = Boolean(projectId);
     const sub = await loadCodeAssist(account.token, { fetchImpl });
-    projectId = sub?.projectId || CONSUMER_PROJECT_ID;
-    await ctx.onMeta?.({ projectId, tier: sub?.tier || null, consumerFallback: !sub?.projectId });
+    if (sub) {
+      projectId = sub.projectId || projectId || CONSUMER_PROJECT_ID;
+      tier = sub.tier || tier;
+      tierId = sub.tierId || tierId;
+      planLabel = sub.planLabel || planLabel;
+      isTrial = Boolean(sub.isTrial || (sub.tier ? /\btrial\b/i.test(sub.tier) : isTrial));
+      await ctx.onMeta?.({
+        projectId,
+        tier: tier || null,
+        tierId: tierId || null,
+        planLabel: planLabel || null,
+        isTrial,
+        ...(hadProject ? {} : { consumerFallback: !sub.projectId }),
+      });
+    } else if (!hadProject) {
+      projectId = CONSUMER_PROJECT_ID;
+      await ctx.onMeta?.({ projectId, tier: tier || null, consumerFallback: true });
+    }
   }
 
   // 2) summary 三主机依次尝试，第一份带可用 groups 的胜出（10R daily-first 口径）
@@ -248,6 +330,21 @@ export async function fetchAntigravityQuota(account, ctx = {}) {
     if (parts.length) break;
   }
 
+  // 2.5) 实测 Google AI Pro · Trial：retrieveUserQuotaSummary 仍会下发假的
+  // Claude/GPT 100% 满额组，但 fetchAvailableModels 中 Claude/GPT 全部 disabled 且无 quotaInfo。
+  // 当 summary 含第三方组时用 fetchAvailableModels 复核；明确不可用（或失败但 tier 明确为 Trial）时剔除。
+  let modelsRaw = null;
+  let modelsFetched = false;
+  if (parts.some(isThirdPartyQuotaPart)) {
+    const mr = await withAuth(account, ctx, (token, f) => req(MODELS_URL, { method: 'POST', fetchImpl: f, headers: headers(token), body: { project: projectId } }));
+    modelsFetched = true;
+    if (mr.ok) modelsRaw = await mr.json().catch(() => null);
+    const available = hasAvailableThirdPartyModel(modelsRaw);
+    if (available === false || (available === null && isTrial)) {
+      parts = parts.filter((p) => !isThirdPartyQuotaPart(p));
+    }
+  }
+
   // 3) 组合桶（10R 2026-12-01）：daily summary 只回 Claude/GPT 组时，
   // retrieveUserQuota 的 gemini-* 桶按最保守剩余聚合成 Gemini Models 5h/每周两行。
   if (!parts.some((p) => p.name.startsWith('Gemini Models'))) {
@@ -258,14 +355,14 @@ export async function fetchAntigravityQuota(account, ctx = {}) {
     }
   }
 
-  // 4) summary + 组合桶全挂 → fetchAvailableModels 兜底
+  // 4) summary + 组合桶全挂 → fetchAvailableModels 兜底（复用 2.5 已拉到的结果，避免重复请求）
   if (!parts.length) {
-    const r = await withAuth(account, ctx, (token, f) => req(MODELS_URL, { method: 'POST', fetchImpl: f, headers: headers(token), body: { project: projectId } }));
-    if (r.status === 401 || r.status === 403) throw authError(t('Antigravity 凭据已过期，请重新浏览器登录'));
-    if (r.ok) {
-      const raw = await r.json().catch(() => null);
-      parts = parseModelQuotas(raw);
+    if (!modelsFetched) {
+      const r = await withAuth(account, ctx, (token, f) => req(MODELS_URL, { method: 'POST', fetchImpl: f, headers: headers(token), body: { project: projectId } }));
+      if (r.status === 401 || r.status === 403) throw authError(t('Antigravity 凭据已过期，请重新浏览器登录'));
+      if (r.ok) modelsRaw = await r.json().catch(() => null);
     }
+    if (modelsRaw) parts = parseModelQuotas(modelsRaw);
   }
   if (!parts.length) throw new Error(t('Antigravity 额度读取失败（HTTP {status}），上游可能暂不可用', { status: lastStatus || '—' }));
 
@@ -278,7 +375,10 @@ export async function fetchAntigravityQuota(account, ctx = {}) {
     remainingPercentage: avg,
     percentScale: true,
     exceeded: watched.length > 0 && watched.every((p) => p.remainingPercentage <= 0),
-    plan: account.meta?.tier || null,
+    plan: tier || null,
+    planLabel: planLabel || null,
+    tierId: tierId || null,
+    isTrial,
     planExpiresAt: null,
     parts,
   };

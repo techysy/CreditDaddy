@@ -34,6 +34,29 @@ function loadBundledAnnouncements() {
 
 const BUNDLED_ANNOUNCEMENTS = loadBundledAnnouncements();
 
+// 与 src/panel.html 的 ANN_PERMANENT_IDS 保持一致：永久生效声明即使未显式写 pinned: true 也会被视作置顶
+const PERMANENT_ANNOUNCEMENT_IDS = new Set(['2026-11-25-free-opensource-official']);
+
+/**
+ * 解析可选的置顶排序权重 pinOrder：
+ * 仅接受有限数值（数字或非空数字字符串），拒绝布尔、null、空字符串、NaN、Infinity、数组/对象等非法值，非法返回 null。
+ */
+export function parsePinOrder(val) {
+  if (val === null || val === undefined || typeof val === 'boolean') return null;
+  if (typeof val === 'number') {
+    if (!Number.isFinite(val)) return null;
+    return val === 0 ? 0 : val;
+  }
+  if (typeof val === 'string') {
+    const trimmed = val.trim();
+    if (!trimmed) return null;
+    const n = Number(trimmed);
+    if (!Number.isFinite(n)) return null;
+    return n === 0 ? 0 : n;
+  }
+  return null;
+}
+
 export function normalizeFeed(data) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
   const items = Array.isArray(data.items) ? data.items : [];
@@ -44,20 +67,43 @@ export function normalizeFeed(data) {
 }
 
 /**
- * 在线源 + 随包兜底的并集：按 id 去重，在线源优先（同 id 用在线源的版本，方便在线源订正文案）；
+ * 在线源 + 随包兜底的并集：按 id 去重，在线源优先（同 id 用在线源的版本，方便在线源订正文案与动态调整 pinOrder）；
+ * 若在线源未传（或传了非法值）但随包为永久/置顶条且带有有效 pinOrder，则保留随包 pinOrder；
  * 随包里独有的条（还没推到 main 的新公告）保留，排在在线源之后。
  */
 export function mergeFeeds(remoteFeed, bundledFeed) {
   const remote = normalizeFeed(remoteFeed) || { items: [] };
   const bundled = normalizeFeed(bundledFeed) || { items: [] };
   if (!bundled.items.length) return remote;
-  const bundledPinned = new Set(bundled.items.filter((it) => it && it.id && it.pinned).map((it) => it.id));
-  const remoteItems = bundledPinned.size
-    ? remote.items.map((it) => (it && it.id && bundledPinned.has(it.id) && !it.pinned ? { ...it, pinned: true } : it))
+  const bundledPinned = new Set();
+  const bundledPinOrders = new Map();
+  for (const it of bundled.items) {
+    if (!it || !it.id) continue;
+    const isPinned = Boolean(it.pinned);
+    if (isPinned) bundledPinned.add(it.id);
+    if (isPinned || PERMANENT_ANNOUNCEMENT_IDS.has(it.id)) {
+      const order = parsePinOrder(it.pinOrder);
+      if (order !== null) bundledPinOrders.set(it.id, order);
+    }
+  }
+  let changed = false;
+  const remoteItems = (bundledPinned.size || bundledPinOrders.size)
+    ? remote.items.map((it) => {
+      if (!it || !it.id) return it;
+      const needPin = bundledPinned.has(it.id) && !it.pinned;
+      const needPinOrder = bundledPinOrders.has(it.id) && parsePinOrder(it.pinOrder) === null;
+      if (!needPin && !needPinOrder) return it;
+      changed = true;
+      return {
+        ...it,
+        ...(needPin ? { pinned: true } : {}),
+        ...(needPinOrder ? { pinOrder: bundledPinOrders.get(it.id) } : {}),
+      };
+    })
     : remote.items;
   const seen = new Set(remoteItems.map((it) => it && it.id).filter(Boolean));
   const extra = bundled.items.filter((it) => it && it.id && !seen.has(it.id));
-  if (!extra.length && remoteItems === remote.items) return remote;
+  if (!extra.length && !changed) return remote;
   return { ...remote, items: [...remoteItems, ...extra] };
 }
 

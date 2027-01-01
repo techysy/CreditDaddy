@@ -412,3 +412,35 @@ test('Weekend Build 型限时体验包：投放 delivery 能被自动领取并�
     assert.equal(claimCalls, 1);
   } finally { globalThis.fetch = realFetch; }
 });
+
+test('dailyClaimPlan.notify 持久化：默认关闭、独立开关不覆盖定时与周计划', async () => {
+  const { dailyClaimPlan, setDailyClaimPlan } = await import('../src/zcodeClient.js');
+  const before = dailyClaimPlan();
+  assert.equal(before.notify, false, '旧配置未设置 notify 时应默认关闭');
+
+  setDailyClaimPlan({ enabled: true, week: ['21:00', '21:00', '21:00', '21:00', '22:00', null, null] });
+  assert.equal(dailyClaimPlan().enabled, true);
+  assert.equal(dailyClaimPlan().notify, false);
+
+  // 单独切换 notify=true，不应破坏 enabled / week
+  setDailyClaimPlan({ notify: true });
+  const afterOn = dailyClaimPlan();
+  assert.equal(afterOn.notify, true);
+  assert.equal(afterOn.enabled, true);
+  assert.deepEqual(afterOn.week, ['21:00', '21:00', '21:00', '21:00', '22:00', null, null]);
+
+  // 单独关闭定时计划，不应清掉 notify=true（供单次窗口继续使用）
+  setDailyClaimPlan({ enabled: false });
+  const afterOff = dailyClaimPlan();
+  assert.equal(afterOff.enabled, false);
+  assert.equal(afterOff.notify, true, '关闭每日定时不应重置通知开关');
+
+  // 验证实际落盘 zcode-net.json 可见
+  const netFile = path.join(process.env.CREDITDADDY_HOME, 'zcode-net.json');
+  const disk = JSON.parse(fs.readFileSync(netFile, 'utf8'));
+  assert.equal(disk.dailyPlan.notify, true);
+
+  // 显式关闭 notify=false
+  setDailyClaimPlan({ notify: false });
+  assert.equal(dailyClaimPlan().notify, false);
+});

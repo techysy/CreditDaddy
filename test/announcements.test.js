@@ -451,3 +451,146 @@ test('panel.html：公告默认只显示窗体放得下的条目，底部「更�
   assert.match(html, /'收起'/, '展开后可收起');
   assert.match(html, /annExpanded = false;\s*\n\s*openModal\('m-announcements'\)/, '每次打开弹窗重置为默认折叠');
 });
+
+test('pinOrder：normalizeAnnouncementsFeed 自定义置顶顺序、合法值解析、非法值忽略与向后兼容', async () => {
+  const html = await fs.readFile(path.join(ROOT, 'src/panel.html'), 'utf8');
+  const { ctx } = await loadPanelAnnCtx(html);
+  const today = new Date().toISOString().slice(0, 10);
+  const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+  // 1. 混排：有 pinOrder 的排在无 pinOrder 之前；pinOrder 升序优先于 level；未置顶条忽略 pinOrder
+  const mixed = ctx.normalizeAnnouncementsFeed({
+    items: [
+      { id: 'unpinned-order', date: today, level: 'critical', pinOrder: -999, title: '未置顶但带 pinOrder' },
+      { id: 'pin-no-order-crit', date: today, level: 'critical', pinned: true, title: '置顶无权重-紧急' },
+      { id: 'pin-no-order-promo', date: today, level: 'promo', pinned: true, title: '置顶无权重-活动' },
+      { id: 'pin-order-100', date: yesterday, level: 'info', pinned: true, pinOrder: 100, title: '置顶权重100-info' },
+      { id: 'pin-order-2-crit', date: today, level: 'critical', pinned: true, pinOrder: 2, title: '置顶权重2-critical' },
+      { id: 'pin-order-2-promo-old', date: yesterday, level: 'promo', pinned: true, pinOrder: 2, title: '置顶权重2-promo-旧' },
+      { id: 'pin-order-2-promo-new', date: today, level: 'promo', pinned: true, pinOrder: 2, title: '置顶权重2-promo-新' },
+      { id: 'pin-order-1.5', date: yesterday, level: 'info', pinned: true, pinOrder: 1.5, title: '置顶权重1.5' },
+      { id: 'pin-order-str-1', date: yesterday, level: 'info', pinned: true, pinOrder: '1', title: '置顶权重字符串1' },
+      { id: 'pin-order-0', date: yesterday, level: 'info', pinned: true, pinOrder: 0, title: '置顶权重0' },
+      { id: 'pin-order-neg', date: yesterday, level: 'info', pinned: true, pinOrder: -2.5, title: '置顶权重负数' },
+      { id: 'unpinned-info', date: today, level: 'info', title: '普通信息' },
+    ],
+  });
+
+  assert.deepEqual(mixed.map((x) => x.id), [
+    'pin-order-neg',          // -2.5
+    'pin-order-0',            // 0
+    'pin-order-str-1',        // 1 (数字字符串)
+    'pin-order-1.5',          // 1.5 (小数)
+    'pin-order-2-crit',       // 2, critical (同权重按 level 升序)
+    'pin-order-2-promo-new',  // 2, promo, today (同权重同 level 按日期倒序)
+    'pin-order-2-promo-old',  // 2, promo, yesterday
+    'pin-order-100',          // 100 (有 pinOrder 的 info 仍排在无 pinOrder 的 critical 前面)
+    'pin-no-order-crit',      // null, critical
+    'pin-no-order-promo',     // null, promo
+    'unpinned-order',         // 未置顶：忽略 pinOrder，按 level critical 排在 info 前
+    'unpinned-info',          // 未置顶：info
+  ]);
+  assert.equal(mixed.find((x) => x.id === 'unpinned-order').pinOrder, null, '未置顶条 pinOrder 应归一化为 null');
+  assert.equal(mixed.find((x) => x.id === 'pin-order-str-1').pinOrder, 1, '非空数字字符串应解析为数字');
+  assert.equal(Object.is(mixed.find((x) => x.id === 'pin-order-0').pinOrder, 0), true);
+
+  // 2. 非法 pinOrder 值全部忽略（置为 null，不报错、退回 level/date 排序）
+  const badValues = [null, undefined, '', '   ', true, false, NaN, Infinity, -Infinity, 'abc', [], [1], {}];
+  const badItems = badValues.map((val, idx) => ({
+    id: `bad-${idx}`,
+    date: today,
+    level: 'info',
+    pinned: true,
+    pinOrder: val,
+    title: `非法值 ${idx}`,
+  }));
+  badItems.push({ id: 'neg-zero', date: today, level: 'info', pinned: true, pinOrder: '-0', title: '负零' });
+  const badNorm = ctx.normalizeAnnouncementsFeed({ items: badItems });
+  assert.equal(badNorm[0].id, 'neg-zero', '有效数值 -0 应归一化为 0 并排在无权重条前面');
+  assert.equal(Object.is(badNorm[0].pinOrder, 0), true, '-0 应归一化为 +0');
+  for (let i = 0; i < badValues.length; i++) {
+    assert.equal(badNorm.find((x) => x.id === `bad-${i}`).pinOrder, null, `非法值 index=${i} 应被忽略为 null`);
+  }
+
+  // 3. 永久置顶条（ANN_PERMANENT_IDS）即使未显式写 pinned: true 也能使用 pinOrder
+  const perm = ctx.normalizeAnnouncementsFeed({
+    items: [
+      { id: 'other-pin', date: today, level: 'critical', pinned: true, pinOrder: 2, title: '其他置顶' },
+      { id: '2026-11-25-free-opensource-official', date: '2026-11-25', level: 'info', pinOrder: 1, title: '永久声明' },
+    ],
+  });
+  assert.deepEqual(perm.map((x) => x.id), ['2026-11-25-free-opensource-official', 'other-pin']);
+  assert.equal(perm[0].pinned, true);
+  assert.equal(perm[0].pinOrder, 1);
+});
+
+test('pinOrder：mergeFeeds 在线源覆盖、随包保留与 schema 说明完备', async () => {
+  const { mergeFeeds, parsePinOrder } = await import('../src/announcements.js');
+
+  // parsePinOrder 边界值
+  assert.equal(parsePinOrder(3), 3);
+  assert.equal(parsePinOrder(0), 0);
+  assert.equal(parsePinOrder(-1.5), -1.5);
+  assert.equal(parsePinOrder(' 2 '), 2);
+  assert.equal(Object.is(parsePinOrder('-0'), 0), true);
+  for (const bad of [null, undefined, '', '  ', true, false, NaN, Infinity, -Infinity, 'x', [], [1], {}]) {
+    assert.equal(parsePinOrder(bad), null);
+  }
+
+  // 1. 在线源已有有效 pinOrder（含 0）→ 以在线源为准，方便远程动态调整顺序
+  const overridden = mergeFeeds(
+    {
+      items: [
+        { id: 'a', pinned: true, pinOrder: 5, title: '在线A' },
+        { id: 'b', pinned: true, pinOrder: 0, title: '在线B' },
+      ],
+    },
+    {
+      items: [
+        { id: 'a', pinned: true, pinOrder: 1, title: '随包A' },
+        { id: 'b', pinned: true, pinOrder: 2, title: '随包B' },
+      ],
+    },
+  );
+  assert.equal(overridden.items[0].pinOrder, 5, '在线源有效 pinOrder 应覆盖随包');
+  assert.equal(overridden.items[1].pinOrder, 0, '在线源 pinOrder: 0 也必须生效覆盖随包');
+
+  // 2. 在线源未传或传非法 pinOrder，而随包为置顶/永久条且带有效 pinOrder → 保留随包 pinOrder
+  const retained = mergeFeeds(
+    {
+      items: [
+        { id: 'a', title: '在线A无pinned无order' },
+        { id: 'b', pinned: true, pinOrder: '', title: '在线B非法order' },
+        { id: '2026-11-25-free-opensource-official', title: '在线永久条无order' },
+        { id: 'c', pinned: true, title: '在线C随包未置顶' },
+      ],
+    },
+    {
+      items: [
+        { id: 'a', pinned: true, pinOrder: 1, title: '随包A' },
+        { id: 'b', pinned: true, pinOrder: 2, title: '随包B' },
+        { id: '2026-11-25-free-opensource-official', pinOrder: 3, title: '随包永久条' },
+        { id: 'c', pinned: false, pinOrder: 4, title: '随包C未置顶' },
+        { id: 'd', pinned: true, pinOrder: -1, title: '随包独有D' },
+      ],
+    },
+  );
+  const byId = Object.fromEntries(retained.items.map((x) => [x.id, x]));
+  assert.equal(byId.a.pinned, true);
+  assert.equal(byId.a.pinOrder, 1);
+  assert.equal(byId.b.pinOrder, 2);
+  assert.equal(byId['2026-11-25-free-opensource-official'].pinOrder, 3);
+  assert.equal(byId.c.pinOrder, undefined, '随包未置顶条的 pinOrder 不得覆盖/注入在线源');
+  assert.equal(byId.d.pinOrder, -1, '随包独有条应完整保留 pinOrder');
+
+  // 3. 无需合并变更时直接复用原 item 引用（不无谓克隆）
+  const origRemote = { items: [{ id: 'a', pinned: true, pinOrder: 2 }] };
+  const unchanged = mergeFeeds(origRemote, { items: [{ id: 'a', pinned: true, pinOrder: 1 }] });
+  assert.deepEqual(unchanged, origRemote);
+  assert.equal(unchanged.items[0], origRemote.items[0]);
+
+  // 4. announcements.json _format 包含 pinOrder 说明，且现有条目未擅自改动展示顺序
+  const raw = JSON.parse(await fs.readFile(path.join(ROOT, 'announcements.json'), 'utf8'));
+  assert.match(String(raw._format.pinOrder || ''), /pinOrder|权重/, '_format 应说明 pinOrder 字段');
+  assert.equal(raw.items.some((x) => x.pinOrder !== undefined), false, '未拍板具体顺序前不擅自给现有条目写 pinOrder');
+});

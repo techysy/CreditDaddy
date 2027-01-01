@@ -192,3 +192,62 @@ test('checkin 轮为返回 balanceAfter 的产品即时落余额快照（meoo：
     assert.equal(acc.lastResult?.status, 'checked-in');
   } finally { process.env.CREDITDADDY_HOME = saved; }
 });
+
+test('normalizeBalance：ZCode Start Plan 实测形态（balances 用 expires_at 且缺 period，需按 entitlement_id 继承 daily）', () => {
+  const future = Math.floor(Date.now() / 1000) + 3600;
+  const planEnd = Math.floor(Date.now() / 1000) + 4 * 86400;
+  const q = zc.normalizeBalance({
+    data: {
+      plans: [{
+        plan_id: 'zcode-v3-start-plan-0817',
+        name: 'ZCode Start Plan',
+        status: 'active',
+        starts_at: future - 7200,
+        ends_at: planEnd,
+        entitlements: [
+          { entitlement_id: 'ent-glm54', show_name: 'GLM-5.4', unit_type: 'token', grant_units: 3000000, period: 'daily' },
+          { entitlement_id: 'ent-glm53f', show_name: 'GLM-5.3-Flash', unit_type: 'token', grant_units: 5000000, period: 'daily' },
+        ],
+      }],
+      balances: [
+        { entitlement_id: 'ent-glm54', show_name: 'GLM-5.4', unit_type: 'token', total_units: 3000000, used_units: 39559, remaining_units: 2960441, period_end: future, expires_at: future },
+        { entitlement_id: 'ent-glm53f', show_name: 'GLM-5.3-Flash', unit_type: 'token', total_units: 5000000, used_units: 0, remaining_units: 5000000, period_end: future, expires_at: future },
+      ],
+    },
+  });
+  assert.equal(q.empty, false);
+  assert.equal(q.plan, 'ZCode Start Plan');
+  assert.equal(q.total, 8000000);
+  assert.equal(q.remaining, 7960441);
+  assert.equal(q.parts.length, 2);
+  assert.equal(q.parts[0].recurring, true, '应从 plans[].entitlements[] 继承 daily 周期标记');
+  assert.equal(q.parts[1].recurring, true);
+  assert.equal(q.parts[0].expiresAt, new Date(future * 1000).toISOString());
+});
+
+test('fetchZcodeQuota：存量空壳账号（仅残留 identity + 旧 coding-plan/start-plan key 返回空余额）报错而非误报无套餐', async () => {
+  const m = routeFetch([
+    onLimit(() => json('{"code":500,"msg":"当前用户不存在coding plan","success":false}')),
+    onBalance(SKEY, () => json('{"code":0,"data":{"plans":[],"balances":[]}}')),
+  ]);
+  try {
+    const stale = {
+      provider: 'zcode',
+      name: '#131',
+      meta: {
+        deviceMid: 'mid-stale',
+        credentials: {
+          'account-provider:account:zai-start-plan:identity': 'enc:v2:os:abc:x.y.z',
+          'project-key-location:v2:%5B%22https%3A%2F%2Fbigmodel.cn%22%5D': 'enc:v2:os:abc:x.y.z',
+        },
+        config: {
+          provider: {
+            'builtin:bigmodel-coding-plan': { enabled: false, options: { apiKey: CKEY } },
+            'builtin:bigmodel-start-plan': { enabled: true, options: { apiKey: SKEY } },
+          },
+        },
+      },
+    };
+    await assert.rejects(() => zc.fetchZcodeQuota(stale), /没有可用 token/);
+  } finally { m.restore(); }
+});

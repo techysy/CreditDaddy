@@ -5,7 +5,7 @@
 
 import { loadAccounts, loadSettings, loadState, withAccounts, withState } from './store.js';
 import { productImpl } from './providers.js';
-import { productOf, PROVIDER_LABEL } from './constants.js';
+import { productOf, PROVIDER_LABEL, GLOBAL_AUTO_CHECKIN_PRODUCTS, normalizeAutoCheckinExcludedProducts } from './constants.js';
 import { loadConfig as loadTenrouterConfig, startUsageSyncScheduler } from './tenrouter.js';
 import { startAutoclawResyncWatch } from './tenrouterAccounts.js';
 import { refreshContext, dedupeZcodeAccounts } from './accounts.js';
@@ -22,6 +22,24 @@ import { warmWorkbuddyClientPath } from './workbuddyLocal.js';
 import { warmClientDirs } from './clientDirs.js';
 import { logger } from './logger.js';
 import { t as tr } from './i18n.js';
+import { handleAnomalyFlips, checkinResultsToAnomalyEvents, notifyZcodeClaimResults } from './notifyReport.js';
+
+const STATUS_LOG_KEY = {
+  'checked-in': '已领取',
+  already: '已领过',
+  partial: '部分领取',
+  limited: '本机已领',
+  'no-activity': '无可领活动',
+  skipped: '已跳过',
+  expired: '已过期',
+  ok: '正常',
+};
+/** 将签到/活动结果枚举映射为可读的 i18n 文案，避免日志里直出英文 status（如 failed / already）。 */
+export function statusLogText(status, opts = {}) {
+  if (!status) return '';
+  if (status === 'failed') return tr(opts.forFail ? '未知原因' : '领取失败');
+  return STATUS_LOG_KEY[status] ? tr(STATUS_LOG_KEY[status]) : String(status);
+}
 
 /** 全局自动签到配置：默认开启、每 120 分钟一轮；面板「设置 → 通用」可关 / 调频。 */
 export async function autoCheckinEnabled() {
@@ -29,6 +47,9 @@ export async function autoCheckinEnabled() {
 }
 export async function checkinIntervalMin() {
   return Math.max(15, Number((await loadSettings()).checkinIntervalMin) || 120);
+}
+export async function autoCheckinExcludedProducts() {
+  return normalizeAutoCheckinExcludedProducts((await loadSettings()).autoCheckinExcludedProducts);
 }
 const TICK_JITTER_MS = 10 * 60 * 1000;
 const ZCODE_JITTER_MS = 15 * 1000;
@@ -76,9 +97,12 @@ let ticking = false;
 export async function getSchedulerInfo() {
   const enabled = autoClaimEnabled();
   const autoCk = await autoCheckinEnabled();
+  const excludedProducts = await autoCheckinExcludedProducts();
   return {
     enabled: autoCk,
     intervalMin: await checkinIntervalMin(),
+    excludedProducts,
+    availableProducts: [...GLOBAL_AUTO_CHECKIN_PRODUCTS],
     running: Boolean(timerHandle), nextTickAt: autoCk ? nextTickAt : null, lastTick, ticking,
     zcode: {
       enabled,
@@ -381,6 +405,11 @@ function runZcodeTick(accountIds, { force = false, manual = false } = {}) {
         summary: `ZCode 资格轮询完成：${results.length} 个账号返回活动结果`,
         claimedIds, // 面板据此即时刷新这些账号的额度
       };
+      if (!manual && results.length > 0 && dailyClaimPlan().notify) {
+        notifyZcodeClaimResults(results).catch((err) => {
+          logger.warn('NOTIFY', 'ZCode 自动领取通知发送失败：{err}', { err: err?.message || err });
+        });
+      }
       return { results, summary: zcodeLastTick.summary };
     } finally {
       zcodeTicking = false;
@@ -433,14 +462,25 @@ async function runTickInner(opts) {
   const autoOnly = opts.manual !== true && !opts.onlyAccountId;
   // scheduled:true = 用户自己排的「小浣熊每日定时签到」到点触发（checkin.js 的 xhxPlan 时钟），
   // 它本来就是小浣熊专用的一轮，所以放行 autoOnly 的小浣熊排除。
-  const accounts = allAccounts.filter(
-    (a) => a.provider !== 'trae-intl'
-        && !(autoOnly && a.provider === 'xiaohuanxiong' && !opts.scheduled)
-        && (!opts.provider || a.provider === opts.provider)
-        && (!opts.product || productOf(a.provider) === opts.product)
-        && (!opts.onlyAccountId || a.id === opts.onlyAccountId)
-        && typeof productImpl(a.provider)?.checkin === 'function'
-  );
+  const isGlobalAutoTick = autoOnly && !opts.scheduled;
+  const excludedSet = isGlobalAutoTick ? new Set(await autoCheckinExcludedProducts()) : new Set();
+  let excludedSkipped = 0;
+  const excludedProductsHit = new Set();
+  const accounts = allAccounts.filter((a) => {
+    if (a.provider === 'trae-intl') return false;
+    if (autoOnly && a.provider === 'xiaohuanxiong' && !opts.scheduled) return false;
+    if (opts.provider && a.provider !== opts.provider) return false;
+    const prod = productOf(a.provider);
+    if (opts.product && prod !== opts.product) return false;
+    if (opts.onlyAccountId && a.id !== opts.onlyAccountId) return false;
+    if (typeof productImpl(a.provider)?.checkin !== 'function') return false;
+    if (isGlobalAutoTick && excludedSet.has(prod)) {
+      excludedSkipped++;
+      excludedProductsHit.add(prod);
+      return false;
+    }
+    return true;
+  });
   const zAccounts = (opts.includeZcode !== false && autoClaimEnabled()
       && !opts.onlyAccountId
       && (!opts.provider || opts.provider === 'zcode')
@@ -449,7 +489,15 @@ async function runTickInner(opts) {
     : [];
 
   if (accounts.length === 0 && zAccounts.length === 0) {
-    return { results: [], summary: '没有匹配的账号' };
+    if (excludedSkipped > 0) {
+      logger.info('CHECKIN', '全局自动签到已按配置跳过 {n} 个账号（产品线：{products}）', {
+        n: excludedSkipped,
+        products: [...excludedProductsHit].join('、'),
+      });
+    }
+    return excludedSkipped > 0
+      ? { results: [], skipped: excludedSkipped, summary: '没有匹配的账号' }
+      : { results: [], summary: '没有匹配的账号' };
   }
 
   const state = await loadState();
@@ -483,7 +531,7 @@ async function runTickInner(opts) {
       // 「滑块没过」也被记成已领（见下方 limited 分支），会把当天真实的可领状态挡死。
       if (memo[account.id] === todayFor && account.provider !== 'lobsterai' && account.provider !== 'xiaohuanxiong'
           && (opts.skipIfCheckedToday || opts.manual === true || opts.onlyAccountId)) {
-        results.push({ accountId: account.id, account: label, provider: account.provider, status: 'already', memoized: true });
+        results.push({ accountId: account.id, account: label, provider: account.provider, status: 'already', memoized: true, message: tr('已领过') });
         continue;
       }
 
@@ -513,6 +561,25 @@ async function runTickInner(opts) {
         doubaoHitUpstream = true;
       }
 
+      if (account.provider === 'loomy' && autoOnly
+          && account.lastResult?.status === 'limited' && account.lastResult?.needVerify === true
+          && account.meta?.loomyClaim?.status !== 'claimed') {
+        const lastAtMs = account.lastResult.at ? Date.parse(account.lastResult.at) : NaN;
+        if (Number.isFinite(lastAtMs) && dayKey(lastAtMs, 'loomy') === todayFor) {
+          results.push({
+            accountId: account.id,
+            account: label,
+            provider: account.provider,
+            status: 'limited',
+            needVerify: true,
+            cooldownSkipped: true,
+            message: tr('今日已提示需在 Loomy 窗口完成安全验证，自动轮不再重试'),
+          });
+          logger.info('CHECKIN', '{label} 今日需人工验证，本轮自动签到跳过', { label });
+          continue;
+        }
+      }
+
       const ctx = { ...refreshContext(account, (message) => logger.info('CHECKIN', '{label}:{msg}', { label, msg: message })), traePrimaryIds: traePrimary, ...(opts.scheduled ? { scheduled: true } : {}) };
       let outcome = await productImpl(account.provider).checkin(account, ctx);
       outcome = { accountId: account.id, account: label, provider: account.provider, ...outcome };
@@ -540,14 +607,15 @@ async function runTickInner(opts) {
           quotaSnapshot: { used: 0, total: outcome.balanceAfter, isCreditBalance: true, at: new Date().toISOString() },
         };
       }
-      // 小浣熊上游资格状态（setting_info / claim 结果）落 meta.xhxClaim：面板徽章与下次签到的
-      // 本地快路径都读它——「在官网领过」「滑块没过仍待领」两种情形由此区分（2026-12-25 反馈）。
+      // 小浣熊 / Loomy 上游资格状态落 meta.{xhxClaim,loomyClaim}：面板徽章与下次签到的
+      // 本地快路径都读它——「在官网/客户端领过」「需人工验证仍待领」两种情形由此区分。
       if (outcome.claimState && typeof outcome.claimState === 'object') {
         // 注意不能要求 account.meta 已存在：扫码/手动添加的账号 meta 为空，
         // 加了守卫就等于这份状态永远落不了库（回归用例实测）
+        const claimKey = account.provider === 'loomy' ? 'loomyClaim' : 'xhxClaim';
         account.meta = {
           ...(account.meta || {}),
-          xhxClaim: { ...outcome.claimState, at: new Date().toISOString() },
+          [claimKey]: { ...outcome.claimState, at: new Date().toISOString() },
         };
       }
       account.lastResult = {
@@ -559,6 +627,7 @@ async function runTickInner(opts) {
         // 「是官方临时风控、手动点也点不动、别反复试」，否则会误判成 CD 坏了继续猛点
         // （2026-11-28 用户反馈）。面板据这两个字段改徽章措辞并把长文案摊在卡片上。
         ...(outcome.riskBlocked ? { riskBlocked: true, riskBrief: outcome.riskBrief || null } : {}),
+        ...(outcome.needVerify ? { needVerify: true } : {}),
         at: new Date().toISOString(),
       };
 
@@ -582,12 +651,12 @@ async function runTickInner(opts) {
         //    1.9.0-test 把这里也记了账，配上「小浣熊同一天直接吃本地记忆」的跳过分支，
         //    结果是滑块没过的那次点击之后，整天再点「立即签到」都直接回「今日已领」，
         //    用户既领不到也看不出为什么（2026-12-25 用户实测反馈）。
-        if (account.provider !== 'xiaohuanxiong' && !outcome.cooldownSkipped) memo[account.id] = todayFor;
+        if (account.provider !== 'xiaohuanxiong' && !(account.provider === 'loomy' && outcome.needVerify) && !outcome.cooldownSkipped) memo[account.id] = todayFor;
         logger.info('CHECKIN', '{label}:{msg}', { label, msg: outcome.message });
       } else if (outcome.status === 'no-activity') {
         logger.debug('CHECKIN', '{label}:{msg}', { label, msg: outcome.message || '当前无可领取的活动' });
       } else {
-        logger.warn('CHECKIN', '{label} 领取失败:{err}', { label, err: outcome.error || outcome.status });
+        logger.warn('CHECKIN', '{label} 领取失败:{err}', { label, err: outcome.error || outcome.message || statusLogText(outcome.status, { forFail: true }) });
       }
     } catch (err) {
       results.push({ accountId: account.id, account: label, provider: account.provider, status: 'failed', error: err?.message || String(err) });
@@ -611,6 +680,9 @@ async function runTickInner(opts) {
         }
         if (updated.meta?.xhxClaim) {
           current.meta = { ...(current.meta || {}), xhxClaim: updated.meta.xhxClaim };
+        }
+        if (updated.meta?.loomyClaim) {
+          current.meta = { ...(current.meta || {}), loomyClaim: updated.meta.loomyClaim };
         }
       }
     });
@@ -650,8 +722,16 @@ async function runTickInner(opts) {
     + (paused.length ? `、风控暂停 ${paused.length}` : '')
     + `、无活动 ${none.length}、失败 ${failed.length}`;
   logger.info('CHECKIN', summaryKey, summaryArgs);
-  lastTick = { at: new Date().toISOString(), summary, summaryKey, summaryArgs };
-  return { results, summary, summaryKey, summaryArgs };
+  if (excludedSkipped > 0) {
+    logger.info('CHECKIN', '全局自动签到已按配置跳过 {n} 个账号（产品线：{products}）', {
+      n: excludedSkipped,
+      products: [...excludedProductsHit].join('、'),
+    });
+  }
+  lastTick = { at: new Date().toISOString(), summary, summaryKey, summaryArgs, ...(excludedSkipped > 0 ? { skipped: excludedSkipped } : {}) };
+  // 异常状态翻转即时提醒（异步，不阻塞签到轮返回；未启用/无翻转时零外网请求）
+  handleAnomalyFlips(checkinResultsToAnomalyEvents(results)).catch(() => {});
+  return { results, summary, summaryKey, summaryArgs, ...(excludedSkipped > 0 ? { skipped: excludedSkipped } : {}) };
 }
 
 async function scheduleTick() {
@@ -760,6 +840,13 @@ export async function runWebSessionWatchTick() {
         hit.updatedAt = new Date().toISOString();
       });
       if (dead) logger.warn('WEBSession', '{name} 账号会话已失效（探测接口拒绝）——请重新「浏览器登录」补 cookie', { name: a.name || a.id });
+      handleAnomalyFlips([{
+        accountId: a.id,
+        provider: a.provider,
+        name: a.name || a.id,
+        kind: dead ? 'webDead' : 'ok',
+        reason: dead ? '网页会话已失效，请重新登录补 Cookie' : null,
+      }]).catch(() => {});
     }
   }
 }
@@ -841,8 +928,10 @@ export async function runQuotaWatchTick({ quotaImpl = null, now = () => new Date
     }).catch(() => {});
     if (probe.ok) {
       logger.info('QUOTA-WATCH', '{label} 额度探活通过', { label });
+      handleAnomalyFlips([{ accountId: account.id, provider: account.provider, name: account.name || account.id, kind: 'ok' }]).catch(() => {});
     } else if (probe.status === 'dead') {
       logger.warn('QUOTA-WATCH', '{label} 凭据已失效（{err}）——请重新登录或重新导入该账号', { label, err: probe.error });
+      handleAnomalyFlips([{ accountId: account.id, provider: account.provider, name: account.name || account.id, kind: 'dead', reason: probe.error }]).catch(() => {});
     } else {
       logger.warn('QUOTA-WATCH', '{label} 额度读取失败（{err}），稍后自动重试', { label, err: probe.error });
     }

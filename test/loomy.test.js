@@ -228,7 +228,7 @@ test('Loomy 2.0 手动每日签到（checkinLoomy）：状态门控、领取成�
     assert.equal(r2.status, 'already');
     assert.equal(postHit, false);
 
-    // 3) FREE_REWARD_VERIFICATION_REQUIRED → failed + 引导在客户端内手动领取
+    // 3) FREE_REWARD_VERIFICATION_REQUIRED → limited + needVerify + 引导在客户端内手动完成安全验证后刷新同步
     globalThis.fetch = async (url) => {
       if (String(url).includes('points-summary')) {
         return new Response(JSON.stringify({
@@ -239,7 +239,10 @@ test('Loomy 2.0 手动每日签到（checkinLoomy）：状态门控、领取成�
       return new Response(JSON.stringify({ success: false, code: 'FREE_REWARD_VERIFICATION_REQUIRED', error: '需人机验证' }), { status: 409 });
     };
     const r3 = await checkinLoomy({ token: 'tok-1' });
-    assert.equal(r3.status, 'failed');
+    assert.equal(r3.status, 'limited');
+    assert.equal(r3.needVerify, true);
+    assert.equal(r3.riskBlocked, false);
+    assert.equal(r3.claimState.status, 'available');
     assert.match(r3.message, /安全验证/);
 
     // 4) 401 UNAUTHENTICATED → authExpired
@@ -763,4 +766,111 @@ test('面板短信直登（issue #93）：Loomy 与 AutoClaw 连续登录成功�
   await $('btn-ac-login').trigger('click');
   assert.equal($('btn-ac-login').disabled, false, 'AutoClaw 第 2 次登录成功后按钮仍被禁用');
   assert.equal($('btn-ac-login').textContent, '登录并导入');
+});
+
+test('Loomy 需人工验证识别：匹配错误码与文案，不误伤普通错误', async () => {
+  const { isLoomyVerifyRequiredError } = await import('../src/loomyClient.js');
+  assert.equal(isLoomyVerifyRequiredError({ serverCode: 'FREE_REWARD_VERIFICATION_REQUIRED', message: 'foo' }), true);
+  assert.equal(isLoomyVerifyRequiredError({ serverCode: 'CAPTCHA_REQUIRED', message: '' }), true);
+  assert.equal(isLoomyVerifyRequiredError({ serverCode: 'GEETEST_FAIL', message: '' }), true);
+  assert.equal(isLoomyVerifyRequiredError({ message: '请拖动滑块完成拼图' }), true);
+  assert.equal(isLoomyVerifyRequiredError({ message: 'Security verification required' }), true);
+  assert.equal(isLoomyVerifyRequiredError({ message: '触发极验安全验证' }), true);
+  assert.equal(isLoomyVerifyRequiredError({ serverCode: 'UNAUTHENTICATED', message: '请先登录' }), false);
+  assert.equal(isLoomyVerifyRequiredError({ serverCode: 'FREE_REWARD_REJECTED', message: '暂不满足条件' }), false);
+  assert.equal(isLoomyVerifyRequiredError({ message: 'Loomy 接口网络失败: timeout' }), false);
+  assert.equal(isLoomyVerifyRequiredError(null), false);
+});
+
+test('Loomy 需人工验证闭环：自动轮停止重复重试，手动/额度刷新看到上游 claimed 后自动清除', async () => {
+  const fs = await import('node:fs/promises');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const prevHome = process.env.CREDITDADDY_HOME;
+  const tmpHome = await fs.mkdtemp(path.join(os.tmpdir(), 'loomy-verify-flow-'));
+  process.env.CREDITDADDY_HOME = tmpHome;
+
+  const realFetch = globalThis.fetch;
+  try {
+    const { saveAccounts, loadAccounts, loadState, saveState, publicAccount } = await import('../src/store.js');
+    const { runCheckinTick, dayKey } = await import('../src/checkin.js');
+    const today = dayKey(Date.now(), 'loomy');
+
+    await saveAccounts([{ id: 'lm-verify-1', provider: 'loomy', name: 'Loomy 测试号', token: 'tok-v', meta: {} }]);
+    await saveState({});
+
+    // 1) 首轮自动签到遭遇 FREE_REWARD_VERIFICATION_REQUIRED → 落 limited + needVerify，不记当日已签 memo
+    let postCount = 0;
+    let upstreamStatus = 'available';
+    globalThis.fetch = async (url, opts = {}) => {
+      const u = String(url);
+      if (u.includes('/api/workspace/auth/points-summary')) {
+        return new Response(JSON.stringify({
+          success: true,
+          data: {
+            permanent: 1000,
+            daily: upstreamStatus === 'claimed' ? 2000 : 0,
+            dailyCheckIn: { status: upstreamStatus, amount: 2000, businessDate: today, resetsAt: `${today}T16:00:00.000Z` },
+          },
+        }));
+      }
+      if (u.includes('/api/workspace/points/daily-check-in')) {
+        postCount++;
+        return new Response(JSON.stringify({ success: false, code: 'FREE_REWARD_VERIFICATION_REQUIRED', error: '请完成安全验证' }), { status: 409 });
+      }
+      throw new Error('unexpected ' + u);
+    };
+
+    const r1 = await runCheckinTick({ provider: 'loomy', skipIfCheckedToday: true, includeZcode: false });
+    assert.equal(r1.results[0].status, 'limited');
+    assert.equal(r1.results[0].needVerify, true);
+    assert.equal(postCount, 1);
+
+    const accAfter1 = (await loadAccounts())[0];
+    assert.equal(accAfter1.lastResult.status, 'limited');
+    assert.equal(accAfter1.lastResult.needVerify, true);
+    assert.equal(accAfter1.meta.loomyClaim.status, 'available');
+    const st1 = await loadState();
+    assert.notEqual(st1.qoderDailyDone?.['lm-verify-1'], today, '需人工验证不得写入当日已领 memo');
+
+    const pub1 = publicAccount(accAfter1);
+    assert.equal(pub1.loomyClaim.status, 'available');
+
+    // 2) 第二轮自动签到：当天已标记 needVerify → 直接跳过，绝不再发 POST 触发风控
+    const r2 = await runCheckinTick({ provider: 'loomy', skipIfCheckedToday: true, includeZcode: false });
+    assert.equal(r2.results[0].status, 'limited');
+    assert.equal(r2.results[0].needVerify, true);
+    assert.equal(r2.results[0].cooldownSkipped, true);
+    assert.equal(postCount, 1, '自动轮不得在同日重复 POST daily-check-in');
+
+    // 3) 用户在 Loomy 客户端手动完成验证并领取 → 上游变为 claimed → 刷新额度自动清除 needVerify
+    upstreamStatus = 'claimed';
+    const q = await productImpl('loomy').quota(accAfter1);
+    assert.equal(q.checkin.done, true);
+    const accAfterQuota = (await loadAccounts())[0];
+    assert.equal(accAfterQuota.meta.loomyClaim.status, 'claimed');
+    assert.equal(accAfterQuota.lastResult.status, 'already');
+    assert.equal(accAfterQuota.lastResult.needVerify, undefined, '上游确认已领后应自动清除 needVerify');
+
+    // 4) 已确认 claimed 后再跑手动签到 → 本地快路径直接 already，零 POST
+    const r3 = await runCheckinTick({ onlyAccountId: 'lm-verify-1', skipIfCheckedToday: false, includeZcode: false });
+    assert.equal(r3.results[0].status, 'already');
+    assert.equal(postCount, 1);
+  } finally {
+    globalThis.fetch = realFetch;
+    if (prevHome === undefined) delete process.env.CREDITDADDY_HOME; else process.env.CREDITDADDY_HOME = prevHome;
+    await fs.rm(tmpHome, { recursive: true, force: true });
+  }
+});
+
+test('panel.html：Loomy 待人工验证徽标、需要处理去验证入口与 toast 词条映射', async () => {
+  const fs = await import('node:fs');
+  const html = fs.readFileSync(new URL('../src/panel.html', import.meta.url), 'utf8');
+  assert.ok(html.includes("if (a.product === 'loomy')"), 'statusOf 应独立处理 Loomy 上游签到状态');
+  assert.ok(html.includes("text: T('待人工验证')"), '卡片与需要处理应使用「待人工验证」徽标');
+  assert.ok(html.includes('data-act="open-loomy"'), '卡片应提供一键打开 Loomy 客户端按钮');
+  assert.ok(html.includes('data-open-loomy="1"'), '需要处理列表应提供一键「去验证」按钮');
+  assert.ok(html.includes("'need-verify': T('待人工验证')"), 'checkinStatusText 应映射 need-verify');
+  assert.ok(html.includes('window.creditdaddy.openLoomyClient()'), '去验证按钮应复用现有 openLoomyClient');
+  assert.ok(html.includes('需在 Loomy 窗口完成安全验证后刷新同步'), '应明确提示验证后刷新同步');
 });

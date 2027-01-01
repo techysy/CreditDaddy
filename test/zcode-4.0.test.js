@@ -490,3 +490,15 @@ test('ZCode 4.0 回归: dedupeZcodeAccounts 把存量重复登录合并成一条
   assert.equal(zs[0].token, 'zcode-creds:9b5de166-c54b-469c-8190-ef2787fc8bb4', '凭据与 uid 更新为最新');
   assert.equal(await accounts.dedupeZcodeAccounts(), 0, '二次运行幂等');
 });
+
+test('ZCode 4.0 回归: isLoggedIn 拒绝注销/切号残留的空壳凭据（仅有 identity/linked_bigmodel/project-key-location）', () => {
+  assert.equal(zc.isLoggedIn({
+    'account-provider:account:bigmodel-individual-coding-plan:identity': 'enc:v2:os:abc:x.y.z',
+    'account-provider:account:zai-start-plan:identity': 'enc:v2:os:abc:x.y.z',
+    'project-key-location:v2:%5B%22https%3A%2F%2Fbigmodel.cn%22%2C%22bigmodel%22%2C%2233841786516987046%22%5D': 'enc:v2:os:abc:x.y.z',
+  }), false, '仅残留 identity / project-key-location 时必须判未登录，杜绝导入无 token 空壳账号');
+  assert.equal(zc.isLoggedIn({ 'oauth:linked_bigmodel': 'enc:v2:os:abc:x.y.z' }), false, '仅有 linked_bigmodel 不算已登录');
+  assert.equal(zc.isLoggedIn({ 'oauth:zai_cn:access_token': '   ' }), false, '空白 access_token 不算已登录');
+  assert.equal(zc.isLoggedIn({ 'oauth:zai_cn:access_token': 'real-token' }), true);
+  assert.equal(zc.isLoggedIn({ zcodejwttoken: 'real-jwt' }), true);
+});

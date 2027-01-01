@@ -346,7 +346,37 @@ const PRODUCTS = {
   loomy: {
     label: '讯飞 Loomy',
     checkin: (account, ctx) => checkinLoomy(account, ctx),
-    quota: (account) => fetchLoomyQuota(account),
+    quota: async (account) => {
+      const q = await fetchLoomyQuota(account);
+      // 复用 auth/points-summary 已返回的 dailyCheckIn 状态落 meta.loomyClaim（零额外请求）：
+      // 用户在 Loomy 客户端手动完成安全验证领取后，点刷新积分或后台探测即可自动清除「待人工验证」。
+      if (q && q.checkin && q.checkin.status) {
+        try {
+          const { withAccounts } = await import('./store.js');
+          const at = new Date().toISOString();
+          const claim = {
+            status: q.checkin.status,
+            businessDate: q.checkin.businessDate || null,
+            points: Number.isFinite(Number(q.checkin.reward)) ? Number(q.checkin.reward) : null,
+            at,
+          };
+          const clearNeedVerify = q.checkin.status === 'claimed';
+          await withAccounts((list) => {
+            const cur = list.find((x) => x.id === account.id);
+            if (!cur) return;
+            cur.meta = { ...(cur.meta || {}), loomyClaim: claim };
+            if (clearNeedVerify && cur.lastResult?.needVerify) {
+              cur.lastResult = { status: 'already', message: '上游已确认今日积分领取完成', amount: 0, at };
+            }
+          });
+          if (account.meta && typeof account.meta === 'object') account.meta.loomyClaim = claim;
+          if (clearNeedVerify && account.lastResult?.needVerify) {
+            account.lastResult = { status: 'already', message: '上游已确认今日积分领取完成', amount: 0, at };
+          }
+        } catch { /* 状态落库失败不影响额度读数 */ }
+      }
+      return q;
+    },
     verify: (account) => verifyLoomyAccount(account),
   },
   // croli（Croli）已于 2026-11-28 下架：上游 ds.croli.net 余额接口频繁 newapi_unavailable

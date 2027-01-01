@@ -17,6 +17,7 @@ import { sealTransfer, openTransfer, parseImport, TransferError, buildExportPayl
 import { importAccounts } from './accounts.js';
 import { loadAccounts, loadSettings, saveSettings, withSettings, loadState, withState } from './store.js';
 import { normalizeLocale } from './i18n.js';
+import { normalizeAutoCheckinExcludedProducts } from './constants.js';
 import { logger } from './logger.js';
 
 export const BACKUP_FORMAT = 'creditdaddy-backup';
@@ -25,7 +26,7 @@ export const DEFAULT_FILE_NAME = 'creditdaddy-backup.json';
 export const BACKUP_DIR = 'creditdaddy';
 
 /** 随备份迁移的设置白名单（本机属性如 panelKey / clientInstallDirs / webdav 配置不迁移） */
-const TRANSFERABLE_SETTINGS = ['locale', 'autoCheckin', 'checkinIntervalMin', 'updateSilentDownload', 'autoclawInviteDefault'];
+const TRANSFERABLE_SETTINGS = ['locale', 'autoCheckin', 'checkinIntervalMin', 'autoCheckinExcludedProducts', 'updateSilentDownload', 'autoclawInviteDefault'];
 /** state.json 里按账号 ID 索引的顶层表；deviceClaim.accountId 与 doubaoRiskBlocked.accounts 另按各自形状重绑 */
 const ACCOUNT_KEYED_STATE_MAPS = new Set(['qoderDailyDone', 'zcodeGatewayExhausted']);
 
@@ -241,6 +242,10 @@ function validateTransferableSettings(s) {
   if (s.checkinIntervalMin !== undefined) {
     const n = Math.max(15, Math.min(1440, Number(s.checkinIntervalMin) || 120));
     out.checkinIntervalMin = n;
+  }
+  if (s.autoCheckinExcludedProducts !== undefined) {
+    if (!Array.isArray(s.autoCheckinExcludedProducts)) throw new WebdavError('BAD_SETTINGS', '备份里的 autoCheckinExcludedProducts 格式不对');
+    out.autoCheckinExcludedProducts = normalizeAutoCheckinExcludedProducts(s.autoCheckinExcludedProducts);
   }
   if (typeof s.updateSilentDownload === 'boolean') out.updateSilentDownload = s.updateSilentDownload;
   else if (s.updateSilentDownload !== undefined) throw new WebdavError('BAD_SETTINGS', '备份里的 updateSilentDownload 格式不对');

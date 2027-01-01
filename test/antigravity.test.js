@@ -15,7 +15,7 @@ import {
   buildAuthorizeUrl, parseCallbackQuery,
   startAntigravityLogin, pollAntigravityLogin, completeAntigravityFromCallback, _resetForTests,
 } from '../src/antigravityAuth.js';
-import { parseQuotaSummary, parseGeminiQuota, parseModelQuotas, fetchAntigravityQuota } from '../src/antigravityClient.js';
+import { parseQuotaSummary, parseGeminiQuota, parseModelQuotas, fetchAntigravityQuota, hasAvailableThirdPartyModel, normalizeAntigravityPlan } from '../src/antigravityClient.js';
 import { productImpl } from '../src/providers.js';
 import { productOf } from '../src/constants.js';
 import { mapProviderId } from '../src/tenrouterAccounts.js';
@@ -419,4 +419,201 @@ test('隔离红线：antigravity 独立产品线、不签到、绝不进 10Route
   assert.equal(typeof impl.quota, 'function');
   assert.equal(typeof impl.verify, 'function');
   assert.equal(impl.checkin, undefined);
+});
+
+test('Trial 方案过滤：summary 虚报 Claude/GPT 100% 且 models 全 disabled 时仅保留 Gemini 2 项', async () => {
+  const trialModels = {
+    models: {
+      'gemini-3-flash': { displayName: 'Gemini 3 Flash', modelProvider: 'MODEL_PROVIDER_GOOGLE', quotaInfo: { remainingFraction: 0.82 } },
+      'claude-sonnet-5-5-disabled': { displayName: 'Claude Sonnet 5.5', disabled: true, modelProvider: 'MODEL_PROVIDER_ANTHROPIC' },
+      'claude-opus-5-5-disabled': { displayName: 'Claude Opus 5.5', disabled: true, modelProvider: 'MODEL_PROVIDER_ANTHROPIC' },
+    },
+  };
+  assert.equal(hasAvailableThirdPartyModel(trialModels), false);
+  assert.equal(hasAvailableThirdPartyModel({}), null);
+  assert.equal(hasAvailableThirdPartyModel({
+    models: {
+      'claude-sonnet-5-5': { displayName: 'Claude Sonnet 5.5', modelProvider: 'MODEL_PROVIDER_ANTHROPIC', quotaInfo: { remainingFraction: 0.6 } },
+    },
+  }), true);
+
+  const summaryPayload = {
+    groups: [
+      {
+        displayName: 'Gemini Models',
+        buckets: [
+          { bucketId: 'gemini-5h', window: '5h', remainingFraction: 0.8, resetTime: '2027-01-01T06:00:00Z' },
+          { bucketId: 'gemini-weekly', window: 'weekly', remainingFraction: 0.3, resetTime: '2027-01-04T13:00:00Z' },
+        ],
+      },
+      {
+        displayName: 'Claude and GPT models',
+        buckets: [
+          { bucketId: '3p-5h', window: '5h', remainingFraction: 1, resetTime: '2027-01-01T06:43:30Z' },
+          { bucketId: '3p-weekly', window: 'weekly', remainingFraction: 1, resetTime: '2027-01-08T01:43:30Z' },
+        ],
+      },
+    ],
+  };
+
+  let savedMeta = null;
+  const qTrial = await fetchAntigravityQuota(
+    { provider: 'antigravity', token: 'tok', refreshToken: null, meta: {} },
+    {
+      fetchImpl: async (url) => {
+        if (url.includes('loadCodeAssist')) {
+          return {
+            ok: true, status: 200,
+            json: async () => ({
+              cloudaicompanionProject: 'proj-1',
+              currentTier: { id: 'free-tier', name: 'Antigravity' },
+              paidTier: { id: 'g1-pro-tier', name: 'Google AI Pro · Trial', description: 'Google AI Pro · Trial' },
+            }),
+          };
+        }
+        if (url.includes('retrieveUserQuotaSummary')) return { ok: true, status: 200, json: async () => summaryPayload };
+        if (url.includes('fetchAvailableModels')) return { ok: true, status: 200, json: async () => trialModels };
+        return { ok: false, status: 404 };
+      },
+      onMeta: async (m) => { savedMeta = m; },
+    },
+  );
+  assert.equal(savedMeta.tier, 'Google AI Pro · Trial');
+  assert.equal(savedMeta.tierId, 'g1-pro-tier');
+  assert.equal(savedMeta.planLabel, 'Pro · Trial');
+  assert.equal(savedMeta.isTrial, true);
+  assert.equal(qTrial.plan, 'Google AI Pro · Trial');
+  assert.equal(qTrial.planLabel, 'Pro · Trial');
+  assert.equal(qTrial.tierId, 'g1-pro-tier');
+  assert.equal(qTrial.isTrial, true);
+  assert.equal(qTrial.parts.length, 2, 'Trial 方案只返回官方实际的 2 项 Gemini 限额');
+  assert.ok(qTrial.parts.every((p) => p.name.startsWith('Gemini Models')));
+  assert.equal(qTrial.remainingPercentage, 55, '平均值 (80+30)/2=55 不再被虚假 100% 拉高');
+});
+
+test('完整付费 Pro/Ultra 与 models 临时失败：付费号保留 4 项，models 失败但明确 Trial 仍过滤', async () => {
+  const summaryPayload = {
+    groups: [
+      {
+        displayName: 'Gemini Models',
+        buckets: [
+          { bucketId: 'gemini-5h', window: '5h', remainingFraction: 0.9, resetTime: '2027-01-01T06:00:00Z' },
+          { bucketId: 'gemini-weekly', window: 'weekly', remainingFraction: 0.5, resetTime: '2027-01-04T13:00:00Z' },
+        ],
+      },
+      {
+        displayName: 'Claude and GPT models',
+        buckets: [
+          { bucketId: '3p-5h', window: '5h', remainingFraction: 0.7, resetTime: '2027-01-01T06:43:30Z' },
+          { bucketId: '3p-weekly', window: 'weekly', remainingFraction: 0.4, resetTime: '2027-01-08T01:43:30Z' },
+        ],
+      },
+    ],
+  };
+
+  // 1) 完整付费号：models 含可用 Claude 模型 → 完整保留 4 项
+  const qPaid = await fetchAntigravityQuota(
+    { provider: 'antigravity', token: 'tok', refreshToken: null, meta: { projectId: 'proj-paid', tier: 'Google AI Pro' } },
+    {
+      fetchImpl: async (url) => {
+        if (url.includes('retrieveUserQuotaSummary')) return { ok: true, status: 200, json: async () => summaryPayload };
+        if (url.includes('fetchAvailableModels')) {
+          return {
+            ok: true, status: 200,
+            json: async () => ({
+              models: {
+                'gemini-3-flash': { displayName: 'Gemini 3 Flash', modelProvider: 'MODEL_PROVIDER_GOOGLE', quotaInfo: { remainingFraction: 0.9 } },
+                'claude-sonnet-5-5': { displayName: 'Claude Sonnet 5.5', modelProvider: 'MODEL_PROVIDER_ANTHROPIC', quotaInfo: { remainingFraction: 0.7 } },
+              },
+            }),
+          };
+        }
+        return { ok: false, status: 404 };
+      },
+    },
+  );
+  assert.equal(qPaid.parts.length, 4, '完整付费号保留 Gemini + Claude/GPT 共 4 项');
+
+  // 2) models 接口临时 500，但 meta.tier 明确是 Trial → 仍过滤第三方组
+  const qTrialFallback = await fetchAntigravityQuota(
+    { provider: 'antigravity', token: 'tok', refreshToken: null, meta: { projectId: 'proj-trial', tier: 'Google AI Pro · Trial' } },
+    {
+      fetchImpl: async (url) => {
+        if (url.includes('retrieveUserQuotaSummary')) return { ok: true, status: 200, json: async () => summaryPayload };
+        if (url.includes('fetchAvailableModels')) return { ok: false, status: 500 };
+        return { ok: false, status: 404 };
+      },
+    },
+  );
+  assert.equal(qTrialFallback.parts.length, 2, 'models 失败但已知 Trial 时仍过滤 Claude/GPT 假组');
+});
+
+test('套餐规格归一化与老账号补齐：Trial / Pro / Ultra / Free 与 publicAccount 结构化字段', async () => {
+  assert.deepEqual(
+    normalizeAntigravityPlan({
+      currentTier: { id: 'free-tier', name: 'Antigravity' },
+      paidTier: { id: 'g1-pro-tier', name: 'Google AI Pro · Trial', description: 'Google AI Pro · Trial' },
+    }),
+    { tier: 'Google AI Pro · Trial', tierId: 'g1-pro-tier', planLabel: 'Pro · Trial', isTrial: true },
+  );
+  assert.deepEqual(
+    normalizeAntigravityPlan({
+      currentTier: { id: 'free-tier', name: 'Antigravity' },
+      paidTier: { id: 'g1-pro-tier', name: 'Google AI Pro' },
+    }),
+    { tier: 'Google AI Pro', tierId: 'g1-pro-tier', planLabel: 'Pro', isTrial: false },
+  );
+  assert.deepEqual(
+    normalizeAntigravityPlan({
+      currentTier: { id: 'free-tier', name: 'Antigravity' },
+      paidTier: { id: 'g1-ultra-tier', name: 'Google AI Ultra' },
+    }),
+    { tier: 'Google AI Ultra', tierId: 'g1-ultra-tier', planLabel: 'Ultra', isTrial: false },
+  );
+  assert.deepEqual(
+    normalizeAntigravityPlan({
+      currentTier: { id: 'free-tier', name: 'Antigravity' },
+    }),
+    { tier: 'Free', tierId: 'free-tier', planLabel: 'Free', isTrial: false },
+  );
+
+  // 老账号已有 projectId 但无 planLabel → 自动补拉 loadCodeAssist 并回写结构化字段
+  let savedMeta = null;
+  const q = await fetchAntigravityQuota(
+    { provider: 'antigravity', token: 'tok', refreshToken: null, meta: { projectId: 'proj-old', tier: null } },
+    {
+      fetchImpl: async (url) => {
+        if (url.includes('loadCodeAssist')) {
+          return {
+            ok: true, status: 200,
+            json: async () => ({
+              cloudaicompanionProject: 'proj-old',
+              currentTier: { id: 'free-tier', name: 'Antigravity' },
+              paidTier: { id: 'g1-ultra-tier', name: 'Google AI Ultra' },
+            }),
+          };
+        }
+        if (url.includes('retrieveUserQuotaSummary')) {
+          return { ok: true, status: 200, json: async () => ({ groups: [{ displayName: 'Gemini Models', buckets: [{ bucketId: 'gemini-5h', window: '5h', remainingFraction: 0.9 }] }] }) };
+        }
+        return { ok: false, status: 404 };
+      },
+      onMeta: async (m) => { savedMeta = m; },
+    },
+  );
+  assert.equal(savedMeta.planLabel, 'Ultra');
+  assert.equal(savedMeta.tierId, 'g1-ultra-tier');
+  assert.equal(savedMeta.isTrial, false);
+  assert.equal(savedMeta.consumerFallback, undefined, '已有 projectId 补拉时不应覆盖 consumerFallback');
+  assert.equal(q.planLabel, 'Ultra');
+
+  const { publicAccount } = await import('../src/store.js');
+  const pub = publicAccount({
+    id: 'ag1', provider: 'antigravity', token: 'ya29.test',
+    meta: { tier: 'Google AI Pro · Trial', tierId: 'g1-pro-tier', planLabel: 'Pro · Trial', isTrial: true },
+  });
+  assert.equal(pub.agTier, 'Google AI Pro · Trial');
+  assert.equal(pub.agPlanLabel, 'Pro · Trial');
+  assert.equal(pub.agTierId, 'g1-pro-tier');
+  assert.equal(pub.agIsTrial, true);
 });

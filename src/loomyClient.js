@@ -330,14 +330,48 @@ function todayUtc8() {
   return new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10);
 }
 
+const LOOMY_VERIFY_CODE_RE = /^(FREE_REWARD_VERIFICATION_REQUIRED|.*(CAPTCHA|GEETEST|VERIFICATION_REQUIRED|VERIFY_REQUIRED).*)$/i;
+const LOOMY_VERIFY_MSG_RE = /(安全验证|人机验证|风险验证|完成验证|拖动滑块|滑块验证|极验|geetest|captcha|verification\s*required)/i;
+
+/** 识别 Loomy 签到响应中「需人工完成人机/安全验证」错误（仅用于停止无效重试并引导用户手动验证）。 */
+export function isLoomyVerifyRequiredError(err) {
+  if (!err) return false;
+  const code = String(err.serverCode || err.code || '').trim();
+  if (code && LOOMY_VERIFY_CODE_RE.test(code)) return true;
+  const msg = String(err.message || '').trim();
+  return Boolean(msg && LOOMY_VERIFY_MSG_RE.test(msg));
+}
+
+function loomyVerifyRequiredResult(businessDate, amount) {
+  return {
+    status: 'limited',
+    needVerify: true,
+    riskBlocked: false,
+    claimState: {
+      status: 'available',
+      businessDate: businessDate || null,
+      points: Number.isFinite(Number(amount)) ? Number(amount) : null,
+    },
+    message: '今日签到需要安全验证，需在 Loomy 窗口完成安全验证后刷新同步',
+  };
+}
+
 /**
  * Loomy 2.0 每日手动积分签到（status 门控：never blind-fire）：
  *   1. GET /api/workspace/auth/points-summary → 检查 dailyCheckIn.status
  *   2. available → POST /api/workspace/points/daily-check-in { businessDate }
+ *   3. 上游要求安全/人机验证（如 FREE_REWARD_VERIFICATION_REQUIRED）→ 返回 limited + needVerify，
+ *      由上层停止自动重试并引导用户前往 Loomy 客户端手动完成后刷新同步。
  */
 export async function checkinLoomy(account) {
   const token = sessionOf(account);
   if (!token) return { status: 'failed', authExpired: true, message: '缺少 Loomy session token' };
+
+  const bizToday = todayUtc8();
+  const cached = account?.meta?.loomyClaim;
+  if (cached && cached.status === 'claimed' && (!cached.businessDate || cached.businessDate === bizToday)) {
+    return { status: 'already', message: '今日已签到', claimedAmount: 0, claimDate: cached.businessDate || bizToday };
+  }
 
   let summary;
   try {
@@ -347,6 +381,9 @@ export async function checkinLoomy(account) {
       summary = await workspaceCall('auth/points-summary', token);
     }
   } catch (e) {
+    if (isLoomyVerifyRequiredError(e)) {
+      return loomyVerifyRequiredResult(bizToday, null);
+    }
     return { status: 'failed', ...(e.auth ? { authExpired: true } : {}), message: e.message };
   }
 
@@ -356,8 +393,15 @@ export async function checkinLoomy(account) {
   if (!ci || typeof ci !== 'object') {
     return { status: 'no-activity', message: '未返回每日签到状态' };
   }
+  const ciAmount = Number.isFinite(Number(ci.amount)) ? Number(ci.amount) : null;
   if (ci.status === 'claimed') {
-    return { status: 'already', message: '今日已签到', claimedAmount: 0, balanceAfter: permanent + daily };
+    return {
+      status: 'already',
+      message: '今日已签到',
+      claimedAmount: 0,
+      balanceAfter: permanent + daily,
+      claimState: { status: 'claimed', businessDate: ci.businessDate || bizToday, points: ciAmount },
+    };
   }
   if (ci.status === 'inactive') {
     return { status: 'no-activity', message: '今日签到活动未开启' };
@@ -368,7 +412,7 @@ export async function checkinLoomy(account) {
 
   let businessDate = typeof ci.businessDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(ci.businessDate)
     ? ci.businessDate
-    : todayUtc8();
+    : bizToday;
 
   const submit = (date) => workspaceCall('points/daily-check-in', token, { method: 'POST', body: { businessDate: date } });
 
@@ -383,7 +427,17 @@ export async function checkinLoomy(account) {
         if (rci?.status === 'claimed') {
           const p2 = Number(refreshed?.permanent) || 0;
           const d2 = Number(refreshed?.daily) || 0;
-          return { status: 'already', message: '今日已签到', claimedAmount: 0, balanceAfter: p2 + d2 };
+          return {
+            status: 'already',
+            message: '今日已签到',
+            claimedAmount: 0,
+            balanceAfter: p2 + d2,
+            claimState: {
+              status: 'claimed',
+              businessDate: rci.businessDate || bizToday,
+              points: Number.isFinite(Number(rci.amount)) ? Number(rci.amount) : ciAmount,
+            },
+          };
         }
         if (rci?.status === 'available' && typeof rci.businessDate === 'string') {
           businessDate = rci.businessDate;
@@ -392,10 +446,13 @@ export async function checkinLoomy(account) {
           return { status: 'failed', message: e.message };
         }
       } catch (e2) {
+        if (isLoomyVerifyRequiredError(e2)) {
+          return loomyVerifyRequiredResult(businessDate, ciAmount);
+        }
         return { status: 'failed', ...(e2.auth ? { authExpired: true } : {}), message: e2.message };
       }
-    } else if (e.serverCode === 'FREE_REWARD_VERIFICATION_REQUIRED') {
-      return { status: 'failed', message: '今日签到需要安全验证，请在 Loomy 客户端内手动领取' };
+    } else if (isLoomyVerifyRequiredError(e)) {
+      return loomyVerifyRequiredResult(businessDate, ciAmount);
     } else if (e.serverCode === 'FREE_REWARD_REJECTED') {
       return { status: 'failed', riskBlocked: true, riskBrief: '风控限制', message: e.message || '当前账号暂不满足领取条件' };
     } else {
@@ -418,6 +475,7 @@ export async function checkinLoomy(account) {
       claimedAmount: amount,
       amount,
       balanceAfter,
+      claimState: { status: 'claimed', businessDate: afterCi.businessDate || businessDate, points: amount },
       message: `签到成功 +${amount} 积分`,
     };
   }
