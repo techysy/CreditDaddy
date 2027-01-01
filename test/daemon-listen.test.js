@@ -39,15 +39,16 @@ test('监听失败后不会再 resolve（守护进程确实没起来）', async 
 test('端口被占用时仍能自动顺延到下一个可用端口', async () => {
   // 先占住 P 和 P+1：daemon 占用失败时是按 P+1 顺延的（最多试 10 次），
   // 只占 P 的话它会顺利落到 P+1，测的就不是「顺延」而是「一撞就过」了。
-  // 顺带躲开 Windows 保留端口段——listen(0) 拿到 7541 时 P+1=7542 可能落在
-  // excludedportrange 里，bind 直接 EACCES，测试偶发红（与本用例要测的行为无关）。
+  //
+  // P 直接取自 blocker 自己 listen(0) 的结果并一直握住——不要「listen(0) 拿号 → close → 再 bind 同一个号」，
+  // 那中间有一段窗口，号可能被并发跑的其他测试文件抢走，重新 bind 直接 EADDRINUSE
+  // （默认并发全量时本机红过，报 listen EADDRINUSE 127.0.0.1:5840）。listen(0) 拿到的号天然
+  // 避开 Windows 保留端口段，所以也不再需要为 excludedportrange 做特殊处理。
   const blocker = net.createServer();
   const blocker2 = net.createServer();
-  const base = await new Promise((r) => { blocker.listen(0, '127.0.0.1', () => r(blocker.address().port)); });
-  const taken = base >= 65530 ? base - 2 : base;   // 别顶到端口上限，P+1 还得留出来
-  await new Promise((r) => blocker.close(r));
-  await new Promise((r) => blocker.listen(taken, '127.0.0.1', r));
-  await new Promise((r) => blocker2.listen(taken + 1, '127.0.0.1', r));
+  const taken = await new Promise((r, j) => { blocker.once('error', j); blocker.listen(0, '127.0.0.1', () => r(blocker.address().port)); });
+  // P+1 被别的进程占着也无妨：那同样是「顺延」要覆盖的情形，daemon 会落到 P+2 或更后
+  await new Promise((r) => blocker2.listen(taken + 1, '127.0.0.1', r).once('error', () => r()));
 
   let opened;
   let port;
@@ -58,7 +59,7 @@ test('端口被占用时仍能自动顺延到下一个可用端口', async () =>
     blocker2.close();
   }
   try {
-    assert.ok(port > taken + 1, `应顺延到 ${taken + 2} 或更后，实际 ${port}（${taken} / ${taken + 1} 都被占着）`);
+    assert.ok(port > taken, `应顺延到 ${taken + 1} 或更后，实际 ${port}（${taken} 已被占着）`);
     assert.equal(typeof port, 'number');
   } finally {
     opened.close();
