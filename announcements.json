@@ -120,6 +120,17 @@
       "titleEn": "1.9.0 released: unified UI visuals & core stability upgrades",
       "bodyEn": "All 33 modals now share one visual language alongside 9 floating-capsule themes, 3-tab Settings, and a redesigned Account Manager, plus WebDAV concurrency, Doubao quota, and security fixes. See the changelog for full details.",
       "link": "https://github.com/techysy/CreditDaddy/blob/main/CHANGELOG.md"
+    },
+    {
+      "id": "2027-01-01-version-191-released",
+      "date": "2027-01-01",
+      "level": "feature",
+      "pinned": true,
+      "title": "1.9.1 正式发布：多通道通知与每日签到日报、桌面窗口升级、公告文档阅读",
+      "body": "1.9.1 正式发布：新增飞书 / 钉钉 / 企业微信 / ntfy / 通用 Webhook 多通道通知，配套每日签到日报与异常翻转提醒；主窗口隐藏原生标题栏并按主题叠加，独立更新窗改为透明单卡并修复白框；公告可关联独立文档并在弹窗内直接阅读；新增全局自动签到范围与公告置顶排序；修复 Antigravity 试用额度虚报、Loomy 待验证与 ZCode 空壳账号误判，并将 mirasim 更名为 Mira。完整明细见更新日志。",
+      "titleEn": "1.9.1 released: multi-channel notifications & daily report, desktop window upgrade, in-app announcement docs",
+      "bodyEn": "Version 1.9.1 is out: multi-channel webhook notifications (Feishu / DingTalk / WeCom / ntfy / generic JSON) with a daily check-in report and anomaly-flip alerts; a hidden native main title bar with themed overlay and a transparent single-card update window with the white-frame fix; announcement-linked documents readable in-app; per-product auto check-in scope and announcement pin ordering; fixes for Antigravity Trial quota inflation, the Loomy verification state and ZCode empty-shell accounts; and the mirasim → Mira rename. Full details in the changelog.",
+      "link": "https://github.com/techysy/CreditDaddy/blob/main/CHANGELOG.md"
     }
   ]
 }
