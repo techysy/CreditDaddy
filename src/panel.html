@@ -228,7 +228,7 @@
     --hmenu-restart-hover-border: rgba(217,144,144,.22);
   }
   html[data-theme="gruvbox"] {
-    --menu-bg: rgba(50,48,47,.88);
+    --menu-bg: rgba(46,44,42,.94);
     --hmenu-sep: rgba(235,219,178,.12);
     --dash-cell-bg: rgba(235,219,178,.055);
     --dash-cell-border: rgba(235,219,178,.11);
@@ -242,7 +242,7 @@
     --hmenu-restart-hover-border: rgba(217,144,138,.24);
   }
   html[data-theme="nord"] {
-    --menu-bg: rgba(59,66,82,.88);
+    --menu-bg: rgba(51,58,71,.94);
     --hmenu-sep: rgba(236,239,244,.12);
     --dash-cell-bg: rgba(236,239,244,.055);
     --dash-cell-border: rgba(236,239,244,.11);
@@ -256,7 +256,7 @@
     --hmenu-restart-hover-border: rgba(212,146,151,.24);
   }
   html[data-theme="dracula"] {
-    --menu-bg: rgba(52,55,70,.88);
+    --menu-bg: rgba(43,45,58,.94);
     --hmenu-sep: rgba(248,248,242,.12);
     --dash-cell-bg: rgba(248,248,242,.055);
     --dash-cell-border: rgba(248,248,242,.11);
@@ -270,28 +270,28 @@
     --hmenu-restart-hover-border: rgba(222,150,150,.24);
   }
   html[data-theme="glass-light"] {
-    --hmenu-sep: rgba(15,23,42,.08);
+    --hmenu-sep: rgba(15,23,42,.09);
     --dash-cell-bg: rgba(255,255,255,.38);
     --dash-cell-border: rgba(15,23,42,.075);
     --dash-pill-bg: rgba(255,255,255,.5);
     --dash-pill-border: rgba(15,23,42,.095);
-    --hmenu-chip-bg: rgba(255,255,255,.46);
-    --hmenu-chip-border: rgba(15,23,42,.085);
-    --hmenu-chip-hover-bg: rgba(255,255,255,.8);
+    --hmenu-chip-bg: rgba(15,23,42,.035);
+    --hmenu-chip-border: rgba(15,23,42,.095);
+    --hmenu-chip-hover-bg: rgba(15,23,42,.07);
     --hmenu-restart-hover-fg: #a84f4f;
-    --hmenu-restart-hover-bg: rgba(168,79,79,.055);
-    --hmenu-restart-hover-border: rgba(168,79,79,.22);
+    --hmenu-restart-hover-bg: rgba(168,79,79,.065);
+    --hmenu-restart-hover-border: rgba(168,79,79,.24);
   }
   html[data-theme="glass-dark"] {
-    --menu-bg: rgba(30,32,40,.68);
-    --hmenu-sep: rgba(255,255,255,.1);
+    --menu-bg: rgba(25,28,38,.88);
+    --hmenu-sep: rgba(255,255,255,.11);
     --dash-cell-bg: rgba(255,255,255,.048);
     --dash-cell-border: rgba(255,255,255,.1);
     --dash-pill-bg: rgba(255,255,255,.07);
     --dash-pill-border: rgba(255,255,255,.13);
-    --hmenu-chip-bg: rgba(255,255,255,.05);
-    --hmenu-chip-border: rgba(255,255,255,.12);
-    --hmenu-chip-hover-bg: rgba(255,255,255,.1);
+    --hmenu-chip-bg: rgba(255,255,255,.055);
+    --hmenu-chip-border: rgba(255,255,255,.13);
+    --hmenu-chip-hover-bg: rgba(255,255,255,.11);
     --hmenu-restart-hover-fg: #d99090;
     --hmenu-restart-hover-bg: rgba(217,144,144,.085);
     --hmenu-restart-hover-border: rgba(217,144,144,.24);
@@ -322,11 +322,77 @@
   html[data-theme="dracula"] .hmenu-pop,
   html[data-theme="glass-dark"] .hmenu-pop { border-color: rgba(255,255,255,.12); }
   html[data-theme="glass-light"] .hmenu-pop {
-    background: rgba(255,255,255,.86); border-color: rgba(255,255,255,.92);
+    background: rgba(255,255,255,.90); border-color: rgba(15,23,42,.09);
     backdrop-filter: blur(22px) saturate(1.7); -webkit-backdrop-filter: blur(22px) saturate(1.7);
   }
+  html[data-theme="glass-light"] .hmenu-title { color: #64748b; }
+  html[data-theme="glass-light"] .hmenu-item { color: #334155; }
+  html[data-theme="glass-light"] .hmenu-item:hover { background: rgba(15,23,42,.06); color: #0f172a; }
+  html[data-theme="glass-light"] .hmenu-clip { color: #475569; }
+  html[data-theme="glass-dark"] .hmenu-title { color: rgba(226,232,240,.66); }
+  html[data-theme="glass-dark"] .hmenu-item { color: rgba(241,245,249,.88); }
+  html[data-theme="glass-dark"] .hmenu-item:hover { background: rgba(255,255,255,.10); color: #f8fafc; }
+  html[data-theme="glass-dark"] .hmenu-clip { color: rgba(226,232,240,.76); }
+  html[data-theme="glass-light"] #hm-update { color: #0f172a; }
+  html[data-theme="glass-dark"] #hm-update { color: #f8fafc; }
   html[data-theme="brutal"] .hmenu-pop {
     border: 2px solid #14131a; border-radius: 12px; box-shadow: 5px 5px 0 0 #14131a;
+  }
+  /* 检查更新主入口：弱卡片底 + 描边 + 右侧版本胶囊，打开菜单第一眼可见；
+     有新版本（#hm-ver-hint.has-upd）时整行轻染强调色，与「更新日志」统一字重。 */
+  #hm-update {
+    margin-bottom: 3px; padding: 7px 9px;
+    background: var(--hmenu-chip-bg); border: 1px solid var(--hmenu-chip-border);
+    color: var(--text);
+  }
+  #hm-update:hover {
+    background: var(--hmenu-chip-hover-bg); border-color: var(--border-strong); color: var(--text);
+  }
+  #hm-update svg { opacity: 1; }
+  #hm-update:has(.has-upd) {
+    background: rgba(var(--accent-rgb), .11); border-color: rgba(var(--accent-rgb), .38);
+  }
+  #hm-update:has(.has-upd):hover {
+    background: rgba(var(--accent-rgb), .16); border-color: rgba(var(--accent-rgb), .52);
+  }
+  #hm-update:has(.has-upd) svg { color: var(--accent); }
+  #hm-ver-hint {
+    display: inline-flex; align-items: center; gap: 3px;
+    padding: 1.5px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 600;
+    background: var(--surface); border: 1px solid var(--border-subtle); color: var(--text-2);
+  }
+  #hm-ver-hint svg { width: 11px; height: 11px; flex-shrink: 0; stroke-width: 2.3; color: currentColor; }
+  #hm-ver-hint.has-upd {
+    background: rgba(var(--accent-rgb), .16); border-color: rgba(var(--accent-rgb), .42);
+    color: var(--accent); font-weight: 700;
+  }
+  #hm-ver-hint.has-upd svg { color: currentColor; }
+  html[data-theme="dark"] #hm-ver-hint,
+  html[data-theme="gruvbox"] #hm-ver-hint,
+  html[data-theme="nord"] #hm-ver-hint,
+  html[data-theme="dracula"] #hm-ver-hint,
+  html[data-theme="glass-dark"] #hm-ver-hint {
+    background: rgba(255,255,255,.07); border-color: rgba(255,255,255,.13); color: var(--text-2);
+  }
+  html[data-theme="glass-light"] #hm-ver-hint {
+    background: rgba(255,255,255,.86); border-color: rgba(15,23,42,.12); color: #334155;
+  }
+  html[data-theme="glass-light"] #hm-ver-hint.has-upd {
+    background: rgba(var(--accent-rgb), .14); border-color: rgba(var(--accent-rgb), .42); color: #15803d;
+  }
+  html[data-theme="light"] #hm-ver-hint.has-upd { color: #15803d; }
+  html[data-theme="brutal"] #hm-update {
+    border: 1.5px solid #14131a; border-radius: 8px; background: var(--surface-2);
+    box-shadow: 2px 2px 0 0 #14131a;
+  }
+  html[data-theme="brutal"] #hm-update:hover {
+    background: var(--surface); transform: translate(-1px, -1px); box-shadow: 3px 3px 0 0 #14131a;
+  }
+  html[data-theme="brutal"] #hm-ver-hint {
+    border: 1px solid #14131a; border-radius: 5px; background: var(--surface); color: #14131a;
+  }
+  html[data-theme="brutal"] #hm-ver-hint.has-upd {
+    background: #ffe3d6; color: #9a3412; border-color: #14131a;
   }
   @keyframes hmenuPopIn {
     from { opacity: 0; transform: translateY(-5px) scale(.98); }
@@ -395,6 +461,21 @@
   html[data-theme="glass-dark"] .mask.ap-mask { background: rgba(0, 0, 0, .54); }
   html[data-theme="glass-light"] .mask.ap-mask { background: rgba(30, 41, 59, .22); }
   html[data-theme="brutal"] .mask.ap-mask { background: rgba(20, 19, 26, .42); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  /* 独立更新窗弹出时覆盖主窗体的毛玻璃遮罩（不用 .mask 类名，避免干扰 ESC / 弹窗计数） */
+  .upd-backdrop {
+    position: fixed; inset: 0; z-index: 95; display: none;
+    background: rgba(15, 23, 42, .34);
+    backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
+    opacity: 0; transition: opacity .16s ease;
+  }
+  .upd-backdrop.show { display: block; opacity: 1; }
+  html[data-theme="dark"] .upd-backdrop,
+  html[data-theme="gruvbox"] .upd-backdrop,
+  html[data-theme="nord"] .upd-backdrop,
+  html[data-theme="dracula"] .upd-backdrop,
+  html[data-theme="glass-dark"] .upd-backdrop { background: rgba(0, 0, 0, .54); }
+  html[data-theme="glass-light"] .upd-backdrop { background: rgba(30, 41, 59, .24); }
+  html[data-theme="brutal"] .upd-backdrop { background: rgba(20, 19, 26, .42); backdrop-filter: none; -webkit-backdrop-filter: none; }
 
   :root {
     --ap-bg: #ffffff;
@@ -701,6 +782,14 @@
   .z-row + .z-row { margin-top: 7px; padding-top: 7px; border-top: 1px dashed var(--border-subtle); }
   .z-label { font-size: 11px; color: var(--text-3); flex: none; width: 68px; }
   .z-text { flex: 1 1 320px; min-width: 0; }
+  /* ZCode 单行高信噪比状态条：信息单行省略 + 末尾 ? 承载操作说明 */
+  .z-row.z-compact { flex-wrap: nowrap; gap: 8px; }
+  .z-row.z-compact .z-label { width: auto; white-space: nowrap; font-weight: 600; }
+  .z-row.z-compact .z-sep { width: 1px; height: 11px; background: var(--border-strong); opacity: .55; flex: none; }
+  .z-row.z-compact .z-text { flex: 1 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.45; }
+  .z-row.z-compact .z-key { color: var(--text); font-weight: 600; }
+  .z-row.z-compact .z-dim { color: var(--text-3); }
+  .z-row.z-compact .set-tip { margin-left: auto; }
   /* 10Router 状态条分两行 */
   .sec-status { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--text-3); }
   .sec-status.on { color: var(--ok); border-color: rgba(var(--accent-rgb), .45); }
@@ -837,19 +926,24 @@
   html[data-theme="glass-light"] .free-acc-row { background: rgba(255, 255, 255, .74); border-color: rgba(15, 23, 42, .13); box-shadow: 0 1px 2px rgba(15, 23, 42, .05), 0 2px 8px -3px rgba(15, 23, 42, .10); }
   html[data-theme="glass-dark"] .free-acc-row { background: rgba(255, 255, 255, .05); border-color: rgba(255, 255, 255, .14); box-shadow: 0 1px 3px rgba(0, 0, 0, .28); }
   html[data-theme="brutal"] .free-acc-row { background: #fffaf0; border: 1.5px solid #14131a; box-shadow: 2px 2px 0 0 #14131a; }
-  .free-acc-list.is-multi .free-acc-row { padding: 5px 7px; gap: 3px; }
+  /* 3+ 账号双列等宽紧凑网格（奇数末项不跨列，与首行保持等宽）：每张子卡收紧为 2 行对齐，
+     空间充足时余额与状态/会话同行两端对齐（悬停 title 保留完整备注名、连签与到期明细） */
+  .free-acc-list.is-multi .free-acc-row { padding: 5px 8px; gap: 3px; }
   .free-acc-list.is-multi .free-acc-top { gap: 4px; min-height: 22px; }
   .free-acc-list.is-multi .free-acc-name { font-size: 12px; }
   .free-acc-list.is-multi .free-acc-time { display: none; }
   .free-acc-list.is-multi .free-acc-actions { gap: 2px; }
   .free-acc-list.is-multi .free-acc-actions .icon-btn { width: 22px; height: 22px; }
   .free-acc-list.is-multi .free-acc-actions .icon-btn svg { width: 12px; height: 12px; }
-  .free-acc-list.is-multi .free-acc-meta { padding-left: 11px; gap: 3px; flex-wrap: wrap; }
+  .free-acc-list.is-multi .free-acc-meta { padding-left: 12px; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 3px 4px; }
+  .free-acc-list.is-multi .free-acc-metric { flex: 0 0 auto; }
+  .free-acc-list.is-multi .free-acc-badges { margin-left: auto; width: auto; justify-content: flex-end; gap: 3px; flex-wrap: nowrap; min-width: 0; }
   .free-acc-list.is-multi .free-acc-meta .pill { height: 18px; padding: 0 5px; font-size: 10px; line-height: 16px; }
   .free-acc-list.is-multi .free-acc-detail { display: none; }
   .free-acc-list.is-multi .free-acc-risk { margin-left: 0; font-size: 10.5px; }
   .free-acc-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 24px; min-width: 0; }
   .free-acc-id { min-width: 0; display: flex; align-items: center; gap: 6px; flex: 1 1 auto; }
+  .free-acc-id .dot { flex: none; }
   .free-acc-name { font-weight: 600; font-size: 12.5px; line-height: 1.25; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; transition: color .15s; }
   .free-acc-name:hover { color: var(--text); }
   .free-acc-actions { display: flex; align-items: center; gap: 4px; flex: none; }
@@ -1049,11 +1143,32 @@
   .val { color: var(--text); font-variant-numeric: tabular-nums; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .val.warn { color: #f53f3f; font-weight: 600; }
 
-  .credit-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 6px; font-size: 12px; }
-  .credit { display: inline-flex; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; }
+  .credit-line { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; font-size: 12px; min-width: 0; }
+  .credit { display: inline-flex; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; white-space: nowrap; flex-shrink: 0; }
+  .credit.dim { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .credit b { font-weight: 700; }
-  .credit svg { width: 13px; height: 13px; color: rgb(var(--accent-rgb)); }
+  .credit svg { width: 13px; height: 13px; color: rgb(var(--accent-rgb)); flex-shrink: 0; }
   .credit.pending b { color: var(--text-3); }
+  .credit-segs { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin: 0 0 6px; min-width: 0; }
+  .credit-seg { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; height: 20px; padding: 0 7px; border-radius: 999px; font-size: 11px; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--text-2); background: color-mix(in srgb, var(--tertiary) 80%, transparent); border: 1px solid var(--border-subtle); }
+  .credit-seg .cs-dot { width: 6px; height: 6px; border-radius: 50%; flex: none; background: var(--seg-c, var(--ok)); }
+  .credit-seg .cs-name { color: var(--text-2); font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
+  .credit-seg .cs-val { color: var(--text); font-weight: 600; }
+  .credit-seg .cs-val i { font-style: normal; color: var(--text-3); font-weight: 400; }
+  .credit-seg .cs-exp { color: var(--text-3); font-size: 10px; }
+  .credit-seg.is-zero { background: transparent; border-style: dashed; border-color: var(--border); }
+  .credit-seg.is-zero .cs-dot { background: var(--text-3); opacity: .55; }
+  .credit-seg.is-zero .cs-name, .credit-seg.is-zero .cs-val { color: var(--text-3); font-weight: 400; }
+  .credit-seg.is-checkin .cs-dot { background: var(--ok); }
+  .credit-seg.is-checkin:not(.is-zero) { border-color: color-mix(in srgb, var(--ok) 35%, transparent); background: color-mix(in srgb, var(--ok) 9%, transparent); }
+  html[data-theme="dark"] .credit-seg,
+  html[data-theme="gruvbox"] .credit-seg,
+  html[data-theme="nord"] .credit-seg,
+  html[data-theme="dracula"] .credit-seg { background: color-mix(in srgb, var(--hover) 95%, transparent); border-color: var(--border); }
+  html[data-theme="glass-light"] .credit-seg { background: rgba(255, 255, 255, .64); border-color: rgba(15, 23, 42, .11); }
+  html[data-theme="glass-dark"] .credit-seg { background: rgba(255, 255, 255, .06); border-color: rgba(255, 255, 255, .12); }
+  html[data-theme="brutal"] .credit-seg { background: #fffaf0; border: 1.5px solid #14131a; border-radius: 6px; }
+  html[data-theme="brutal"] .credit-seg.is-zero { background: transparent; border-style: dashed; border-color: rgba(20, 19, 26, .45); }
   .seg.pending-ghost { background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--text-3) 30%, transparent) 0 6px, transparent 6px 10px); }
   .dim { color: var(--text-3); }
   .claim-plan { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid var(--ap-card-border); border-radius: 12px; background: var(--ap-card-bg); }
@@ -1062,10 +1177,11 @@
   html[data-theme="brutal"] .claim-plan { border: 1.5px solid #14131a; border-radius: 8px; }
   #cap-holder { margin-top: 10px; min-height: 0; }
   #cap-btn { margin-top: 10px; }
-  .bar { display: flex; gap: 2px; width: 100%; height: 5px; background: color-mix(in srgb, var(--tertiary) 80%, transparent); border-radius: 3px; overflow: hidden; }
-  .seg { display: block; height: 5px; min-width: 3px; background: var(--ok); opacity: var(--a, 1); transition: filter .15s; }
+  .bar { display: flex; gap: 2px; width: 100%; height: 6px; background: color-mix(in srgb, var(--text-3) 16%, transparent); border-radius: 999px; overflow: hidden; }
+  .seg { display: block; height: 100%; min-width: 3px; background: var(--seg-c, var(--ok)); opacity: var(--a, 1); transition: filter .15s; }
   .seg.used { background: color-mix(in srgb, var(--text-3) 35%, transparent); }
   .seg:hover { filter: brightness(1.12); }
+  html[data-theme="brutal"] .bar { border-radius: 4px; border: 1px solid #14131a; height: 7px; }
   .msg { margin-top: 7px; font-size: 11px; color: var(--text-3); line-height: 1.5; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .msg.err { color: var(--err); }
   .empty { grid-column: 1 / -1; text-align: center; color: var(--text-3); padding: 42px 12px; font-size: 13px; line-height: 1.9; }
@@ -1538,7 +1654,16 @@
   .st-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 600; padding: 2.5px 8.5px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text-2); white-space: nowrap; }
   .st-chip.on { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 42%, transparent); background: color-mix(in srgb, var(--ok) 11%, transparent); }
   /* ── 自动领取 / 定时计划 / 推送与同步 / 本地接口 统一模态布局（ap-modal + 紧凑网格 + 高对比校准） ── */
-  #m-zac .modal { width: min(540px, calc(100vw - 24px)); }
+  /* 多通道 Webhook 列表 */
+.notify-ch-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; }
+.notify-ch-list { display: flex; flex-direction: column; gap: 8px; max-height: 280px; overflow-y: auto; padding-right: 2px; margin-top: 6px; }
+.notify-ch-card { border: 1px solid var(--border-subtle); border-radius: 10px; padding: 10px; background: var(--bg-soft, var(--tertiary)); display: flex; flex-direction: column; gap: 6px; }
+.notify-ch-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.notify-ch-empty { border: 1px dashed var(--border-subtle); border-radius: 10px; padding: 12px; text-align: center; font-size: 12px; color: var(--text-2); }
+#m-notify .modal { width: min(620px, calc(100vw - 24px)); }
+#m-zac .modal { width: min(540px, calc(100vw - 24px)); }
+  #m-zac .zac-notify-card { padding: 10px 14px; }
+  #m-zac .zac-notify-meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
   #m-xhx-plan .modal, #m-free-settings .modal, #m-zgw .modal { width: min(460px, calc(100vw - 24px)); }
   #m-trsync .modal { width: min(480px, calc(100vw - 24px)); }
   #m-mgw .modal, #m-tgw .modal { width: min(490px, calc(100vw - 24px)); }
@@ -1547,12 +1672,65 @@
   #m-export .modal { width: min(440px, calc(100vw - 24px)); }
   #m-pass .modal { width: min(400px, calc(100vw - 24px)); }
   #m-update .modal { width: min(420px, calc(100vw - 24px)); }
+  :where(#m-update) .hint { color: var(--text-2); line-height: 1.65; }
+  #m-update .meter { height: 6px; border-radius: 999px; background: var(--tertiary); }
+  #m-update .meter span { border-radius: 999px; }
+  html[data-theme="glass-light"] #m-update .meter { background: rgba(15, 23, 42, .11); }
+  html[data-theme="glass-dark"] #m-update .meter { background: rgba(255, 255, 255, .14); }
+  html[data-theme="brutal"] #m-update .meter { background: #ffedcf; border: 1.5px solid #14131a; }
   #m-free-notice .modal { width: min(500px, calc(100vw - 24px)); }
   #m-10r .modal { width: min(540px, calc(100vw - 24px)); }
   #m-ac-note .modal, #m-xhx-act .modal { width: min(520px, calc(100vw - 24px)); }
   #m-my-invite .modal { width: min(480px, calc(100vw - 24px)); }
   #m-ac-invite-cfg .modal { width: min(440px, calc(100vw - 24px)); }
   #m-client-dirs .modal { width: min(560px, calc(100vw - 24px)); }
+  #m-auto-checkin-prods .modal { width: min(520px, calc(100vw - 24px)); }
+  .acp-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 12px 0 10px; padding: 7px 10px; border-radius: 10px; border: 1px solid var(--ap-card-border); background: var(--ap-card-bg); }
+  .acp-stat { font-size: 12px; font-weight: 650; color: var(--text); white-space: nowrap; }
+  .acp-state { font-size: 11px; color: var(--text-3); margin-right: auto; white-space: nowrap; }
+  .acp-acts { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+  .acp-acts .btn { padding: 4px 9px; font-size: 11.5px; border-radius: 8px; }
+  .acp-sec + .acp-sec { margin-top: 10px; }
+  .acp-sec-title { font-size: 11px; font-weight: 650; color: var(--text-3); letter-spacing: .02em; margin: 0 0 6px 2px; }
+  .acp-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+  .acp-pill { display: flex; align-items: center; gap: 7px; min-width: 0; padding: 7px 9px; border-radius: 10px; border: 1px solid var(--ap-card-border); background: var(--surface); color: var(--text-2); font-size: 12px; font-weight: 550; text-align: left; cursor: pointer; font-family: inherit; transition: border-color .14s, background .14s, color .14s, opacity .14s; }
+  .acp-pill:hover { border-color: var(--border-strong); color: var(--text); }
+  .acp-pill.on { border-color: color-mix(in srgb, var(--ok) 45%, transparent); background: color-mix(in srgb, var(--ok) 11%, var(--surface)); color: var(--text); font-weight: 650; }
+  .acp-pill:not(.on) { opacity: .66; }
+  .acp-pill:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .acp-ico { width: 16px; height: 16px; border-radius: 4px; flex: none; object-fit: contain; }
+  .acp-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-3); flex: none; margin: 0 4px; }
+  .acp-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .acp-chk { width: 15px; height: 15px; border-radius: 50%; border: 1px solid var(--border-strong); display: inline-flex; align-items: center; justify-content: center; flex: none; font-size: 10px; line-height: 1; color: transparent; background: transparent; }
+  .acp-pill.on .acp-chk { background: var(--ok); border-color: var(--ok); color: #fff; }
+  .acp-warn { color: var(--warn); }
+  html[data-theme="dark"] .acp-pill,
+  html[data-theme="gruvbox"] .acp-pill,
+  html[data-theme="nord"] .acp-pill,
+  html[data-theme="dracula"] .acp-pill { background: rgba(255, 255, 255, .05); border-color: rgba(255, 255, 255, .12); }
+  html[data-theme="dark"] .acp-pill.on,
+  html[data-theme="gruvbox"] .acp-pill.on,
+  html[data-theme="nord"] .acp-pill.on,
+  html[data-theme="dracula"] .acp-pill.on { background: color-mix(in srgb, var(--ok) 15%, rgba(255, 255, 255, .04)); border-color: color-mix(in srgb, var(--ok) 48%, transparent); }
+  html[data-theme="glass-light"] .acp-bar { background: rgba(255, 255, 255, .66); border-color: rgba(15, 23, 42, .11); }
+  html[data-theme="glass-light"] .acp-pill { background: rgba(255, 255, 255, .78); border-color: rgba(15, 23, 42, .14); color: #334155; }
+  html[data-theme="glass-light"] .acp-pill.on { background: rgba(22, 163, 74, .12); border-color: rgba(22, 163, 74, .45); color: #0f172a; }
+  html[data-theme="glass-light"] .acp-sec-title,
+  html[data-theme="glass-light"] .acp-state { color: #475569; }
+  html[data-theme="glass-dark"] .acp-bar { background: rgba(255, 255, 255, .06); border-color: rgba(255, 255, 255, .14); }
+  html[data-theme="glass-dark"] .acp-pill { background: rgba(255, 255, 255, .07); border-color: rgba(255, 255, 255, .16); color: rgba(241, 245, 249, .82); }
+  html[data-theme="glass-dark"] .acp-pill.on { background: rgba(46, 229, 157, .15); border-color: rgba(46, 229, 157, .46); color: #f8fafc; }
+  html[data-theme="glass-dark"] .acp-pill.on .acp-chk { background: #10b981; border-color: #10b981; color: #052e16; }
+  html[data-theme="glass-dark"] .acp-sec-title,
+  html[data-theme="glass-dark"] .acp-state { color: rgba(226, 232, 240, .72); }
+  html[data-theme="brutal"] .acp-bar { border: 1.5px solid #14131a; border-radius: 8px; background: #fffdf7; }
+  html[data-theme="brutal"] .acp-pill { border: 1.5px solid #14131a; border-radius: 8px; background: #fffdf7; color: #14131a; }
+  html[data-theme="brutal"] .acp-pill.on { background: #d5f5e7; border-color: #14131a; box-shadow: 2px 2px 0 0 #14131a; color: #14131a; }
+  html[data-theme="brutal"] .acp-pill:not(.on) { opacity: .6; }
+  html[data-theme="brutal"] .acp-pill.on .acp-chk { background: #0fae7a; border-color: #14131a; color: #14131a; }
+  @media (max-width: 460px) {
+    .acp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
   .ap-modal .input.mono::placeholder { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; }
   .pm-card-sec { font-size: 12px; line-height: 1.68; color: var(--text-2); }
   .pm-card-sec b { display: block; color: var(--text); font-size: 12.5px; margin-bottom: 2px; }
@@ -1614,7 +1792,8 @@
   html[data-theme="glass-light"] .pm-invite-row { background: rgba(255, 255, 255, .68); border-color: rgba(15, 23, 42, .11); }
   html[data-theme="glass-light"] .ap-modal .st-chip { color: #334155; border-color: rgba(15, 23, 42, .18); background: rgba(255, 255, 255, .68); }
   html[data-theme="glass-light"] .ap-modal .st-chip.on { color: #15803d; border-color: rgba(22, 163, 74, .42); background: rgba(22, 163, 74, .12); }
-  html[data-theme="glass-light"] .ap-modal .set-tip { color: #334155; border-color: rgba(15, 23, 42, .22); background: rgba(255, 255, 255, .8); }
+  html[data-theme="glass-light"] .ap-modal .set-tip,
+  html[data-theme="glass-light"] .notice .set-tip { color: #334155; border-color: rgba(15, 23, 42, .22); background: rgba(255, 255, 255, .8); }
   html[data-theme="glass-light"] .ap-modal input[type="checkbox"].tz:not(:checked) { background: rgba(15, 23, 42, .22); }
   html[data-theme="glass-dark"] .pm-card,
   html[data-theme="glass-dark"] .pm-url { background: rgba(255, 255, 255, .06); border-color: rgba(255, 255, 255, .14); }
@@ -1635,13 +1814,15 @@
   html[data-theme="glass-dark"] .pm-invite-row { background: rgba(255, 255, 255, .06); border-color: rgba(255, 255, 255, .14); }
   html[data-theme="glass-dark"] .ap-modal .st-chip { color: rgba(241, 245, 249, .86); border-color: rgba(255, 255, 255, .22); background: rgba(255, 255, 255, .08); }
   html[data-theme="glass-dark"] .ap-modal .st-chip.on { color: #5eead4; border-color: rgba(46, 229, 157, .42); background: rgba(46, 229, 157, .15); }
-  html[data-theme="glass-dark"] .ap-modal .set-tip { color: rgba(241, 245, 249, .86); border-color: rgba(255, 255, 255, .26); background: rgba(255, 255, 255, .10); }
+  html[data-theme="glass-dark"] .ap-modal .set-tip,
+  html[data-theme="glass-dark"] .notice .set-tip { color: rgba(241, 245, 249, .86); border-color: rgba(255, 255, 255, .26); background: rgba(255, 255, 255, .10); }
   html[data-theme="glass-dark"] .ap-modal input[type="checkbox"].tz:not(:checked) { background: rgba(255, 255, 255, .22); }
   html[data-theme="brutal"] .pm-card,
   html[data-theme="brutal"] .pm-url { border: 1.5px solid #14131a; border-radius: 8px; }
   html[data-theme="brutal"] .pm-sources .check { border: 1.5px solid #14131a; border-radius: 6px; background: #fffdf7; }
   html[data-theme="brutal"] .ap-modal .st-chip { border: 1.5px solid #14131a; }
   html[data-theme="brutal"] .pm-invite-row { border: 1.5px solid #14131a; border-radius: 8px; }
+  html[data-theme="brutal"] .notice .set-tip { border: 1.5px solid #14131a; color: #14131a; background: #fffdf7; }
   @media (max-width: 460px) {
     .pm-grid-2, .pm-sources { grid-template-columns: minmax(0, 1fr); }
     .pm-card-foot { flex-wrap: wrap; }
@@ -2190,9 +2371,71 @@
   html[data-theme="brutal"] .prodcard:hover { transform: translate(-1px, -1px); box-shadow: var(--shadow-float); }
   html[data-theme="brutal"] .btn, html[data-theme="brutal"] .icon-btn { border-radius: 8px; }
   html[data-theme="brutal"] .nav button { border-radius: 8px; }
+  /* ── 桌面壳自定义标题栏（仅 Electron desktop-titlebar 模式启用；普通浏览器零影响） ── */
+  .app-titlebar { display: none; }
+  html.desktop-titlebar .app-titlebar {
+    position: fixed; top: 0; left: 0; right: 0; height: 32px; z-index: 40;
+    display: flex; align-items: center; gap: 6px;
+    padding: 0 144px 0 14px;
+    user-select: none; -webkit-user-select: none;
+    -webkit-app-region: drag;
+    background: transparent;
+    border-bottom: 1px solid transparent;
+    transition: background .16s ease, border-color .16s ease;
+  }
+  html.desktop-titlebar.tb-inset .app-titlebar { padding-left: 78px; padding-right: 16px; }
+  html.desktop-titlebar .app-titlebar.is-scrolled {
+    background: var(--menu-bg);
+    backdrop-filter: blur(14px) saturate(1.3); -webkit-backdrop-filter: blur(14px) saturate(1.3);
+    border-bottom-color: var(--border-subtle);
+  }
+  html.desktop-titlebar[data-theme="brutal"] .app-titlebar.is-scrolled {
+    background: var(--bg);
+    backdrop-filter: none; -webkit-backdrop-filter: none;
+    border-bottom: 2px solid #14131a;
+  }
+  .app-titlebar-brand {
+    display: inline-flex; align-items: center; gap: 6px; min-width: 0;
+    pointer-events: none;
+  }
+  .app-titlebar-ico { width: 14px; height: 14px; display: block; flex-shrink: 0; opacity: .76; transition: opacity .16s ease; }
+  .app-titlebar-title {
+    font-family: "Avenir Next", Avenir, "Segoe UI Variable Display", "Segoe UI", sans-serif;
+    font-size: 11.5px; font-weight: 600; letter-spacing: .01em; line-height: 1;
+    color: var(--text-3); opacity: .78; white-space: nowrap;
+    transition: color .16s ease, opacity .16s ease;
+  }
+  html.desktop-titlebar .app-titlebar.is-scrolled .app-titlebar-ico,
+  html.desktop-titlebar .app-titlebar.is-scrolled .app-titlebar-title {
+    color: var(--text-2); opacity: 1;
+  }
+  /* 桌面主窗顶部留出 32px 原生拖拽/按钮安全区 + 10px 呼吸感，与下方工具栏图标完全错开 */
+  html.desktop-titlebar .wrap { padding-top: 42px; }
+  html.desktop-titlebar .mask { padding-top: 40px; }
+  html.desktop-titlebar button,
+  html.desktop-titlebar a,
+  html.desktop-titlebar input,
+  html.desktop-titlebar select,
+  html.desktop-titlebar textarea,
+  html.desktop-titlebar .hmenu,
+  html.desktop-titlebar .hmenu-pop,
+  html.desktop-titlebar .head-setpop,
+  html.desktop-titlebar .setpop,
+  html.desktop-titlebar .modal,
+  html.desktop-titlebar .mask,
+  html.desktop-titlebar .upd-backdrop {
+    -webkit-app-region: no-drag;
+  }
 </style>
 </head>
 <body data-view="dash">
+<!-- 桌面壳自定义标题栏（普通浏览器模式下 display:none） -->
+<div class="app-titlebar" id="app-titlebar" aria-hidden="true">
+  <span class="app-titlebar-brand">
+    <img class="app-titlebar-ico" alt="" src="data:image/svg+xml;base64,PHN2ZyBjbGFzcz0iaWNvbiIgdmlld0JveD0iMCAwIDEwMjQgMTAyNCIgdmVyc2lvbj0iMS4xIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMDI0IiBoZWlnaHQ9IjEwMjQiPjxwYXRoIGQ9Ik0zNzIuNDggMTM4LjY2NjY2N0ExMjggMTI4IDAgMCAwIDI5OC42NjY2NjcgMTAxLjU0NjY2N2ExMTcuNzYgMTE3Ljc2IDAgMCAwLTYyLjA4IDAgMTAuODggMTAuODggMCAwIDAtNS4xMiAxNi44NTMzMzNsNzEuMjUzMzMzIDkxLjUyLTgxLjI4IDI4LjM3MzMzM2ExMC42NjY2NjcgMTAuNjY2NjY3IDAgMCAwLTIuMzQ2NjY3IDE4Ljk4NjY2NyAyNDIuNTYgMjQyLjU2IDAgMCAwIDY5Ljc2IDMyLjg1MzMzMyAyNzMuNzA2NjY3IDI3My43MDY2NjcgMCAwIDAgNTYuOTYgOC4zMnoiIGZpbGw9IiNGRjhBMTQiPjwvcGF0aD48cGF0aCBkPSJNMjQ1Ljc2IDEzOC4wMjY2NjdhMTMwLjk4NjY2NyAxMzAuOTg2NjY3IDAgMCAxIDUyLjA1MzMzMyAyLjEzMzMzM0ExNDguMDUzMzMzIDE0OC4wNTMzMzMgMCAwIDEgMzY2LjcyIDE3MC42NjY2NjdsNS43Ni0zMi44NTMzMzRBMTI4IDEyOCAwIDAgMCAyOTguNjY2NjY3IDEwMS41NDY2NjdhMTE3Ljk3MzMzMyAxMTcuOTczMzMzIDAgMCAwLTYyLjA4IDAgMTAuODggMTAuODggMCAwIDAtNS4xMiAxNi44NTMzMzN6IiBmaWxsPSIjRkZBQTU0Ij48L3BhdGg+PHBhdGggZD0iTTIzNC42NjY2NjcgOTcwLjY2NjY2N2EyNzcuMzMzMzMzIDMyIDAgMSAwIDU1NC42NjY2NjYgMCAyNzcuMzMzMzMzIDMyIDAgMSAwLTU1NC42NjY2NjYgMFoiIGZpbGw9IiM0NTQxM0MiIG9wYWNpdHk9Ii4xNSI+PC9wYXRoPjxwYXRoIGQ9Ik02MjAuMzczMzMzIDQ2MC41ODY2NjdzMTUxLjA0LTkwLjY2NjY2NyAxODEuMzMzMzM0LTc0LjY2NjY2Ny0xMi41ODY2NjcgMTc0LjI5MzMzMy0xMDYuNjY2NjY3IDIxMy4zMzMzMzMtNzQuNjY2NjY3LTEzOC42NjY2NjctNzQuNjY2NjY3LTEzOC42NjY2NjZ6IiBmaWxsPSIjRkZFNTAwIj48L3BhdGg+PHBhdGggZD0iTTYyMC4zNzMzMzMgNTEzLjkyczE1MS4wNC05MC42NjY2NjcgMTgxLjMzMzMzNC03NC42NjY2NjdhMTQuNzIgMTQuNzIgMCAwIDEgNS4zMzMzMzMgNS45NzMzMzRjNi44MjY2NjctMjkuODY2NjY3IDUuMzMzMzMzLTUzLjU0NjY2Ny01LjMzMzMzMy01OS4zMDY2NjctMzAuMjkzMzMzLTE2LTE4MS4zMzMzMzMgNzQuNjY2NjY3LTE4MS4zMzMzMzQgNzQuNjY2NjY3YTM4Ni45ODY2NjcgMzg2Ljk4NjY2NyAwIDAgMCAwIDYxLjg2NjY2NmMtMC40MjY2NjctNS4zMzMzMzMgMC04LjUzMzMzMyAwLTguNTMzMzMzeiIgZmlsbD0iI0ZGRjQ4QyI+PC9wYXRoPjxwYXRoIGQ9Ik00MDMuNjI2NjY3IDQ2MC41ODY2NjdzLTE1MS4wNC05MC42NjY2NjctMTgxLjMzMzMzNC03NC42NjY2NjcgMTIuMzczMzMzIDE3NC4yOTMzMzMgMTA2LjY2NjY2NyAyMTMuMzMzMzMzIDc0LjY2NjY2Ny0xMzguNjY2NjY3IDc0LjY2NjY2Ny0xMzguNjY2NjY2eiIgZmlsbD0iI0ZGRTUwMCI+PC9wYXRoPjxwYXRoIGQ9Ik0yMjIuMjkzMzMzIDQzOS4yNTMzMzNjMzAuMjkzMzMzLTE2IDE4MS4zMzMzMzMgNzQuNjY2NjY3IDE4MS4zMzMzMzQgNzQuNjY2NjY3djguNTMzMzMzYTM3My41NDY2NjcgMzczLjU0NjY2NyAwIDAgMCAwLTYxLjg2NjY2NnMtMTUxLjA0LTkwLjY2NjY2Ny0xODEuMzMzMzM0LTc0LjY2NjY2N2MtMTAuNjY2NjY3IDUuNzYtMTIuMTYgMjkuNDQtNS4zMzMzMzMgNTkuMzA2NjY3YTEzLjQ0IDEzLjQ0IDAgMCAxIDUuMzMzMzMzLTUuOTczMzM0eiIgZmlsbD0iI0ZGRjQ4QyI+PC9wYXRoPjxwYXRoIGQ9Ik0yODggNjUwLjY2NjY2N2EyNjYuNjY2NjY3IDIyNCA5MCAxIDAgNDQ4IDAgMjY2LjY2NjY2NyAyMjQgOTAgMSAwLTQ0OCAwWiIgZmlsbD0iI0ZGRTUwMCI+PC9wYXRoPjxwYXRoIGQ9Ik02ODAuMTA2NjY3IDQ3NC4yNGEyMjQgMjI0IDAgMCAxLTMzNi4yMTMzMzQgMEEyMTAuNTYgMjEwLjU2IDAgMCAxIDUxMiAzODRhMjEwLjU2IDIxMC41NiAwIDAgMSAxNjguMTA2NjY3IDkwLjI0eiIgZmlsbD0iI0VCQ0IwMCI+PC9wYXRoPjxwYXRoIGQ9Ik01MTIgMjY2LjY2NjY2N20tMjI0IDBhMjI0IDIyNCAwIDEgMCA0NDggMCAyMjQgMjI0IDAgMSAwLTQ0OCAwWiIgZmlsbD0iI0ZGRTUwMCI+PC9wYXRoPjxwYXRoIGQ9Ik01MTIgMTAxLjk3MzMzM2EyMjQuMjEzMzMzIDIyNC4yMTMzMzMgMCAwIDEgMjIxLjg2NjY2NyAxOTQuMzQ2NjY3IDIyNCAyMjQgMCAxIDAtNDQzLjczMzMzNCAwQTIyMy43ODY2NjcgMjIzLjc4NjY2NyAwIDAgMSA1MTIgMTAxLjk3MzMzM3oiIGZpbGw9IiNGRkY0OEMiPjwvcGF0aD48cGF0aCBkPSJNODMzLjQ5MzMzMyA1OTguODI2NjY3bC03MC40IDcwLjRhMTguMzQ2NjY3IDE4LjM0NjY2NyAwIDAgMS0yNS44MTMzMzMgMEw2NDQuMDUzMzMzIDU3NkExOC4zNDY2NjcgMTguMzQ2NjY3IDAgMCAwIDYxOC42NjY2NjcgNTc2bC05My4wMTMzMzQgOTMuMjI2NjY3YTE4Ljc3MzMzMyAxOC43NzMzMzMgMCAwIDEtMjYuMDI2NjY2IDBMNDA1LjMzMzMzMyA1NzZhMTguMTMzMzMzIDE4LjEzMzMzMyAwIDAgMC0yNS44MTMzMzMgMGwtOTMuMjI2NjY3IDkzLjIyNjY2N2ExOC4zNDY2NjcgMTguMzQ2NjY3IDAgMCAxLTI1LjgxMzMzMyAwbC03MC40LTcwLjRhOS4xNzMzMzMgOS4xNzMzMzMgMCAwIDAtMTUuNzg2NjY3IDYuODI2NjY2QzE4OS44NjY2NjcgODQxLjgxMzMzMyAzMzQuOTMzMzMzIDk2MCA1MTIgOTYwczMyMi4xMzMzMzMtMTE4LjE4NjY2NyAzMzcuMjgtMzU0LjM0NjY2N2E5LjE3MzMzMyA5LjE3MzMzMyAwIDAgMC0xNS43ODY2NjctNi44MjY2NjZ6IiBmaWxsPSIjRjBGMEYwIj48L3BhdGg+PHBhdGggZD0iTTE5MC41MDY2NjcgNjY1LjgxMzMzM2w3MC40IDYxLjIyNjY2N2EyMS4zMzMzMzMgMjEuMzMzMzMzIDAgMCAwIDI1LjgxMzMzMyAwbDkzLjIyNjY2Ny04MS4wNjY2NjdhMjEuMzMzMzMzIDIxLjMzMzMzMyAwIDAgMSAyNS44MTMzMzMgMGw5My4yMjY2NjcgODEuMDY2NjY3YTIxLjMzMzMzMyAyMS4zMzMzMzMgMCAwIDAgMjYuMDI2NjY2IDBsOTMuNjUzMzM0LTgxLjA2NjY2N2EyMS4zMzMzMzMgMjEuMzMzMzMzIDAgMCAxIDI2LjAyNjY2NiAwbDkzLjIyNjY2NyA4MS4wNjY2NjdhMjEuMzMzMzMzIDIxLjMzMzMzMyAwIDAgMCAyNS44MTMzMzMgMGw3MC40LTYxLjIyNjY2N2E5LjgxMzMzMyA5LjgxMzMzMyAwIDAgMSA4LjUzMzMzNC0xLjkyIDUzNi4xMDY2NjcgNTM2LjEwNjY2NyAwIDAgMCA3LjI1MzMzMy01OC4yNCA5LjE3MzMzMyA5LjE3MzMzMyAwIDAgMC0xNS43ODY2NjctNi44MjY2NjZsLTcwLjQgNzAuNGExOC4zNDY2NjcgMTguMzQ2NjY3IDAgMCAxLTI1LjgxMzMzMyAwTDY0NC4wNTMzMzMgNTc2QTE4LjM0NjY2NyAxOC4zNDY2NjcgMCAwIDAgNjE4LjY2NjY2NyA1NzZsLTkzLjAxMzMzNCA5My4yMjY2NjdhMTguNzczMzMzIDE4Ljc3MzMzMyAwIDAgMS0yNi4wMjY2NjYgMEw0MDUuMzMzMzMzIDU3NmExOC4xMzMzMzMgMTguMTMzMzMzIDAgMCAwLTI1LjgxMzMzMyAwbC05My4yMjY2NjcgOTMuMjI2NjY3YTE4LjM0NjY2NyAxOC4zNDY2NjcgMCAwIDEtMjUuODEzMzMzIDBsLTcwLjQtNzAuNGE5LjE3MzMzMyA5LjE3MzMzMyAwIDAgMC0xNS43ODY2NjcgNi44MjY2NjYgNTM3LjE3MzMzMyA1MzcuMTczMzMzIDAgMCAwIDcuMDQgNTguMjQgMTAuMDI2NjY3IDEwLjAyNjY2NyAwIDAgMSA5LjE3MzMzNCAxLjkyeiIgZmlsbD0iI0ZGRkZGRiI+PC9wYXRoPjxwYXRoIGQ9Ik00OTguMTMzMzMzIDE4NC41MzMzMzNtLTI5LjAxMzMzMyAwYTI5LjAxMzMzMyAyOS4wMTMzMzMgMCAxIDAgNTguMDI2NjY3IDAgMjkuMDEzMzMzIDI5LjAxMzMzMyAwIDEgMC01OC4wMjY2NjcgMFoiIGZpbGw9IiM0NTQxM0MiPjwvcGF0aD48cGF0aCBkPSJNNTc2IDI5MC45ODY2NjdjMCAxMS43MzMzMzMtMTUuNzg2NjY3IDIxLjMzMzMzMy0zNC45ODY2NjcgMjEuMzMzMzMzcy0zNS4yLTkuNi0zNS4yLTIxLjMzMzMzMyAxNS43ODY2NjctMjEuMzMzMzMzIDM1LjItMjEuMzMzMzM0IDM0Ljk4NjY2NyA5LjYgMzQuOTg2NjY3IDIxLjMzMzMzNHoiIGZpbGw9IiNGRkY0OEMiPjwvcGF0aD48L3N2Zz4=">
+    <span class="app-titlebar-title">CreditDaddy</span>
+  </span>
+</div>
 <!-- 首次加载态：数据首屏后由 boot 隐藏 -->
 <div id="boot-busy"><div class="lb-card boot"><span class="lb-spin"></span><strong>CreditDaddy</strong></div></div>
 <div class="wrap">
@@ -2240,6 +2483,7 @@
                       <option value="240" data-i18n="每 4 小时">每 4 小时</option>
                       <option value="480" data-i18n="每 8 小时">每 8 小时</option>
                     </select>
+                    <button type="button" class="btn" id="cfg-auto-checkin-prods" title="选择参与全局自动签到的产品线" data-i18n="选择范围">选择范围</button>
                     <input type="checkbox" class="tz" id="cfg-auto-checkin" title="开启自动签到">
                   </div>
                 </div>
@@ -2349,6 +2593,18 @@
                     <button type="button" class="btn" id="cfg-client-dirs-open" data-i18n="配置安装目录">配置安装目录</button>
                   </div>
                 </div>
+                <div class="set-row" id="cfg-notify-field">
+                  <div class="set-row-main">
+                    <div class="set-row-head">
+                      <span class="set-row-lbl" data-i18n="消息通知">消息通知</span>
+                      <span class="znet-badge none" id="notify-badge" data-i18n="未配置">未配置</span>
+                    </div>
+                    <div class="set-row-sub" id="notify-summary-short" data-i18n="Webhook · 飞书 / 钉钉 / 企业微信 / ntfy / 通用">Webhook · 飞书 / 钉钉 / 企业微信 / ntfy / 通用</div>
+                  </div>
+                  <div class="set-row-ctrl">
+                    <button type="button" class="btn" id="notify-open" data-i18n="配置通知">配置通知</button>
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -2408,8 +2664,6 @@
                 </div>
               </div>
             </div>
-        
-            <div class="modal-actions"><button class="btn" data-close>关闭</button></div>
           </div>
         </div>
         
@@ -2819,6 +3073,9 @@
     <div class="modal-actions"><button class="btn" data-close>取消</button><button class="btn primary" id="btn-pass-ok" data-i18n="导入">导入</button></div>
   </div>
 </div>
+
+<!-- 独立更新窗打开时的主窗体遮罩隔离层（由主进程 update:win-open 同步，点击聚焦更新窗并防卡死校对） -->
+<div class="upd-backdrop" id="upd-backdrop" aria-hidden="true"></div>
 
 <!-- 检查更新（桌面版）：状态由主进程 update:state 推送 -->
 <div class="mask ap-mask" id="m-update">
@@ -3291,6 +3548,28 @@
   </div>
 </div>
 
+<!-- 全局自动签到产品线微调（二级子弹窗：仅影响全局自动签到轮次，不影响手动签到与卡片显隐） -->
+<div class="mask ap-mask" id="m-auto-checkin-prods">
+  <div class="modal ap-modal" role="dialog" aria-labelledby="ac-prods-title">
+    <div class="modal-title">
+      <span id="ac-prods-title" data-i18n="全局自动签到范围">全局自动签到范围</span>
+      <button class="close" data-close>✕</button>
+    </div>
+    <div class="hint" data-i18n="仅作用于全局自动签到轮次，不影响手动「立即签到」/「领取全部」或卡片显示。">仅作用于全局自动签到轮次，不影响手动「立即签到」/「领取全部」或卡片显示。</div>
+    <div class="acp-bar">
+      <span class="acp-stat" id="acp-summary"></span>
+      <span class="acp-state" id="acp-state"></span>
+      <div class="acp-acts">
+        <button type="button" class="btn" id="acp-select-all" data-i18n="全选">全选</button>
+        <button type="button" class="btn" id="acp-invert" data-i18n="反选">反选</button>
+        <button type="button" class="btn" id="acp-reset" data-i18n="恢复默认">恢复默认</button>
+      </div>
+    </div>
+    <div id="acp-grid-wrap"></div>
+    <div class="pm-note" data-i18n="ZCode 活动领取、办公小浣熊每日定时各自独立排程，不在此列表；Trae 仅国内版参与签到。">ZCode 活动领取、办公小浣熊每日定时各自独立排程，不在此列表；Trae 仅国内版参与签到。</div>
+  </div>
+</div>
+
 <!-- 网络出口（全局）：方案 C 从「面板设置 → 通用」拆出的二级子弹窗 -->
 <div class="mask ap-mask" id="m-znet">
   <div class="modal ap-modal" role="dialog" aria-labelledby="znet-modal-title">
@@ -3312,6 +3591,41 @@
       <button type="button" class="btn" id="znet-clear" hidden data-i18n="清除代理">清除代理</button>
       <button type="button" class="btn" data-close data-i18n="关闭">关闭</button>
       <button type="button" class="btn primary" id="znet-ok" data-i18n="保存出口">保存出口</button>
+    </div>
+  </div>
+</div>
+
+<!-- 消息通知（通用多通道 Webhook）：可同时开启飞书 / 钉钉 / 企业微信 / ntfy / 自定义 Webhook -->
+<div class="mask ap-mask" id="m-notify">
+  <div class="modal ap-modal" role="dialog" aria-labelledby="notify-modal-title">
+    <div class="modal-title">
+      <span class="znet-head"><span id="notify-modal-title" data-i18n="消息通知（多通道 Webhook）">消息通知（多通道 Webhook）</span><span class="znet-badge none" id="notify-modal-badge" data-i18n="未配置">未配置</span></span>
+      <button class="close" data-close>✕</button>
+    </div>
+    <div class="field" style="margin-bottom:0">
+      <div class="znet-summary" id="notify-summary" data-i18n="当前未配置 Webhook 通知。">当前未配置 Webhook 通知。</div>
+      <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:4px">
+        <label class="check" style="margin:0"><input type="checkbox" id="notify-enabled"> <span data-i18n="启用消息通知">启用消息通知</span></label>
+        <label class="check" style="margin:0"><input type="checkbox" id="notify-daily-enabled"> <span data-i18n="每日定时推送日报">每日定时推送日报</span></label>
+        <input class="input mono" id="notify-daily-time" type="time" value="09:00" style="width:108px">
+      </div>
+      <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:4px">
+        <label class="check" style="margin:0"><input type="checkbox" id="notify-alert-flip"> <span data-i18n="异常状态翻转时即时提醒">异常状态翻转时即时提醒</span></label>
+        <label class="check" style="margin:0"><input type="checkbox" id="notify-mask-account"> <span data-i18n="脱敏账号名与邮箱">脱敏账号名与邮箱</span></label>
+      </div>
+      <div class="notify-ch-head">
+        <label style="margin:0;font-weight:600" data-i18n="推送通道">推送通道</label>
+        <button type="button" class="btn" id="notify-add-ch" data-i18n="+ 添加通道">+ 添加通道</button>
+      </div>
+      <div class="notify-ch-list" id="notify-ch-list"></div>
+      <div class="hint" style="margin-top:6px" data-i18n="可同时开启飞书 / 钉钉 / 企业微信 / ntfy / 自定义 HTTPS Webhook（自动按域名识别格式）。日报会自动排除已隐藏产品线。配置仅保存在本机 settings.json（0600），绝不推送 Cookie / Token。">可同时开启飞书 / 钉钉 / 企业微信 / ntfy / 自定义 HTTPS Webhook（自动按域名识别格式）。日报会自动排除已隐藏产品线。配置仅保存在本机 settings.json（0600），绝不推送 Cookie / Token。</div>
+    </div>
+    <div class="modal-actions" style="flex-wrap:wrap;gap:6px">
+      <span class="hint" id="notify-state" style="margin-right:auto"></span>
+      <button type="button" class="btn" id="notify-test" data-i18n="测试全部">测试全部</button>
+      <button type="button" class="btn" id="notify-send-daily" data-i18n="立即发日报">立即发日报</button>
+      <button type="button" class="btn" data-close data-i18n="关闭">关闭</button>
+      <button type="button" class="btn primary" id="notify-ok" data-i18n="保存通知">保存通知</button>
     </div>
   </div>
 </div>
@@ -3428,7 +3742,16 @@
         </div>
       </div>
     </div>
-    <div class="pm-note" data-i18n="活动包每日 0 点左右刷新，建议时长设 0 或跨过 0 点；需验证码时请在卡片手动领取。">活动包每日 0 点左右刷新，建议时长设 0 或跨过 0 点；需验证码时请在卡片手动领取。</div>
+    <div class="pm-card zac-notify-card">
+      <div class="pm-inline-row">
+        <div class="zac-notify-meta">
+          <span class="pm-card-title" data-i18n="成功领取后推送通知">成功领取后推送通知</span>
+          <span class="pm-status" id="zac-notify-hint"></span>
+        </div>
+        <input type="checkbox" id="zac-daily-notify" class="tz" aria-label="成功领取后推送通知">
+      </div>
+    </div>
+    <div class="pm-note" data-i18n="活动以官方开放时间为准，通常 9 点后开始；需验证码时请在卡片手动领取。">活动以官方开放时间为准，通常 9 点后开始；需验证码时请在卡片手动领取。</div>
   </div>
 </div>
 
@@ -3600,6 +3923,7 @@ const I = {
   grip: svg('<circle cx="9" cy="5" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="9" cy="19" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="19" r="1"/>'),
   chevDown: svg('<path d="M6 9l6 6 6-6"/>'),
   chevRight: svg('<path d="M9 18l6-6-6-6"/>'),
+  arrowRight: svg('<path d="M5 12h14"/><path d="m13 6 6 6-6 6"/>'),
   check: svg('<path d="M20 6L9 17l-5-5"/>'),
   pencil: svg('<path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/>'),
   grid: svg('<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/>'),
@@ -3709,8 +4033,15 @@ state.hidden = (() => {
   return set;
 })();
 const compVisible = (id) => !state.hidden.has(id);
+function syncHiddenCompsToDaemon(list) {
+  try {
+    api('/api/settings', { method: 'PUT', json: { hiddenComponents: Array.isArray(list) ? list : [...state.hidden] } }).catch(() => {});
+  } catch {}
+}
 function saveHiddenComps() {
-  try { localStorage.setItem(HIDDEN_COMP_KEY, JSON.stringify([...state.hidden])); } catch {}
+  const list = [...state.hidden];
+  try { localStorage.setItem(HIDDEN_COMP_KEY, JSON.stringify(list)); } catch {}
+  syncHiddenCompsToDaemon(list);
 }
 
 // ── 排序体系 ──
@@ -4079,6 +4410,16 @@ async function loadSettings() {
     state.trayRendererRecycle = d.trayRendererRecycle !== false;
     // 桌面系统通知开关（缺省 true）
     state.desktopNotify = d.desktopNotify !== false;
+    // 全局自动签到排除列表（缺省 [] = 全部参与）
+    state.autoCheckinExcludedProducts = Array.isArray(d.autoCheckinExcludedProducts) ? d.autoCheckinExcludedProducts : [];
+    // 面板隐藏的产品线同步到服务端（供每日日报严格排除已隐藏产品线）
+    if (d && 'hiddenComponents' in d) {
+      const localHidden = [...state.hidden].sort();
+      const serverHidden = Array.isArray(d.hiddenComponents) ? [...new Set(d.hiddenComponents)].sort() : null;
+      if (!serverHidden || serverHidden.join(',') !== localHidden.join(',')) {
+        syncHiddenCompsToDaemon(localHidden);
+      }
+    }
     // 数据目录（供设置 → 备份与数据展示摘要）
     if (d.dataDir) state.dataDir = d.dataDir;
     // 自定义客户端安装目录（设置→连接与组件入口打开独立弹窗维护，2026-11-30 通用机制）
@@ -4118,17 +4459,49 @@ async function applyDictFromServer() {
 
 document.getElementById('set-locale')?.addEventListener('change', (ev) => setLocale(ev.target.value));
 
-// ── 通用设置：全局自动签到（开关 + 频率，落盘立刻重调度）、日志默认显示方式（本机偏好）──
+// ── 通用设置：全局自动签到（开关 + 频率 + 产品线微调，落盘立刻生效）、日志默认显示方式（本机偏好）──
+const GLOBAL_AUTO_CHECKIN_LINES = [
+  { id: 'qoder', label: 'Qoder', group: 'product' },
+  { id: 'workbuddy', label: 'WorkBuddy', group: 'product' },
+  { id: 'trae', label: 'Trae', group: 'product' },
+  { id: 'minimax', label: 'MiniMax', group: 'product' },
+  { id: 'loomy', label: 'Loomy', group: 'product' },
+  { id: 'dumate', label: 'DuMate', group: 'product' },
+  { id: 'quwork', label: 'QuWork', group: 'product' },
+  { id: 'autoclaw', label: 'AutoClaw', group: 'product' },
+  { id: 'lobsterai', label: 'LobsterAI', group: 'product' },
+  { id: 'doubao', label: '豆包', group: 'web' },
+  { id: 'lingxi', label: 'WPS 灵犀', group: 'web' },
+  { id: 'meoo', label: 'Meoo 秒悟', group: 'web' },
+];
+let autoCheckinProdsReturnToSettings = false;
+function currentAutoCheckinExcluded() {
+  const sc = state.status && state.status.scheduler;
+  const raw = Array.isArray(state.autoCheckinExcludedProducts)
+    ? state.autoCheckinExcludedProducts
+    : (sc && Array.isArray(sc.excludedProducts) ? sc.excludedProducts : []);
+  const allowed = new Set(GLOBAL_AUTO_CHECKIN_LINES.map((x) => x.id));
+  return [...new Set(raw.filter((id) => typeof id === 'string' && allowed.has(id)))];
+}
 function fillAutoCheckin() {
   const sc = state.status && state.status.scheduler;
   if (!sc) return;
   const on = sc.enabled !== false;
   $('cfg-auto-checkin').checked = on;
   $('cfg-checkin-interval').value = String(sc.intervalMin || 120);
+  const total = GLOBAL_AUTO_CHECKIN_LINES.length;
+  const excluded = currentAutoCheckinExcluded();
+  const selected = Math.max(0, total - excluded.length);
   const sub = $('cfg-auto-checkin-sub');
   if (sub) {
     const nextTxt = on && sc.nextTickAt ? T('，下次执行 ') + String(sc.nextTickAt).slice(11, 16) : '';
-    sub.textContent = on ? (T('已开启') + nextTxt) : T('未开启');
+    const scopeTxt = ' · ' + T('已选 {n}/{m} 线', { n: selected, m: total });
+    sub.textContent = (on ? (T('已开启') + nextTxt) : T('未开启')) + scopeTxt;
+    sub.classList.toggle('acp-warn', on && selected === 0);
+  }
+  const btn = $('cfg-auto-checkin-prods');
+  if (btn) {
+    btn.title = T('选择参与全局自动签到的产品线') + '（' + T('已选 {n} / {m} 个产品线', { n: selected, m: total }) + '）';
   }
   const tip = $('cfg-auto-checkin-tip');
   if (tip && typeof autoCheckinHint === 'function') {
@@ -4136,6 +4509,90 @@ function fillAutoCheckin() {
     tip.title = plain;
   }
 }
+function renderAutoCheckinProds() {
+  const wrap = $('acp-grid-wrap');
+  const sum = $('acp-summary');
+  if (!wrap) return;
+  const excludedSet = new Set(currentAutoCheckinExcluded());
+  const total = GLOBAL_AUTO_CHECKIN_LINES.length;
+  const selected = Math.max(0, total - excludedSet.size);
+  if (sum) {
+    sum.textContent = T('已选 {n} / {m} 个产品线', { n: selected, m: total });
+    sum.classList.toggle('acp-warn', selected === 0);
+  }
+  const renderGroup = (title, items) => '<div class="acp-sec">'
+    + '<div class="acp-sec-title">' + esc(T(title)) + '</div>'
+    + '<div class="acp-grid">'
+    + items.map((item) => {
+      const on = !excludedSet.has(item.id);
+      const ico = PROD_ICONS[item.id] ? prodIconImg(item.id, 'acp-ico') : '<span class="acp-dot"></span>';
+      const stateLabel = on ? T('参与自动签到') : T('已排除');
+      return '<button type="button" class="acp-pill' + (on ? ' on' : '') + '" data-acp-id="' + esc(item.id) + '" aria-pressed="' + (on ? 'true' : 'false') + '" title="' + esc(T(item.label) + ' · ' + stateLabel) + '">'
+        + ico
+        + '<span class="acp-name">' + esc(T(item.label)) + '</span>'
+        + '<span class="acp-chk" aria-hidden="true">' + (on ? '✓' : '') + '</span>'
+        + '</button>';
+    }).join('')
+    + '</div></div>';
+  const prodLines = GLOBAL_AUTO_CHECKIN_LINES.filter((x) => x.group === 'product');
+  const webLines = GLOBAL_AUTO_CHECKIN_LINES.filter((x) => x.group === 'web');
+  wrap.innerHTML = renderGroup('产品线', prodLines) + renderGroup('网页会话站点', webLines);
+}
+async function saveAutoCheckinExcluded(nextList) {
+  const prev = currentAutoCheckinExcluded();
+  const stateEl = $('acp-state');
+  const allowed = new Set(GLOBAL_AUTO_CHECKIN_LINES.map((x) => x.id));
+  const cleaned = [...new Set((Array.isArray(nextList) ? nextList : []).filter((id) => allowed.has(id)))];
+  state.autoCheckinExcludedProducts = cleaned;
+  if (state.status && state.status.scheduler) state.status.scheduler.excludedProducts = cleaned;
+  renderAutoCheckinProds();
+  fillAutoCheckin();
+  if (stateEl) stateEl.textContent = T('保存中…');
+  try {
+    const r = await api('/api/settings', { method: 'PUT', json: { autoCheckinExcludedProducts: cleaned } });
+    const saved = Array.isArray(r.autoCheckinExcludedProducts) ? r.autoCheckinExcludedProducts : cleaned;
+    state.autoCheckinExcludedProducts = saved;
+    if (state.status && state.status.scheduler) state.status.scheduler.excludedProducts = saved;
+    renderAutoCheckinProds();
+    fillAutoCheckin();
+    if (stateEl) stateEl.textContent = saved.length === GLOBAL_AUTO_CHECKIN_LINES.length
+      ? T('当前未选任何产品线，全局自动签到将跳过所有账号')
+      : T('已保存');
+  } catch (err) {
+    state.autoCheckinExcludedProducts = prev;
+    if (state.status && state.status.scheduler) state.status.scheduler.excludedProducts = prev;
+    renderAutoCheckinProds();
+    fillAutoCheckin();
+    if (stateEl) stateEl.textContent = '';
+    toast(err.message, false);
+  }
+}
+function openAutoCheckinProdsModal(opts) {
+  autoCheckinProdsReturnToSettings = Boolean(opts && opts.returnToSettings);
+  const stateEl = $('acp-state');
+  if (stateEl) stateEl.textContent = '';
+  renderAutoCheckinProds();
+  openModal('m-auto-checkin-prods');
+}
+$('cfg-auto-checkin-prods')?.addEventListener('click', () => {
+  openAutoCheckinProdsModal({ returnToSettings: true });
+});
+$('acp-grid-wrap')?.addEventListener('click', (e) => {
+  const pill = e.target.closest('button[data-acp-id]');
+  if (!pill) return;
+  const id = pill.dataset.acpId;
+  const cur = new Set(currentAutoCheckinExcluded());
+  if (cur.has(id)) cur.delete(id);
+  else cur.add(id);
+  saveAutoCheckinExcluded([...cur]);
+});
+$('acp-select-all')?.addEventListener('click', () => saveAutoCheckinExcluded([]));
+$('acp-reset')?.addEventListener('click', () => saveAutoCheckinExcluded([]));
+$('acp-invert')?.addEventListener('click', () => {
+  const cur = new Set(currentAutoCheckinExcluded());
+  const next = GLOBAL_AUTO_CHECKIN_LINES.filter((x) => !cur.has(x.id)).map((x) => x.id);
+  saveAutoCheckinExcluded(next);
+});
 function logsDisplayDefault() {
   try { return localStorage.getItem('qd_logs_expanded') !== '0' ? 'expanded' : 'collapsed'; } catch { return 'expanded'; }
 }
@@ -4495,7 +4952,7 @@ function initTheme() {
   document.addEventListener('click', (e) => {
     const st = $('m-settings');
     // target 已脱离 DOM = 点击者所在区域刚被重渲染（如组件显隐切换重建 comp-menu），不算「点外面」
-    if (st && st.classList.contains('show') && e.target.isConnected && !e.target.closest('#m-settings') && !e.target.closest('.head-setpop') && !e.target.closest('#m-client-dirs') && !e.target.closest('#m-znet') && !e.target.closest('#m-webdav')) closeModal('m-settings');
+    if (st && st.classList.contains('show') && e.target.isConnected && !e.target.closest('#m-settings') && !e.target.closest('.head-setpop') && !e.target.closest('#m-client-dirs') && !e.target.closest('#m-auto-checkin-prods') && !e.target.closest('#m-znet') && !e.target.closest('#m-webdav')) closeModal('m-settings');
   });
   window.addEventListener('scroll', closeHmenu, true);
   // 菜单项图标：与头部按钮同款 Lucide 描边（保留含 .hm-lbl / .hm-chip-lbl 的内部结构）
@@ -4773,7 +5230,29 @@ function statusOf(a) {
       return { cls: 'pending', text: T('未领取'), msg: T('上游显示今日 {n} 积分可领', { n: a.xhxClaim.points ?? '—' }) + seen };
     }
   }
-  if (r && fresh && r.status === 'limited' && done && a.product !== 'xiaohuanxiong') return { cls: 'limited', text: T('本机已领'), msg: r.message };
+  // Loomy：同小浣熊口径，优先认上游 points-summary.dailyCheckIn 状态；
+  // 上游说已领（或刚刷新的 live quota 已确认 done）即自动清除「待人工验证」。
+  if (a.product === 'loomy') {
+    const bizToday = today || (state.status && state.status.today);
+    if (a.loomyClaim && a.loomyClaim.status === 'claimed') {
+      const sameDay = !a.loomyClaim.businessDate || !bizToday || a.loomyClaim.businessDate === bizToday;
+      const seen = a.loomyClaim.at ? ' · ' + fmtTime(a.loomyClaim.at).slice(5, 16) : '';
+      if (sameDay) {
+        return { cls: 'ok', text: T('今日已领') + (r && r.status === 'checked-in' && fresh && r.amount ? ' +' + fmtNum(r.amount) : ''), msg: T('上游已确认今日积分领取完成') + seen };
+      }
+    }
+    const lq = state.quotas && state.quotas[a.id];
+    if (lq && lq.checkin && lq.checkin.done) {
+      const sameDay = !lq.checkin.businessDate || !bizToday || lq.checkin.businessDate === bizToday;
+      if (sameDay) {
+        return { cls: 'ok', text: T('今日已领') + (r && r.status === 'checked-in' && fresh && r.amount ? ' +' + fmtNum(r.amount) : ''), msg: T('上游已确认今日积分领取完成') };
+      }
+    }
+    if (r && fresh && r.status === 'limited' && r.needVerify) {
+      return { cls: 'limited', text: T('待人工验证'), msg: r.message || T('需在 Loomy 窗口完成安全验证后刷新同步'), needVerify: true };
+    }
+  }
+  if (r && fresh && r.status === 'limited' && done && a.product !== 'xiaohuanxiong' && !r.needVerify) return { cls: 'limited', text: T('本机已领'), msg: r.message };
   // 小浣熊的本地「今日已签」记忆不可单独采信：1.9.0-test 期间「滑块没过」也被记成已签，
   // 升级后第一轮还没读到上游状态时，若只凭这份记忆出徽章就会继续挂着假的「今日已领」
   // （正是本次用户投诉的现象）。要求有佐证：上游说已领，或本轮真领成功/上游回了已领。
@@ -5045,10 +5524,11 @@ function creditHtml(a) {
 
   const unit = q.unit ? ' ' + T(q.unit) : '';
   if (q.unit) {
+    const allParts = Array.isArray(q.parts) ? q.parts : [];
     // 待生效权益单独计数：活动发的额度要到生效点才进余额，把它算成「已用完」会让人以为丢了
-    const pendingParts = q.parts.filter((x) => x.pending);
-    const effParts = q.parts.filter((x) => !x.pending);
-    const items = q.parts.map((x) => {
+    const pendingParts = allParts.filter((x) => x.pending);
+    const effParts = allParts.filter((x) => !x.pending);
+    const items = allParts.map((x) => {
       const base = esc(T(x.name)) + ' ' + fmtNum(x.remaining) + '/' + fmtNum(x.total) + (x.unit ? ' ' + esc(T(x.unit)) : '');
       if (x.pending && x.startsAt) return base + T('（') + fmtTime(x.startsAt).slice(5, 16) + T(' 生效）');
       return base + (x.expiresAt ? T('（') + fmtTime(x.expiresAt).slice(5, 16) + (x.recurring ? T(' 重置）') : T(' 到期）')) : '');
@@ -5066,7 +5546,47 @@ function creditHtml(a) {
       + '<b>' + fmtNum(pendingTotal) + '</b>' + esc(unit)
       + '</span><span class="credit dim" title="' + items + '">'
       + (q.plan ? esc(q.plan) + ' · ' : '') + (when ? when + ' ' + T('到账') : T('即将到账')) + '</span></div>';
-    const pct = q.total > 0 ? Math.min(1, q.remaining / q.total) : 0;
+    const pct = q.total > 0 ? Math.min(1, Math.max(0, q.remaining / q.total)) : 0;
+    const isStatusOnlyPart = (x) => a.product === 'lobsterai' && x.recurring && /签到|check.?in/i.test(String(x.name || ''));
+    const statusParts = !compactParts ? effParts.filter(isStatusOnlyPart) : [];
+    const poolParts = !compactParts ? effParts.filter((x) => !isStatusOnlyPart(x)) : effParts;
+    const segPalette = ['var(--ok)', '#3b82f6', '#f59e0b', '#8b5cf6'];
+    const poolColors = new Map();
+    if (!compactParts) {
+      let cIdx = 0;
+      poolParts.forEach((x) => {
+        if (Number(x.remaining) > 0) poolColors.set(x, segPalette[cIdx++ % segPalette.length]);
+      });
+    }
+    const segRowHtml = () => {
+      if (compactParts || !effParts.length) return '';
+      const chips = [...poolParts, ...statusParts].map((x) => {
+        const isChk = isStatusOnlyPart(x);
+        const rem = Math.max(0, Number(x.remaining) || 0);
+        const tot = Math.max(0, Number(x.total) || 0);
+        const isZero = rem <= 0;
+        const lbl = shortPartName(x.name, x.unit || q.unit);
+        const tipBase = T(x.name) + ' ' + fmtNum(x.remaining) + '/' + fmtNum(x.total) + (x.unit ? ' ' + T(x.unit) : '');
+        const tipExp = x.expiresAt ? T('（') + fmtTime(x.expiresAt).slice(5, 16) + (x.recurring ? T(' 重置）') : T(' 到期）')) : '';
+        const isTokenUnit = /^token$/i.test(String(x.unit || q.unit || '').trim());
+        const fmtSegNum = (n) => isTokenUnit ? fmtCompactToken(n) : fmtNum(n);
+        const valHtml = tot > 0 && (rem !== tot || isChk)
+          ? '<b>' + fmtSegNum(rem) + '</b><i>/' + fmtSegNum(tot) + '</i>'
+          : '<b>' + fmtSegNum(rem) + '</b>';
+        const expHtml = x.expiresAt
+          ? '<span class="cs-exp">· ' + esc(fmtTime(x.expiresAt).slice(5, 10)) + ' ' + esc(x.recurring ? T('重置') : T('到期')) + '</span>'
+          : '';
+        const dotStyle = !isChk && !isZero && poolColors.get(x) ? ' style="--seg-c:' + poolColors.get(x) + '"' : '';
+        const cls = 'credit-seg' + (isZero ? ' is-zero' : '') + (isChk ? ' is-checkin' : '');
+        return '<span class="' + cls + '" title="' + esc(tipBase + tipExp) + '"' + dotStyle + '>'
+          + '<span class="cs-dot"></span>'
+          + '<span class="cs-name">' + esc(lbl) + '</span>'
+          + '<span class="cs-val">' + valHtml + '</span>'
+          + expHtml
+          + '</span>';
+      }).join('');
+      return '<div class="credit-segs">' + chips + '</div>';
+    };
     const mainLine = () => compactParts
       ? (CREDIT_LINE_CUR_BADGE.has(a.product)
         // QwenWork 的积分是纯余额（累计池 / 储值，消费不回传已用口径）——
@@ -5100,44 +5620,115 @@ function creditHtml(a) {
           + (soonPart ? fmtNum(soonPart.remaining) + T(' 于 ') + fmtTime(soonPart.expiresAt).slice(5, 10) + T(' 到期 · ') : '')
           + T('已用 ') + fmtNum(q.used) + T(' / 共 ') + fmtNum(q.total) + (q.exceeded ? T(' · <span style="color:var(--err)">已超额</span>') : '') + '</span></div>')
       : T('<div class="credit-line"><span class="credit"><span class="lbl">剩余</span><b>') + fmtNum(q.remaining) + '</b>' + esc(unit) + '</span>'
-      + '<span class="credit dim" title="' + items + '">' + (q.plan ? esc(q.plan) + ' · ' : '') + items + '</span></div>';
+        + (q.plan ? '<span class="credit dim" title="' + items + '"><span class="badge">' + esc(T(q.plan)) + '</span></span>' : '')
+        + '</div>' + segRowHtml();
     // 全部待生效（活动刚发、还没到点）：主行显示待生效，别只显示一个 0
     if (pendingParts.length && !effParts.length) {
       return pendingLine + '<div class="bar"><span class="seg pending-ghost" style="flex:1 1 0"></span></div>';
     }
-    // 紧凑口径（DuMate / Meoo）条也逐包分段（同 WorkBuddy 多包条）：登录赠送积分逐日一包，
-    // 单段百分比条看不出包结构；其余带 unit 产品维持单段百分比条不变
-    let bar;
+    // 分段进度条：逐池剩余额按占比染色分段，颜色与上方 .credit-seg 小圆点一一对应
+    let bar = '';
     if (compactParts) {
-      bar = effParts.filter((x) => x.remaining > 0).map((x, i) =>
-        '<span class="seg" style="flex:' + (x.remaining / q.total).toFixed(4) + ' 1 0;--a:' + (x.recurring ? 1 : Math.max(.45, .85 - i * .05))
-        + '" title="' + esc(T(x.name)) + T('：剩余 ') + fmtNum(x.remaining) + ' / ' + fmtNum(x.total)
-        + (x.expiresAt ? (x.recurring ? T('，') + fmtTime(x.expiresAt).slice(0, 10) + T(' 重置') : T('，') + fmtTime(x.expiresAt).slice(0, 10) + T(' 到期')) : '') + '"></span>'
-      ).join('');
-      if (q.used > 0) bar += '<span class="seg used" style="flex:' + (q.used / q.total).toFixed(4) + ' 1 0" title="' + T('已使用 ') + fmtNum(q.used) + '"></span>';
+      const activeEff = effParts.filter((x) => x.remaining > 0);
+      if (activeEff.length && q.total > 0) {
+        bar = activeEff.map((x, i) =>
+          '<span class="seg" style="flex:' + (x.remaining / q.total).toFixed(4) + ' 1 0;--a:' + (x.recurring ? 1 : Math.max(.45, .85 - i * .05))
+          + '" title="' + esc(T(x.name)) + T('：剩余 ') + fmtNum(x.remaining) + ' / ' + fmtNum(x.total)
+          + (x.expiresAt ? (x.recurring ? T('，') + fmtTime(x.expiresAt).slice(0, 10) + T(' 重置') : T('，') + fmtTime(x.expiresAt).slice(0, 10) + T(' 到期')) : '') + '"></span>'
+        ).join('');
+        if (q.used > 0) bar += '<span class="seg used" style="flex:' + (q.used / q.total).toFixed(4) + ' 1 0" title="' + T('已使用 ') + fmtNum(q.used) + '"></span>';
+      } else if (q.total > 0) {
+        if (pct > 0) bar += '<span class="seg" style="flex:' + pct.toFixed(4) + ' 1 0"></span>';
+        if (pct < 0.9999) bar += '<span class="seg used" style="flex:' + (1 - pct).toFixed(4) + ' 1 0" title="' + T('已使用 ') + fmtNum(q.used || Math.max(0, q.total - (q.remaining || 0))) + '"></span>';
+      }
     } else {
-      // 满额（100%）不再渲染灰色「已使用」尾段——它只占 0 宽也会造成几像素的灰边
-      bar = '<span class="seg" style="flex:' + pct.toFixed(4) + ' 1 0"></span>'
-        + (pct < 0.9999 ? '<span class="seg used" style="flex:' + (1 - pct).toFixed(4) + ' 1 0"></span>' : '');
+      const activePools = poolParts.filter((x) => Number(x.remaining) > 0);
+      const poolGranted = poolParts.reduce((s, x) => s + Math.max(0, Number(x.total) || 0), 0);
+      const poolRem = activePools.reduce((s, x) => s + Math.max(0, Number(x.remaining) || 0), 0);
+      const barDenom = Math.max(poolGranted, poolRem, Number(q.total) || 0);
+      if (activePools.length && barDenom > 0) {
+        bar = activePools.map((x) =>
+          '<span class="seg" style="flex:' + (x.remaining / barDenom).toFixed(4) + ' 1 0;--seg-c:' + (poolColors.get(x) || 'var(--ok)')
+          + '" title="' + esc(T(x.name)) + T('：剩余 ') + fmtNum(x.remaining) + ' / ' + fmtNum(x.total)
+          + (x.expiresAt ? (x.recurring ? T('，') + fmtTime(x.expiresAt).slice(0, 10) + T(' 重置') : T('，') + fmtTime(x.expiresAt).slice(0, 10) + T(' 到期')) : '') + '"></span>'
+        ).join('');
+        const usedAmt = Math.max(0, barDenom - poolRem);
+        if (usedAmt > 0.0001) bar += '<span class="seg used" style="flex:' + (usedAmt / barDenom).toFixed(4) + ' 1 0" title="' + T('已使用 ') + fmtNum(usedAmt) + '"></span>';
+      } else {
+        // 满额（100%）不再渲染灰色「已使用」尾段——它只占 0 宽也会造成几像素的灰边
+        if (pct > 0) bar += '<span class="seg" style="flex:' + pct.toFixed(4) + ' 1 0"></span>';
+        if (pct < 0.9999) bar += '<span class="seg used" style="flex:' + (1 - pct).toFixed(4) + ' 1 0" title="' + T('已使用 ') + fmtNum(q.used || Math.max(0, (q.total || 0) - (q.remaining || 0))) + '"></span>';
+      }
     }
     return mainLine()
       + (pendingParts.length ? pendingLine : '')
       + '<div class="bar">' + bar + '</div>';
   }
   const total = q.total || 0;
+  const parts = Array.isArray(q.parts) ? q.parts : [];
   let bar = '';
   if (total > 0) {
-    q.parts.filter((x) => x.remaining > 0).forEach((x, i) => {
-      bar += '<span class="seg" style="flex:' + (x.remaining / total).toFixed(4) + ' 1 0;--a:' + (x.recurring ? 1 : Math.max(.45, .85 - i * .05)) + '" title="'
-        + esc(T(x.name)) + T('：剩余 ') + fmtNum(x.remaining) + ' / ' + fmtNum(x.total) + (x.expiresAt ? (x.recurring ? T('，') + fmtTime(x.expiresAt).slice(0, 10) + T(' 重置') : T('，') + fmtTime(x.expiresAt).slice(0, 10) + T(' 到期')) : '') + '"></span>';
-    });
-    if (q.used > 0) bar += '<span class="seg used" style="flex:' + (q.used / total).toFixed(4) + ' 1 0" title="' + T('已使用 ') + fmtNum(q.used) + '"></span>';
+    const activeParts = parts.filter((x) => x.remaining > 0);
+    if (activeParts.length) {
+      activeParts.forEach((x, i) => {
+        bar += '<span class="seg" style="flex:' + (x.remaining / total).toFixed(4) + ' 1 0;--a:' + (x.recurring ? 1 : Math.max(.45, .85 - i * .05)) + '" title="'
+          + esc(T(x.name)) + T('：剩余 ') + fmtNum(x.remaining) + ' / ' + fmtNum(x.total) + (x.expiresAt ? (x.recurring ? T('，') + fmtTime(x.expiresAt).slice(0, 10) + T(' 重置') : T('，') + fmtTime(x.expiresAt).slice(0, 10) + T(' 到期')) : '') + '"></span>';
+      });
+      if (q.used > 0) bar += '<span class="seg used" style="flex:' + (q.used / total).toFixed(4) + ' 1 0" title="' + T('已使用 ') + fmtNum(q.used) + '"></span>';
+    } else {
+      // 无明细段（如办公小浣熊 parts: [] 且 used: 0）时兜底按整体剩余/已用比例绘制，
+      // 保证满额（used === 0）、部分已用、已用尽三态都能看到清晰进度条。
+      const rem = Number.isFinite(Number(q.remaining)) ? Math.max(0, Number(q.remaining)) : Math.max(0, total - (Number(q.used) || 0));
+      const remRatio = Math.max(0, Math.min(1, rem / total));
+      const usedAmt = Math.max(0, total - rem);
+      if (remRatio > 0) bar += '<span class="seg" style="flex:' + remRatio.toFixed(4) + ' 1 0" title="' + esc(T('剩余 ') + fmtNum(rem) + ' / ' + fmtNum(total)) + '"></span>';
+      if (remRatio < 0.9999) bar += '<span class="seg used" style="flex:' + (1 - remRatio).toFixed(4) + ' 1 0" title="' + esc(T('已使用 ') + fmtNum(usedAmt)) + '"></span>';
+    }
   }
-  const soon = q.parts.filter((x) => x.remaining > 0 && !x.recurring && x.expiresAt).sort((x, y) => x.expiresAt.localeCompare(y.expiresAt))[0];
+  const soon = parts.filter((x) => x.remaining > 0 && !x.recurring && x.expiresAt).sort((x, y) => x.expiresAt.localeCompare(y.expiresAt))[0];
   return '<div class="credit-line">'
     + T('<span class="credit"><span class="lbl">剩余</span>') + I.credit + '<b>' + fmtNum(q.remaining) + '</b></span>'
     + '<span class="credit dim">' + (soon ? fmtNum(soon.remaining) + T(' 于 ') + fmtTime(soon.expiresAt).slice(5, 10) + T(' 到期 · ') : '') + T('已用 ') + fmtNum(q.used) + T(' / 共 ') + fmtNum(total) + (q.exceeded ? T(' · <span style="color:var(--err)">已超额</span>') : '') + '</span>'
     + '</div><div class="bar">' + bar + '</div>';
+}
+
+function fmtCompactToken(n) {
+  const v = Number(n);
+  if (!Number.isFinite(v)) return '0';
+  const abs = Math.abs(v);
+  const trim = (s) => s.replace(/\.0+$|(\.\d*[1-9])0+$/, '$1');
+  if (abs >= 1e9) return trim((v / 1e9).toFixed(2)) + 'B';
+  if (abs >= 1e6) return trim((v / 1e6).toFixed(2)) + 'M';
+  if (abs >= 1e3) return trim((v / 1e3).toFixed(1)) + 'K';
+  return fmtNum(v);
+}
+
+const SHORT_PART_LABELS = {
+  '免费积分': '免费',
+  '奖励积分（签到/邀请）': '奖励',
+  '奖励积分': '奖励',
+  '每日签到': '签到',
+  '每日赠送积分': '每日赠送',
+  '永久积分': '永久',
+  '月度积分': '月度',
+  '团队积分': '团队',
+  '积分余额': '余额',
+  '可用积分': '可用',
+};
+function shortPartName(rawName, unit) {
+  const raw = String(rawName || '').trim();
+  if (!raw) return '';
+  const norm = raw.replace(/\(/g, '（').replace(/\)/g, '）');
+  if (SHORT_PART_LABELS[norm]) return T(SHORT_PART_LABELS[norm]);
+  let s = T(raw);
+  s = s.replace(/\s*[（(][^）)]*[）)]\s*/g, '').trim();
+  const u = String(unit || '').trim();
+  if (u) {
+    const escU = u.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const stripped = s.replace(new RegExp('\\s*' + escU + '$', 'i'), '').trim();
+    if (stripped) s = stripped;
+  }
+  return s || T(raw);
 }
 
 const CREDIT_LINE_CUR_BADGE = new Set(['qwenwork', 'autoclaw']);
@@ -5192,7 +5783,7 @@ function cardHtml(a) {
     + (a.isPat ? '<span class="badge">PAT</span>' : '')
     + qoderWebBadge(a)
     + (a.verified === false ? T('<span class="pill fail">token 无效</span>') : '')
-    + (st.text ? '<span class="pill ' + st.cls + '" title="' + esc(a.lastResult ? fmtTime(a.lastResult.at) + ' ' + (a.lastResult.message || a.lastResult.status) : '') + '">' + esc(st.text) + '</span>' : '')
+    + (st.text ? '<span class="pill ' + st.cls + '" title="' + esc(a.lastResult ? fmtTime(a.lastResult.at) + ' ' + (a.lastResult.needVerify ? T('待人工验证') + ' · ' : '') + (a.lastResult.message ? T(a.lastResult.message) : checkinStatusText(a.lastResult.status)) : '') + '">' + esc(st.text) + '</span>' : '')
     + '</div><div class="ops">'
     + (a.product === 'zcode' ? T('<button class="icon-btn" data-act="claim" title="活动领取（billing/preview → claim，可能需过一次验证码）">') + I.gift + '</button>' : '')
     + (a.product === 'loomy' ? T('<button class="icon-btn" data-act="invite" title="填写邀请码（绑定后 +5000 永久积分，每号仅一次）">') + I.gift + '</button>' : '')
@@ -5207,6 +5798,8 @@ function cardHtml(a) {
     + (a.product === 'autoclaw' ? T('<button class="icon-btn" data-act="my-invite" title="我的邀请码（查看本账号的专属邀请码与剩余名额，复制分享）">') + I.invite + '</button>' : '')
     // LobsterAI：只读邀请进度（GET /api/invitation/progress）；被邀请方在桌面端登录页填码，CD 不做填码
     + (a.product === 'lobsterai' ? T('<button class="icon-btn" data-act="my-invite" title="我的邀请码（查看本账号的邀请码、已邀请人数与阶段奖励，复制分享）">') + I.invite + '</button>' : '')
+    + (a.product === 'loomy' && st.needVerify && state.status?.loomyClient?.installed && window.creditdaddy && typeof window.creditdaddy.openLoomyClient === 'function'
+      ? '<button class="icon-btn" data-act="open-loomy" title="' + esc(T('打开 Loomy 客户端完成安全验证')) + '">' + I.monitor + '</button>' : '')
     + (canCheckin ? '<button class="icon-btn' + (state.busy[a.id] ? ' busy' : '') + '" data-act="checkin" title="' + T('立即领取') + '">' + (state.busy[a.id] ? I.refresh : I.play) + '</button>' : '')
     + (a.qoderWebDead ? '<button class="icon-btn" data-act="webrenew" title="' + T('账号会话已失效——打开登录窗口重新授权，关闭窗口时自动补 cookie（API token 不受影响）') + '">' + I.swap + '</button>' : '')
     + (a.canSwitch && !isCurrent && st.cls !== 'fail' && !(a.product === 'loomy' && state.status?.loomyClient?.isV2 && !a.hasLoomyWebSession) ? (a.codebuddyIdeFlavor ? '<button class="icon-btn" data-act="switch" title="' + esc(T('切换 CodeBuddy IDE 到此账号')) + '">' + I.swap + '</button>' : T('<button class="icon-btn" data-act="switch" title="切换 ') + (CLIENT_LABEL[a.product] ? T(CLIENT_LABEL[a.product]) : prodLabel(a.product)) + T(' 客户端到此账号">') + I.swap + '</button>') : '')
@@ -5838,6 +6431,12 @@ function renderDash() {
     else if (ex.label === '已过期') att.push(Object.assign({ pill: 'fail', text: T('token 已过期') }, base));
     else if (ex.warn) att.push(Object.assign({ pill: 'limited', text: ex.label.slice(5, 10) + T(' 过期') }, base));
     if (st.cls === 'fail') att.push(Object.assign({ pill: 'fail', text: st.risk ? T('今日被风控') : T('领取失败'), title: st.msg }, base));
+    else if (st.needVerify) att.push(Object.assign({
+      pill: 'limited',
+      text: T('待人工验证'),
+      title: st.msg,
+      canOpenLoomy: a.product === 'loomy' && state.status?.loomyClient?.installed && window.creditdaddy && typeof window.creditdaddy.openLoomyClient === 'function',
+    }, base));
   }
   for (const c of (tr.quotas && tr.quotas.connections) || []) {
     if (!compVisible('tenrouter')) break;
@@ -5850,21 +6449,24 @@ function renderDash() {
   $('att-count').textContent = attVisible.length ? attVisible.length + T(' 项') : '';
   $('attention').innerHTML = attVisible.length
     ? attVisible.slice(0, 8).map((x) => '<div class="item" data-view="' + x.view + '" title="' + esc(x.title || '') + '"><span class="item-main"><span class="item-name">' + esc(x.name) + '</span>' + x.badges + '</span>'
-      + '<span class="item-side"><span class="pill ' + x.pill + '">' + esc(x.text) + '</span></span></div>').join('')
+      + '<span class="item-side">'
+      + (x.canOpenLoomy ? '<button class="btn" data-open-loomy="1" style="padding:2px 8px;font-size:11px;margin-right:6px" title="' + esc(T('打开 Loomy 客户端完成安全验证')) + '">' + T('去验证') + '</button>' : '')
+      + '<span class="pill ' + x.pill + '">' + esc(x.text) + '</span></span></div>').join('')
       + (attVisible.length > 8 ? T('<div class="muted-empty">还有 ') + (attVisible.length - 8) + T(' 项</div>') : '')
     : '<div class="muted-empty">' + (state.accounts.length ? '<span class="ok-glyph">' + I.check + T('</span>一切正常') : T('还没有账号')) + '</div>';
 
   // 最近领取记录
-  const RES = { 'checked-in': ['ok', T('领取成功')], already: ['ok', T('已领过')], limited: ['limited', T('本机已领')], 'no-activity': ['pending', T('无可领活动')], failed: ['fail', T('失败')] };
+  const RES = { 'checked-in': ['ok', T('领取成功')], already: ['ok', T('已领过')], partial: ['ok', T('部分领取')], limited: ['limited', T('本机已领')], 'no-activity': ['pending', T('无可领活动')], skipped: ['pending', T('已跳过')], expired: ['fail', T('已过期')], ok: ['ok', T('正常')], failed: ['fail', T('失败')] };
   const recent = state.accounts.filter((a) => a.lastResult && a.lastResult.at && !RETIRED_PRODUCTS.has(a.product) && compVisible(a.product))
     .sort((x, y) => String(y.lastResult.at).localeCompare(String(x.lastResult.at))).slice(0, 8);
   $('last-tick').textContent = sch.lastTick ? T('上一轮 ') + fmtTime(sch.lastTick.at).slice(5) : '';
   $('recent').innerHTML = recent.length
     ? recent.map((a) => {
       const r = a.lastResult;
-      let [cls, txt] = RES[r.status] || ['pending', r.status];
-      const label = r.status === 'checked-in' && r.amount ? txt + ' +' + fmtNum(r.amount) : txt;
-      return '<div class="item" data-view="' + entryView(a.product) + '" title="' + esc(r.message || '') + '"><span class="item-main"><span class="item-name">' + esc(maskName(a.name || a.email || a.id)) + '</span>' + provBadges(a.provider, false, a.flavor, a.zcodeV4) + '</span>'
+      let [cls, txt] = RES[r.status] || ['pending', checkinStatusText(r.status)];
+      const label = r.status === 'checked-in' && r.amount ? txt + ' +' + fmtNum(r.amount)
+        : (r.status === 'limited' && r.needVerify ? T('待人工验证') : txt);
+      return '<div class="item" data-view="' + entryView(a.product) + '" title="' + esc(r.message ? T(r.message) : '') + '"><span class="item-main"><span class="item-name">' + esc(maskName(a.name || a.email || a.id)) + '</span>' + provBadges(a.provider, false, a.flavor, a.zcodeV4) + '</span>'
         + '<span class="item-side"><span class="pill ' + cls + '">' + esc(label) + '</span><span class="item-time">' + fmtTime(r.at).slice(5) + '</span></span></div>';
     }).join('')
     : '<div class="muted-empty">' + T('还没有领取记录') + '</div>';
@@ -5977,22 +6579,43 @@ function renderStatus() {
     const dp = state.zDailyPlan || null;
     const dpOn = dp && dp.enabled === true;
     // 每日计划状态进横幅：nextRunAt 直读 scheduler（30s 轮询刷新），保存后立刻可见。
-    // 2026-11-17 实测：横幅先说「自动领取未开启」再说定时，用户误读成「计划没保存、要启用才行」
-    // ——已排定时就把定时放主语，不再用「未开启」打头。
+    // 单行高信噪比状态条：只展示定时/运行状态与刷新口径，操作说明收进末尾 ? 悬浮提示。
     const schZc = (s.scheduler && s.scheduler.zcode) || {};
     const schDp = schZc.dailyPlan || dp || {};
-    const dpText = (dpOn || schDp.enabled === true)
-      ? (zacWeekSummary(schDp.week) || T('每天 ') + String(schDp.hour ?? 8).padStart(2, '0') + ':' + String(schDp.minute ?? 0).padStart(2, '0')) + T(' 自动开跑一轮')
-        + (schDp.nextRunAt ? T('，下次 ') + esc(fmtTime(schDp.nextRunAt).slice(5, 16)) : '')
+    const hasDp = dpOn || schDp.enabled === true;
+    const dpSched = hasDp ? zacShortSummary(schDp) : '';
+    const dpNext = hasDp && schDp.nextRunAt ? T('下次 {t}', { t: fmtTime(schDp.nextRunAt).slice(5, 16) }) : '';
+    const runTxt = ac
+      ? (zwin > 0
+        ? T('运行中（每 {iv} 分钟，{win} 分钟后停）', { iv: ziv, win: zwin })
+        : T('运行中（每 {iv} 分钟，持续）', { iv: ziv }))
       : '';
-    n.innerHTML = T('<div class="z-row"><span class="z-label">活动领取</span><span class="z-text">活动包积分，每日 0 点左右刷新（无每日签到）。')
-      + (ac
-        ? T('自动领取运行中：每 ') + ziv + T(' 分钟检查资格') + (zwin > 0 ? T('，本次运行 ') + zwin + T(' 分钟后自动关') : T('，持续运行'))
-          + (dpText ? T('；另有每日定时：') + dpText : '')
-        : dpText
-          ? T('每日定时已排：') + dpText + T('（已保存即生效，无需「启用」）') + T('；要现在领，点右上角「自动领取」→「立即开跑」')
-          : T('自动领取未开启：点右上角「自动领取」排每日定时，或「立即开跑」现在领'))
-      + T('；礼物图标 = 手动临时领。</span></div>');
+    const segs = [];
+    const plainSegs = [];
+    if (runTxt) {
+      segs.push('<span class="z-key">' + esc(runTxt) + '</span>');
+      plainSegs.push(runTxt);
+    }
+    if (dpSched) {
+      segs.push((runTxt ? esc(dpSched) : '<span class="z-key">' + esc(dpSched) + '</span>'));
+      plainSegs.push(dpSched);
+      if (dpNext) {
+        segs.push(esc(dpNext));
+        plainSegs.push(dpNext);
+      }
+    } else if (!runTxt) {
+      const noDp = T('未设每日定时');
+      segs.push('<span class="z-key">' + esc(noDp) + '</span>');
+      plainSegs.push(noDp);
+    }
+    const helpTip = T('活动以官方开放时间为准，通常 9 点后开始（无每日签到）。每日定时保存即生效，无需再点「启用」；想立即领，点右上角「自动领取」→「立即开跑」；卡片礼物图标可手动临时领。');
+    const plainSummary = plainSegs.join(' · ');
+    n.innerHTML = '<div class="z-row z-compact">'
+      + '<span class="z-label">' + esc(T('活动领取')) + '</span>'
+      + '<span class="z-sep" aria-hidden="true"></span>'
+      + '<span class="z-text" title="' + esc(plainSummary) + '">' + segs.join(' <span class="z-dim">·</span> ') + '</span>'
+      + '<span class="set-tip" tabindex="0" title="' + esc(helpTip) + '" aria-label="' + esc(helpTip) + '">?</span>'
+      + '</div>';
   } else if (state.view === 'workbuddy' && s.workbuddyClient && s.workbuddyClient.installed === false) {
     // WorkBuddy 客户端未安装：切换线是死路（写凭据没人应用），进页就明说而不是切了才失败
     n.style.display = '';
@@ -6187,7 +6810,9 @@ document.addEventListener('click', async (e) => {
     const schDp = ((state.status && state.status.scheduler && state.status.scheduler.zcode) || {}).dailyPlan || dp;
     applyZacDailyState(schDp);
     applyZacWindowState();
+    applyZacNotifyHint();
     openModal('m-zac');
+    loadNotify().then(() => applyZacNotifyHint());
     return;
   }
   if (e.target.closest('#zt-gw-retired')) {
@@ -6290,6 +6915,9 @@ async function loadZNet() {
     state.zClaimIntervalMin = d.claimIntervalMin;
     state.zClaimWindowMin = d.claimWindowMin;
     state.zDailyPlan = d.dailyPlan || null;
+    if (state.status && state.status.scheduler && state.status.scheduler.zcode) {
+      state.status.scheduler.zcode.dailyPlan = d.dailyPlan || null;
+    }
     state.zHasEnvProxy = d.hasEnvProxy === true;
     if (state.view === 'zcode') { renderStatus(); render(); }
   } catch (e) {}
@@ -7029,6 +7657,17 @@ function renderFreePool() {
           // 手动/自动签到的结果都落到卡片行上，不只靠转瞬即逝的 toast
           const accFull = state.accounts.find((x) => x.id === acc.id);
           const st = accFull && FREE_CHECKIN_SITES.has(site.id) ? statusOf(accFull) : null;
+          // 多账号双列等宽子卡（含奇数末项）：统一精简重复站点名前缀与长连签文案，保持 2 行整齐不溢出（悬停 title 保留完整内容）
+          const isCompactSlot = rows.length > 2;
+          const rawAccName = String(acc.name || '');
+          const sitePrefix = String(site.label || site.name || '').trim();
+          const dispAccName = (isCompactSlot && sitePrefix && rawAccName.startsWith(sitePrefix))
+            ? (rawAccName.slice(sitePrefix.length).replace(/^\s*[（(](.+)[）)]\s*$/, '$1').trim() || rawAccName)
+            : rawAccName;
+          const streakMatch = st && st.cls === 'ok' && st.text && /(?:连续|連簽|streak|連続|연속)\s*(\d+)/i.exec(st.text);
+          const stDispText = (isCompactSlot && streakMatch)
+            ? T('已领·{n}天', { n: streakMatch[1] })
+            : (st ? st.text : '');
           // 会话槽徽章（会话 N）：Chrome 多 profile 式多池——行上标明它来自哪个登录槽，
           // 槽 1 不标（= 缺省存量行不添噪）
           // 会话徽章对槽 1 也显示（2026-11-19 用户实测「会话 1 没有徽章」）：daemon 侧老行
@@ -7037,7 +7676,7 @@ function renderFreePool() {
             ? '<span class="pill" title="' + esc(T('此会话来自登录槽 {n}（独立的持久登录分区，与其它会话互不可见）', { n: acc.cookieSlot })) + '">' + T('会话 {n}', { n: acc.cookieSlot }) + '</span>'
             : '';
           const stBadgeHtml = (st && st.text
-            ? '<span class="pill ' + st.cls + '" title="' + esc((accFull.lastResult ? fmtTime(accFull.lastResult.at) + ' · ' : '') + (st.msg || accFull.lastResult?.message || st.text)) + '">' + esc(st.text) + '</span>'
+            ? '<span class="pill ' + st.cls + '" title="' + esc((accFull.lastResult ? fmtTime(accFull.lastResult.at) + ' · ' : '') + (st.msg || accFull.lastResult?.message || st.text)) + '">' + esc(stDispText) + '</span>'
             : '') + slotHtml;
           // 探活灯三态（meta.lastProbe）：无记录=绿（新捕获即探过）、warn=黄（探测失败）、
           // dead=红（会话失效需重捕）；tooltip 带失败原因与时间，鼠标悬停即可知病因
@@ -7050,7 +7689,7 @@ function renderFreePool() {
             + '<div class="free-acc-top">'
             + '<div class="free-acc-id">'
             + '<span class="' + dotCls + '" title="' + dotTitle + '"></span>'
-            + '<span class="free-acc-name" data-act="rename" data-id="' + esc(acc.id) + '" title="' + esc(T('点击修改备注名') + '：' + (acc.name || '')) + '">' + esc(acc.name) + '</span>'
+            + '<span class="free-acc-name" data-act="rename" data-id="' + esc(acc.id) + '" title="' + esc(T('点击修改备注名') + '：' + (acc.name || '')) + '">' + esc(dispAccName) + '</span>'
             + '</div>'
             + '<div class="free-acc-actions">'
             + '<span class="free-acc-time">' + (acc.capturedAt ? esc(fmtTime(acc.capturedAt)) : '–') + '</span>'
@@ -8392,6 +9031,21 @@ async function loadCurrentLogs() {
 }
 
 // ── 账号操作 ──
+function checkinStatusText(status) {
+  const map = {
+    'checked-in': T('已领取'),
+    already: T('已领过'),
+    partial: T('部分领取'),
+    limited: T('本机已领'),
+    'need-verify': T('待人工验证'),
+    'no-activity': T('无可领活动'),
+    skipped: T('已跳过'),
+    failed: T('领取失败'),
+    expired: T('已过期'),
+    ok: T('正常'),
+  };
+  return map[status] || status || '';
+}
 async function checkinOne(id) {
   state.busy[id] = true; render();
   // ⚠️ r 必须声明在 try **外面**：此前 try 内的 const r 在块外的
@@ -8403,7 +9057,14 @@ async function checkinOne(id) {
     r = d.results && d.results[0];
     const accObj = state.accounts.find((x) => x.id === id);
     const accLabel = (r && r.account) || (accObj && (accObj.name || accObj.id)) || T('该账号');
-    toast(r ? (accLabel + T('：') + (r.status === 'checked-in' ? (r.claimedAmount ? T('领取成功 +') + r.claimedAmount + ' Credits' : (r.message || T('领取成功'))) : (r.error || r.message || r.status))) : d.summary, !(r && r.status === 'failed'));
+    const detail = r
+      ? (r.status === 'checked-in'
+        ? (r.claimedAmount ? T('领取成功 +') + r.claimedAmount + ' Credits' : (r.message ? T(r.message) : T('领取成功')))
+        : (r.needVerify
+          ? T(r.message || '需在 Loomy 窗口完成安全验证后刷新同步')
+          : (r.error ? T(r.error) : (r.message ? T(r.message) : checkinStatusText(r.status)))))
+      : d.summary;
+    toast(r ? (accLabel + T('：') + detail) : d.summary, !(r && (r.status === 'failed' || r.needVerify)));
   } catch (e) { toast(e.message, false); }
   delete state.busy[id];
   await loadStatus(); await loadAccounts(); loadLogs();
@@ -8423,7 +9084,7 @@ async function checkinFreeAccount(site, id) {
     const accLabel = (accObj && (accObj.name || accObj.id)) || (r && r.account) || T('该账号');
     // 豆包官方风控：toast 只给短口径（带今日已试次数、不催促），长说明留在卡片上——
     // 完整话术有四句，塞进四秒就消失的 toast 等于没写（2026-11-28 用户反馈）
-    const failMsg = r && r.riskBlocked ? (r.riskBrief || r.message) : (r && (r.message || r.error || r.status)) || '';
+    const failMsg = r && r.riskBlocked ? (r.riskBrief || r.message) : (r && (r.message || r.error || checkinStatusText(r.status))) || '';
     toast(r ? (accLabel + T('：') + failMsg) : (d.summary || ''), !(r && r.status === 'failed'));
     if (r && r.status === 'checked-in') {
       await api('/api/cookie-sites/' + encodeURIComponent(site) + '/reprobe', { method: 'POST', json: { accountId: id } });
@@ -9061,7 +9722,22 @@ async function onCardClick(e) {
     if ([...sel.options].some((o) => o.value === a.provider && !o.hidden)) sel.value = a.provider;
     return deviceLogin();
   }
-  if (act === 'quota') { loadQuotas([id], { live: true }).then(render); return; }
+  if (act === 'open-loomy') {
+    try {
+      const r = await window.creditdaddy.openLoomyClient();
+      if (r && r.ok) toast(T('已启动 Loomy 客户端'));
+      else toast((r && r.error) || T('无法打开 Loomy 客户端'), false);
+    } catch (err) { toast(String(err && err.message || err), false); }
+    return;
+  }
+  if (act === 'quota') {
+    const a = state.accounts.find((x) => x.id === id);
+    loadQuotas([id], { live: true }).then(async () => {
+      if (a && (a.product === 'loomy' || a.product === 'xiaohuanxiong')) await loadAccounts();
+      render();
+    });
+    return;
+  }
   if (act === 'invite') {
     const a = state.accounts.find((x) => x.id === id);
     return a && a.product === 'dumate' ? dumateInvite(id)
@@ -9526,6 +10202,7 @@ function openModal(id) {
 }
 let znetReturnToSettings = false;
 let webdavReturnToSettings = false;
+let notifyReturnToSettings = false;
 function openZNetModal(opts) {
   znetReturnToSettings = Boolean(opts && opts.returnToSettings);
   (state.zProxyFirst === true ? $('znet-proxy') : $('znet-direct')).checked = true;
@@ -9540,10 +10217,49 @@ function openWebdavModal(opts) {
   loadWebdav();
   openModal('m-webdav');
 }
+let notifyDraftChannels = [];
+function openNotifyModal(opts) {
+  notifyReturnToSettings = Boolean(opts && opts.returnToSettings);
+  if ($('notify-state')) $('notify-state').textContent = '';
+  loadNotify().then(() => {
+    const c = state.notify || null;
+    if (!c) return;
+    $('notify-enabled').checked = c.enabled === true;
+    $('notify-daily-enabled').checked = c.dailyReportEnabled !== false;
+    $('notify-daily-time').value = c.dailyTime || '09:00';
+    $('notify-alert-flip').checked = c.alertOnFlip !== false;
+    $('notify-mask-account').checked = c.maskAccount !== false;
+    const saved = Array.isArray(c.channels) ? c.channels : [];
+    notifyDraftChannels = saved.map((ch) => ({
+      id: ch.id,
+      name: ch.name || '',
+      type: ch.type || 'auto',
+      enabled: ch.enabled !== false,
+      directOnly: ch.directOnly === true,
+      hasWebhookUrl: Boolean(ch.hasWebhookUrl),
+      webhookUrlMasked: ch.webhookUrlMasked || '',
+      hasSecret: Boolean(ch.hasSecret),
+      webhookUrl: '',
+      secret: '',
+      clearSecret: false,
+    }));
+    renderNotifyChannels();
+    renderNotifyStatus();
+  });
+  openModal('m-notify');
+}
 function closeModal(id) {
   $(id).classList.remove('show');
   if (id === 'm-add') deviceStop();
   if (id === 'm-dialog') settleDialog(null);
+  if (id === 'm-auto-checkin-prods' && autoCheckinProdsReturnToSettings) {
+    autoCheckinProdsReturnToSettings = false;
+    fillAutoCheckin();
+    setTimeout(() => {
+      const m = $('m-auto-checkin-prods');
+      if (!m || !m.classList.contains('show')) openModal('m-settings');
+    }, 0);
+  }
   if (id === 'm-client-dirs' && clientDirsReturnToSettings) {
     clientDirsReturnToSettings = false;
     fillClientDirsSummary();
@@ -9558,6 +10274,14 @@ function closeModal(id) {
     renderZNetStatus();
     setTimeout(() => {
       const m = $('m-znet');
+      if (!m || !m.classList.contains('show')) openModal('m-settings');
+    }, 0);
+  }
+  if (id === 'm-notify' && notifyReturnToSettings) {
+    notifyReturnToSettings = false;
+    renderNotifyStatus();
+    setTimeout(() => {
+      const m = $('m-notify');
       if (!m || !m.classList.contains('show')) openModal('m-settings');
     }, 0);
   }
@@ -9694,7 +10418,7 @@ function renderUpdateModal(s) {
   if (hmVerHint) {
     if ((s.phase === 'available' || s.phase === 'downloaded') && s.version) {
       hmVerHint.dataset.upd = '1';
-      hmVerHint.textContent = '→ v' + s.version;
+      hmVerHint.innerHTML = I.arrowRight + '<span>v' + esc(s.version) + '</span>';
       hmVerHint.classList.add('has-upd');
     } else if (s.phase === 'latest') {
       delete hmVerHint.dataset.upd;
@@ -9782,6 +10506,35 @@ async function openUpdateModal(autoCheck) {
 }
 if (updBridge) {
   updBridge.onState((s) => { updState = s; $('upd-ver') && ($('upd-ver').textContent = T('当前 v') + (s.current || '?')); if (document.getElementById('m-update').classList.contains('show')) renderUpdateModal(s); });
+  const updBackdrop = $('upd-backdrop');
+  const setUpdBackdrop = (open) => {
+    if (!updBackdrop) return;
+    updBackdrop.classList.toggle('show', Boolean(open));
+  };
+  const syncUpdBackdrop = () => {
+    if (!updBackdrop || typeof updBridge.isWindowOpen !== 'function') return;
+    Promise.resolve(updBridge.isWindowOpen()).then((open) => setUpdBackdrop(Boolean(open))).catch(() => setUpdBackdrop(false));
+  };
+  if (typeof updBridge.onWindowOpen === 'function') {
+    updBridge.onWindowOpen(setUpdBackdrop);
+  }
+  if (updBackdrop) {
+    updBackdrop.addEventListener('click', async () => {
+      try {
+        if (typeof updBridge.isWindowOpen === 'function') {
+          const open = await updBridge.isWindowOpen();
+          if (!open) { setUpdBackdrop(false); return; }
+        }
+        if (typeof updBridge.openWindow === 'function') await updBridge.openWindow();
+      } catch {
+        setUpdBackdrop(false);
+      }
+    });
+  }
+  window.addEventListener('focus', () => {
+    if (updBackdrop && updBackdrop.classList.contains('show')) syncUpdBackdrop();
+  });
+  syncUpdBackdrop();
   // update:open 通道已删：更新 UI 移入独立小窗后主进程不再发这个事件（1.7.0 审计清理）
 }
 // 更新日志弹窗：桌面版读在线 Releases / 随包 CHANGELOG[.<lang>].md；网页面板直接开 GitHub Releases
@@ -10094,13 +10847,60 @@ function zacWeekSummary(week) {
   if (week[4]) parts.push(T('休息日') + ' ' + week[4]);
   return parts.join(' · ') || T('未排');
 }
+// 顶部状态条专用紧凑摘要：工作日与休息日同时间时合并为「每日 HH:MM」
+function zacShortSummary(dp) {
+  const week = dp && dp.week;
+  if (Array.isArray(week) && week.length === 7) {
+    const wd = week[0], rd = week[4];
+    if (wd && rd && wd === rd) return T('每日 {t}', { t: wd });
+    if (wd && rd) return T('工作日 {wd} / 休息日 {rd}', { wd, rd });
+    if (wd) return T('工作日 {t}', { t: wd });
+    if (rd) return T('休息日 {t}', { t: rd });
+  }
+  const hh = String(dp && dp.hour != null ? dp.hour : 8).padStart(2, '0');
+  const mm = String(dp && dp.minute != null ? dp.minute : 0).padStart(2, '0');
+  return T('每日 {t}', { t: hh + ':' + mm });
+}
 function zacDailyPlanPayload(enabled) {
   const read = (id) => (/^\d{1,2}:\d{2}$/.test(String($(id).value || '').trim()) ? String($(id).value).trim() : null);
   const wd = read('zac-wd-time');
   const rd = read('zac-rd-time');
-  return { enabled: enabled === true, week: [wd, wd, wd, wd, rd, null, null] };
+  return {
+    enabled: enabled === true,
+    week: [wd, wd, wd, wd, rd, null, null],
+  };
 }
-// 弹窗内每日定时区的统一回显：开关/两栏时间/「保存定时」/状态徽章都从 daemon 返回的 dailyPlan 派生——UI 不自己猜状态
+function applyZacNotifyHint() {
+  const el = $('zac-notify-hint');
+  if (!el) return;
+  const info = state.notify || null;
+  const channels = Array.isArray(info && info.channels) ? info.channels : [];
+  const activeChannels = channels.filter((ch) => ch && ch.enabled && ch.hasWebhookUrl);
+  const hasAnyChannelUrl = channels.some((ch) => ch && ch.hasWebhookUrl);
+  const hasUrl = hasAnyChannelUrl || Boolean(info && (info.hasWebhookUrl || (info.feishu && info.feishu.hasWebhookUrl)));
+  const chLabels = {
+    feishu: T('飞书 / Lark'),
+    dingtalk: T('钉钉'),
+    wecom: T('企业微信'),
+    ntfy: 'ntfy',
+    generic: T('通用 Webhook'),
+  };
+  const activeCount = Number.isFinite(info && info.activeChannelCount) ? info.activeChannelCount : activeChannels.length;
+  if (info && info.enabled && (activeCount > 0 || hasUrl)) {
+    if (activeCount > 1) {
+      el.textContent = T('复用全局通知（{n} 个通道）', { n: activeCount });
+    } else {
+      const chType = (activeChannels[0] && activeChannels[0].detectedChannel) || (info && info.detectedChannel);
+      const chName = (chType && chLabels[chType]) || T('通用 Webhook');
+      el.textContent = T('复用全局通知（{channel}）', { channel: chName });
+    }
+  } else if (hasUrl) {
+    el.textContent = T('全局通知未开启，请前往面板设置 → 连接与组件开启');
+  } else {
+    el.textContent = T('未配置通知渠道，请前往面板设置 → 连接与组件配置');
+  }
+}
+// 弹窗内每日定时区的统一回显：开关/两栏时间/通知/「保存定时」/状态徽章都从 daemon 返回的 dailyPlan 派生——UI 不自己猜状态
 function applyZacDailyState(dp) {
   const on = dp && dp.enabled === true;
   $('zac-daily-on').checked = on;
@@ -10109,6 +10909,12 @@ function applyZacDailyState(dp) {
   $('zac-rd-time').value = week[4] || '';
   $('zac-wd-time').disabled = !on;
   $('zac-rd-time').disabled = !on;
+  const notifyEl = $('zac-daily-notify');
+  if (notifyEl) {
+    notifyEl.checked = Boolean(dp && dp.notify === true);
+    notifyEl.disabled = false;
+  }
+  applyZacNotifyHint();
   $('zac-daily-save').disabled = !on;
   const chip = $('zac-daily-state');
   chip.classList.toggle('on', on);
@@ -10140,18 +10946,23 @@ function applyZacWindowState() {
 }
 async function putZacDailyPlan(payload) {
   // 竞态防线（2026-11-19 健壮性审计）：连拨开关/连点保存只允许一个 PUT 在飞——
-  // 重叠请求的响应乱序会把开关从用户手指下拽回旧状态。护栏期间两控件禁用，finally 必恢复。
+  // 重叠请求的响应乱序会把开关从用户手指下拽回旧状态。护栏期间控件禁用，finally 必恢复。
   $('zac-daily-on').disabled = true;
   $('zac-daily-save').disabled = true;
+  if ($('zac-daily-notify')) $('zac-daily-notify').disabled = true;
   try {
     const r = await api('/api/zcode/net', { method: 'PUT', json: { dailyPlan: payload } });
     state.zDailyPlan = r.dailyPlan || null;
+    if (state.status && state.status.scheduler && state.status.scheduler.zcode) {
+      state.status.scheduler.zcode.dailyPlan = r.dailyPlan || null;
+    }
     applyZacDailyState(r.dailyPlan);
     renderStatus(); render();
     return r.dailyPlan || {};
   } finally {
     $('zac-daily-on').disabled = false;
     $('zac-daily-save').disabled = (state.zDailyPlan || {}).enabled !== true;
+    if ($('zac-daily-notify')) $('zac-daily-notify').disabled = false;
   }
 }
 const zacDailyToast = (dp) => (dp.enabled
@@ -10170,6 +10981,16 @@ $('zac-daily-on').addEventListener('change', async () => {
 $('zac-daily-save').addEventListener('click', async () => {
   try {
     toast(zacDailyToast(await putZacDailyPlan(zacDailyPlanPayload(true))), true);
+  } catch (err) {
+    toast(err.message, false);
+    applyZacDailyState(state.zDailyPlan || {});
+  }
+});
+$('zac-daily-notify')?.addEventListener('change', async () => {
+  const checked = Boolean($('zac-daily-notify')?.checked);
+  try {
+    const dp = await putZacDailyPlan({ notify: checked });
+    toast(dp.notify ? T('已开启 ZCode 自动领取通知') : T('已关闭 ZCode 自动领取通知'), true);
   } catch (err) {
     toast(err.message, false);
     applyZacDailyState(state.zDailyPlan || {});
@@ -10680,7 +11501,7 @@ async function pollDevice(sessionId, n, gen) {
     } else if (r.status === 'expired') {
       deviceStop(T('会话已过期，请重新发起'));
     } else {
-      deviceStop(T('授权失败：') + (r.error || r.status));
+      deviceStop(T('授权失败：') + (r.error || checkinStatusText(r.status)));
     }
   } catch (e) {
     // 单次轮询失败（daemon 忙时瞬时 502/超时）不该终止整个登录：服务端会话仍然有效，
@@ -11646,6 +12467,7 @@ async function openSettingsModal() {
   $('znet-state').textContent = '';
   renderZNetStatus();
   loadWebdav();
+  loadNotify();
 }
 $('btn-comp').addEventListener('click', async () => {
   // 已打开再点齿轮 = 关闭（普通弹出层的开合直觉）
@@ -11871,6 +12693,269 @@ $('cfg-wd-auto')?.addEventListener('change', async (e) => {
     toast(err.message, false);
   }
 });
+$('notify-open')?.addEventListener('click', () => openNotifyModal({ returnToSettings: true }));
+async function loadNotify() {
+  try {
+    const d = await api('/api/notify');
+    state.notify = d;
+    renderNotifyStatus();
+  } catch {}
+}
+const NOTIFY_CH_LABELS = { feishu: '飞书 / Lark', dingtalk: '钉钉', wecom: '企业微信', ntfy: 'ntfy', generic: '通用 Webhook' };
+function renderNotifyChannels() {
+  const listEl = $('notify-ch-list');
+  if (!listEl) return;
+  if (!notifyDraftChannels.length) {
+    listEl.innerHTML = `<div class="notify-ch-empty">${esc(T('尚未添加通道，点击右上角「+ 添加通道」可同时配置飞书 / 钉钉 / 企业微信 / ntfy 等多个平台。'))}</div>`;
+    return;
+  }
+  const typeOpts = [
+    ['auto', T('自动识别')],
+    ['feishu', T('飞书 / Lark')],
+    ['dingtalk', T('钉钉')],
+    ['wecom', T('企业微信')],
+    ['ntfy', 'ntfy'],
+    ['generic', T('通用 JSON')],
+  ];
+  listEl.innerHTML = notifyDraftChannels.map((ch, idx) => {
+    const urlPh = ch.hasWebhookUrl
+      ? `${T('已存：')}${ch.webhookUrlMasked || ''}（${T('留空保持不变')}）`
+      : T('https://... (飞书 / 钉钉 / 企业微信 / ntfy / 通用 Webhook)');
+    const secPh = ch.hasSecret && !ch.clearSecret
+      ? T('已设密钥，留空保持不变')
+      : T('签名密钥 / 令牌（可选）');
+    const optsHtml = typeOpts.map(([v, lbl]) => `<option value="${v}"${ch.type === v ? ' selected' : ''}>${esc(lbl)}</option>`).join('');
+    return `<div class="notify-ch-card" data-nch-idx="${idx}">
+      <div class="notify-ch-row">
+        <input type="checkbox" class="tz" data-nch-field="enabled"${ch.enabled ? ' checked' : ''} title="${esc(T('启用此通道'))}">
+        <input class="input" data-nch-field="name" value="${esc(ch.name)}" placeholder="${esc(T('通道名称'))}" style="width:128px;flex:0 0 128px">
+        <select class="input" data-nch-field="type" style="width:124px;flex:0 0 124px">${optsHtml}</select>
+        <span style="flex:1"></span>
+        <button type="button" class="btn" data-nch-act="test">${esc(T('测试'))}</button>
+        <button type="button" class="btn" data-nch-act="del">${esc(T('删除'))}</button>
+      </div>
+      <input class="input mono" data-nch-field="webhookUrl" value="${esc(ch.webhookUrl)}" placeholder="${esc(urlPh)}" autocomplete="off" spellcheck="false">
+      <div class="notify-ch-row">
+        <input class="input mono" data-nch-field="secret" type="password" value="${esc(ch.secret)}" placeholder="${esc(secPh)}" autocomplete="new-password" style="flex:1;min-width:160px">
+        ${ch.hasSecret && !ch.clearSecret ? `<button type="button" class="btn" data-nch-act="clear-secret">${esc(T('清除密钥'))}</button>` : ''}
+        <label class="check" style="margin:0;white-space:nowrap"><input type="checkbox" data-nch-field="directOnly"${ch.directOnly ? ' checked' : ''}> <span>${esc(T('直连'))}</span></label>
+      </div>
+    </div>`;
+  }).join('');
+}
+function renderNotifyStatus() {
+  const info = state.notify || null;
+  const chans = Array.isArray(info && info.channels) ? info.channels : [];
+  const configuredCount = chans.filter((c) => c.hasWebhookUrl).length;
+  const activeCount = chans.filter((c) => c.enabled && c.hasWebhookUrl).length;
+  const hasUrl = configuredCount > 0 || Boolean(info && info.hasWebhookUrl);
+  const on = Boolean(info && info.enabled && (activeCount > 0 || (chans.length === 0 && info.hasWebhookUrl)));
+  const badgeText = on ? T('{n} 通道启用', { n: activeCount || 1 }) : (hasUrl ? T('已配置') : T('未配置'));
+  for (const id of ['notify-badge', 'notify-modal-badge']) {
+    const b = $(id);
+    if (b) {
+      b.className = 'znet-badge ' + (on ? 'manual' : 'none');
+      b.textContent = badgeText;
+    }
+  }
+  const activeNames = chans
+    .filter((c) => c.enabled && c.hasWebhookUrl)
+    .map((c) => c.name || T(NOTIFY_CH_LABELS[c.detectedChannel] || '通用 Webhook'));
+  const shortEl = $('notify-summary-short');
+  if (shortEl) {
+    shortEl.classList.toggle('set-sub-err', Boolean(on && info && info.lastError));
+    if (on && info && info.lastError) {
+      shortEl.textContent = T('上次失败：') + info.lastError;
+    } else if (on) {
+      const parts = [activeNames.slice(0, 3).join('、') + (activeNames.length > 3 ? ` +${activeNames.length - 3}` : '')];
+      if (info.dailyReportEnabled) parts.push(T('每日 {time} 日报', { time: info.dailyTime || '09:00' }));
+      if (info.alertOnFlip) parts.push(T('异常翻转提醒'));
+      shortEl.textContent = parts.filter(Boolean).join(' · ');
+    } else if (hasUrl) {
+      shortEl.textContent = T('已保存 {n} 个通道，当前未启用推送', { n: configuredCount || 1 });
+    } else {
+      shortEl.textContent = T('Webhook · 飞书 / 钉钉 / 企业微信 / ntfy / 通用');
+    }
+  }
+  const sumEl = $('notify-summary');
+  if (sumEl) {
+    if (hasUrl) {
+      const bits = [T('已配置 {n} 个通道（启用 {a}）', { n: configuredCount || 1, a: activeCount })];
+      if (info.nextDailyRunAt) bits.push(T('下次日报：') + fmtTime(info.nextDailyRunAt).slice(5, 16));
+      else if (info.lastDailySentAt) bits.push(T('上次日报：') + fmtTime(info.lastDailySentAt).slice(5, 16));
+      sumEl.textContent = bits.join(' · ');
+    } else {
+      sumEl.textContent = T('当前未配置 Webhook 通知。');
+    }
+  }
+  if (typeof applyZacNotifyHint === 'function') applyZacNotifyHint();
+}
+function notifyDraftPayload() {
+  return {
+    enabled: $('notify-enabled').checked,
+    dailyReportEnabled: $('notify-daily-enabled').checked,
+    dailyTime: $('notify-daily-time').value || '09:00',
+    alertOnFlip: $('notify-alert-flip').checked,
+    maskAccount: $('notify-mask-account').checked,
+    channels: notifyDraftChannels.map((ch) => ({
+      id: ch.id,
+      name: ch.name.trim(),
+      type: ch.type || 'auto',
+      enabled: ch.enabled !== false,
+      directOnly: ch.directOnly === true,
+      ...(ch.webhookUrl.trim() ? { webhookUrl: ch.webhookUrl.trim() } : {}),
+      ...(ch.clearSecret ? { clearSecret: true } : (ch.secret ? { secret: ch.secret } : {})),
+    })),
+  };
+}
+$('notify-add-ch')?.addEventListener('click', () => {
+  notifyDraftChannels.push({
+    id: 'ch_' + Math.random().toString(36).slice(2, 10),
+    name: '',
+    type: 'auto',
+    enabled: true,
+    directOnly: false,
+    hasWebhookUrl: false,
+    webhookUrlMasked: '',
+    hasSecret: false,
+    webhookUrl: '',
+    secret: '',
+    clearSecret: false,
+  });
+  renderNotifyChannels();
+});
+$('notify-ch-list')?.addEventListener('input', (e) => {
+  const card = e.target.closest && e.target.closest('[data-nch-idx]');
+  const field = e.target.getAttribute && e.target.getAttribute('data-nch-field');
+  if (!card || !field) return;
+  const ch = notifyDraftChannels[Number(card.dataset.nchIdx)];
+  if (!ch) return;
+  if (field === 'enabled' || field === 'directOnly') ch[field] = Boolean(e.target.checked);
+  else ch[field] = e.target.value;
+  if (field === 'secret' && ch.secret) ch.clearSecret = false;
+});
+$('notify-ch-list')?.addEventListener('change', (e) => {
+  const card = e.target.closest && e.target.closest('[data-nch-idx]');
+  const field = e.target.getAttribute && e.target.getAttribute('data-nch-field');
+  if (!card || !field) return;
+  const ch = notifyDraftChannels[Number(card.dataset.nchIdx)];
+  if (!ch) return;
+  if (field === 'enabled' || field === 'directOnly') ch[field] = Boolean(e.target.checked);
+  else ch[field] = e.target.value;
+  if (field === 'secret' && ch.secret) ch.clearSecret = false;
+});
+$('notify-ch-list')?.addEventListener('click', async (e) => {
+  const btn = e.target.closest && e.target.closest('[data-nch-act]');
+  const card = e.target.closest && e.target.closest('[data-nch-idx]');
+  if (!btn || !card) return;
+  const idx = Number(card.dataset.nchIdx);
+  const ch = notifyDraftChannels[idx];
+  if (!ch) return;
+  const act = btn.dataset.nchAct;
+  if (act === 'del') {
+    notifyDraftChannels.splice(idx, 1);
+    renderNotifyChannels();
+    return;
+  }
+  if (act === 'clear-secret') {
+    ch.clearSecret = true;
+    ch.secret = '';
+    ch.hasSecret = false;
+    renderNotifyChannels();
+    return;
+  }
+  if (act === 'test') {
+    $('notify-state').textContent = T('正在测试通道…');
+    try {
+      await api('/api/notify/test', {
+        method: 'POST',
+        json: {
+          channel: {
+            id: ch.id,
+            name: ch.name.trim(),
+            type: ch.type || 'auto',
+            directOnly: ch.directOnly === true,
+            ...(ch.webhookUrl.trim() ? { webhookUrl: ch.webhookUrl.trim() } : {}),
+            ...(ch.clearSecret ? { clearSecret: true } : (ch.secret ? { secret: ch.secret } : {})),
+          },
+        },
+      });
+      $('notify-state').textContent = T('通道测试成功');
+      toast(T('通道测试消息已发送'), true);
+    } catch (err) {
+      $('notify-state').textContent = err.message;
+      toast(err.message, false);
+    }
+  }
+});
+$('notify-ok')?.addEventListener('click', async () => {
+  try {
+    const r = await api('/api/notify', { method: 'PUT', json: notifyDraftPayload() });
+    state.notify = r;
+    notifyDraftChannels = (Array.isArray(r.channels) ? r.channels : []).map((ch) => ({
+      id: ch.id,
+      name: ch.name || '',
+      type: ch.type || 'auto',
+      enabled: ch.enabled !== false,
+      directOnly: ch.directOnly === true,
+      hasWebhookUrl: Boolean(ch.hasWebhookUrl),
+      webhookUrlMasked: ch.webhookUrlMasked || '',
+      hasSecret: Boolean(ch.hasSecret),
+      webhookUrl: '',
+      secret: '',
+      clearSecret: false,
+    }));
+    renderNotifyChannels();
+    renderNotifyStatus();
+    $('notify-state').textContent = r.enabled ? T('已保存并启用') : T('已保存');
+    toast(T('通知配置已保存'), true);
+  } catch (err) {
+    $('notify-state').textContent = err.message;
+    toast(err.message, false);
+  }
+});
+$('notify-test')?.addEventListener('click', async () => {
+  $('notify-state').textContent = T('正在发送测试消息…');
+  try {
+    const r = await api('/api/notify/test', { method: 'POST', json: notifyDraftPayload() });
+    const failedList = Array.isArray(r && r.failed) ? r.failed : [];
+    const baseMsg = r && r.totalCount > 1
+      ? T('已发送 {ok}/{total} 个通道', { ok: r.sentCount, total: r.totalCount })
+      : T('测试消息发送成功');
+    if (failedList.length) {
+      const failText = failedList.map((f) => `${f.name || f.id}：${f.error || ''}`).join('；');
+      const msg = `${baseMsg}（${T('失败：')}${failText}）`;
+      $('notify-state').textContent = msg;
+      toast(msg, false);
+    } else {
+      $('notify-state').textContent = baseMsg;
+      toast(baseMsg, true);
+    }
+  } catch (err) {
+    $('notify-state').textContent = err.message;
+    toast(err.message, false);
+  }
+});
+$('notify-send-daily')?.addEventListener('click', async () => {
+  $('notify-state').textContent = T('正在发送日报…');
+  try {
+    const r = await api('/api/notify/send-daily', { method: 'POST' });
+    const failedList = Array.isArray(r && r.failed) ? r.failed : [];
+    if (failedList.length) {
+      const failText = failedList.map((f) => `${f.name || f.id}：${f.error || ''}`).join('；');
+      const msg = `${T('已发送 {ok}/{total} 个通道', { ok: r.sentCount, total: r.totalCount })}（${T('失败：')}${failText}）`;
+      $('notify-state').textContent = msg;
+      toast(msg, false);
+    } else {
+      $('notify-state').textContent = T('日报已发送');
+      toast(T('今日签到日报已发送'), true);
+    }
+    await loadNotify();
+  } catch (err) {
+    $('notify-state').textContent = err.message;
+    toast(err.message, false);
+  }
+});
 $('wd-open')?.addEventListener('click', () => openWebdavModal({ returnToSettings: true }));
 async function loadWebdav() {
   try {
@@ -12090,6 +13175,16 @@ function goView(v) {
 window.addEventListener('popstate', applyView);
 $('nav').addEventListener('click', (e) => { const b = e.target.closest('button[data-view]'); if (b) goView(b.dataset.view); });
 $('view-dash').addEventListener('click', (e) => {
+  if (e.target.closest('[data-open-loomy]')) {
+    e.stopPropagation();
+    if (window.creditdaddy && typeof window.creditdaddy.openLoomyClient === 'function') {
+      window.creditdaddy.openLoomyClient().then((r) => {
+        if (r && r.ok) toast(T('已启动 Loomy 客户端'));
+        else toast((r && r.error) || T('无法打开 Loomy 客户端'), false);
+      }).catch((err) => toast(String(err && err.message || err), false));
+    }
+    return;
+  }
   const t = e.target.closest('[data-view]');
   if (t) { goView(t.dataset.view); window.scrollTo(0, 0); }
 });
@@ -12246,22 +13341,41 @@ function readSeenAnnouncementIds() {
   const ids = annReadJson(ANN_SEEN_KEY, []);
   return Array.isArray(ids) ? ids : [];
 }
+function parseAnnPinOrder(val) {
+  if (val === null || val === undefined || typeof val === 'boolean') return null;
+  if (typeof val === 'number') {
+    if (!Number.isFinite(val)) return null;
+    return val === 0 ? 0 : val;
+  }
+  if (typeof val === 'string') {
+    const trimmed = val.trim();
+    if (!trimmed) return null;
+    const n = Number(trimmed);
+    if (!Number.isFinite(n)) return null;
+    return n === 0 ? 0 : n;
+  }
+  return null;
+}
 function normalizeAnnouncementsFeed(raw) {
   const items = Array.isArray(raw) ? raw : (Array.isArray(raw && raw.items) ? raw.items : []);
   const now = Date.now();
   return items
     .filter((it) => it && typeof it.id === 'string' && typeof it.title === 'string')
-    .map((it) => ({
-      id: it.id,
-      title: it.title,
-      titleEn: typeof it.titleEn === 'string' ? it.titleEn : '',
-      body: typeof it.body === 'string' ? it.body : '',
-      bodyEn: typeof it.bodyEn === 'string' ? it.bodyEn : '',
-      date: typeof it.date === 'string' ? it.date : '',
-      level: ANN_LEVELS.has(it.level) ? it.level : 'info',
-      link: typeof it.link === 'string' && /^https?:\/\//.test(it.link) ? it.link : '',
-      pinned: Boolean(it.pinned) || ANN_PERMANENT_IDS.has(it.id),
-    }))
+    .map((it) => {
+      const pinned = Boolean(it.pinned) || ANN_PERMANENT_IDS.has(it.id);
+      return {
+        id: it.id,
+        title: it.title,
+        titleEn: typeof it.titleEn === 'string' ? it.titleEn : '',
+        body: typeof it.body === 'string' ? it.body : '',
+        bodyEn: typeof it.bodyEn === 'string' ? it.bodyEn : '',
+        date: typeof it.date === 'string' ? it.date : '',
+        level: ANN_LEVELS.has(it.level) ? it.level : 'info',
+        link: typeof it.link === 'string' && /^https?:\/\//.test(it.link) ? it.link : '',
+        pinned,
+        pinOrder: pinned ? parseAnnPinOrder(it.pinOrder) : null,
+      };
+    })
     .filter((it) => {
       if (it.pinned) return true;
       const t = Date.parse(it.date);
@@ -12269,6 +13383,11 @@ function normalizeAnnouncementsFeed(raw) {
     })
     .sort((a, b) => {
       if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+      if (a.pinned && b.pinned && (a.pinOrder !== null || b.pinOrder !== null)) {
+        if (a.pinOrder === null) return 1;
+        if (b.pinOrder === null) return -1;
+        if (a.pinOrder !== b.pinOrder) return a.pinOrder - b.pinOrder;
+      }
       const ra = ANN_LEVEL_RANK[a.level] ?? 4;
       const rb = ANN_LEVEL_RANK[b.level] ?? 4;
       if (ra !== rb) return ra - rb;
@@ -12476,7 +13595,19 @@ window.addEventListener('storage', (e) => {
   if (!e || !e.key || e.key === ANN_CACHE_KEY || e.key === ANN_SEEN_KEY) renderAnnouncementsBadge();
 });
 
+// ── 桌面壳自定义标题栏初始化（普通浏览器模式下无 titleBarMode，直接跳过） ──
+function initDesktopTitlebar() {
+  const mode = window.creditdaddy && window.creditdaddy.titleBarMode;
+  if (mode !== 'overlay' && mode !== 'inset') return;
+  document.documentElement.classList.add('desktop-titlebar', 'tb-' + mode);
+  const bar = document.getElementById('app-titlebar');
+  if (!bar) return;
+  const syncScroll = () => bar.classList.toggle('is-scrolled', window.scrollY > 8);
+  window.addEventListener('scroll', syncScroll, { passive: true });
+  syncScroll();
+}
 // ── 启动：先直接请求（本机模式无需密钥）；只有服务端返回 401 时才询问密钥 ──
+initDesktopTitlebar();
 initTheme();
 $('xhx-invite-copy')?.addEventListener('click', async () => {
   try { await navigator.clipboard.writeText(XHX_INVITE_URL); toast(T('邀请链接已复制'), true); }

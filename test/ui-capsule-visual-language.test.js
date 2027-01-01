@@ -424,3 +424,83 @@ test('10Router 账号管理弹窗方案 B：ap-mask/ap-modal、紧凑清单表�
   );
   assert.ok(res3.accountSyncProviders.includes('qoder'), '残留 zcode 不应影响其他渠道保存');
 });
+
+test('多积分段卡片分段式展示、无明细积分条兜底、灵犀 3 账号对齐排版', () => {
+  const panel = fs.readFileSync(path.join(ROOT, 'src/panel.html'), 'utf8');
+  // 1. 左侧「剩余 X 积分」防折行成竖排两行
+  assert.match(panel, /\.credit\s*\{[^}]*white-space:\s*nowrap;[^}]*flex-shrink:\s*0;/);
+  // 2. 非紧凑多积分段（LobsterAI / Loomy / ZCode）改为分段标签 + 分段进度条，去冗余文案
+  assert.match(panel, /\.credit-segs\s*\{/);
+  assert.match(panel, /\.credit-seg\s*\{/);
+  assert.match(panel, /function shortPartName\(/);
+  assert.match(panel, /const SHORT_PART_LABELS = \{/);
+  assert.match(panel, /const isStatusOnlyPart = \(x\) => a\.product === 'lobsterai'/);
+  // 3. 办公小浣熊等 parts: [] 且 used: 0 时必须仍能渲染可见进度条
+  assert.match(panel, /const activeParts = parts\.filter\(\(x\) => x\.remaining > 0\);/);
+  assert.match(panel, /const remRatio = Math\.max\(0, Math\.min\(1, rem \/ total\)\);/);
+  // 4. 网页会话 3+ 账号保持纯双列等宽紧凑 2 行（奇数末项不跨列），统一精简前缀与连签文案
+  assert.match(panel, /\.free-acc-list\.is-multi \.free-acc-meta\s*\{[^}]*flex-wrap:\s*wrap;/);
+  assert.ok(!/\.free-acc-list\.is-multi > \.free-acc-row:last-child:nth-child\(odd\)/.test(panel), '奇数末项不应跨列通栏，须与首行等宽');
+  assert.match(panel, /const isCompactSlot = rows\.length > 2;/);
+  assert.match(panel, /T\('已领·\{n\}天', \{ n: streakMatch\[1\] \}\)/);
+  // 5. 提取 creditHtml 实跑三类边界数据（LobsterAI / 办公小浣熊满额、部分、耗尽）
+  const fnMatch = panel.match(/function creditHtml\(a\) \{[\s\S]*?\nconst CREDIT_LINE_CUR_BADGE =/);
+  assert.ok(fnMatch, '未找到 creditHtml');
+  const code = fnMatch[0].replace(/\nconst CREDIT_LINE_CUR_BADGE =$/, '\nconst CREDIT_LINE_CUR_BADGE = new Set(["qwenwork", "autoclaw"]);');
+  const ctx = vm.createContext({
+    state: { quotas: {} },
+    T: (s) => s,
+    esc: (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;'),
+    fmtNum: (n) => Number(n).toLocaleString('en-US'),
+    fmtTime: (iso) => String(iso || '').slice(0, 16).replace('T', ' '),
+    localDayKeyOf: (iso) => String(iso || '').slice(0, 10),
+    isClientCurrent: () => false,
+    CLIENT_LABEL: {},
+    I: { credit: '<svg></svg>' },
+    Map, Set, Array, Number, Math, String, RegExp, Date,
+  });
+  vm.runInContext(code, ctx);
+  // LobsterAI #187
+  ctx.state.quotas.lb1 = {
+    unit: '积分', plan: '免费', total: 13105.07, used: 0, remaining: 13105.07, exceeded: false, empty: false,
+    parts: [
+      { name: '免费积分', total: 300, used: 300, remaining: 0, expiresAt: '2026-12-21T15:59:59.000Z', recurring: false, unit: '积分' },
+      { name: '奖励积分（签到/邀请）', total: 13400, used: 294.93, remaining: 13105.07, expiresAt: null, recurring: false, unit: '积分' },
+      { name: '每日签到', total: 100, used: 0, remaining: 100, expiresAt: null, recurring: true, unit: '积分' },
+    ],
+  };
+  const lbHtml = vm.runInContext('creditHtml({ id: "lb1", product: "lobsterai" })', ctx);
+  assert.match(lbHtml, /class="credit-segs"/, 'LobsterAI 应渲染分段标签容器');
+  assert.match(lbHtml, />免费<[\s\S]*?>0<\/b><i>\/300<\/i>/, 'LobsterAI 免费段应精简为「免费」');
+  assert.match(lbHtml, />奖励<[\s\S]*?>13,105\.07<\/b><i>\/13,400<\/i>/, 'LobsterAI 奖励段应精简为「奖励」');
+  assert.match(lbHtml, /is-checkin[\s\S]*?>签到</, 'LobsterAI 签到应独立为签到状态段');
+  assert.ok(!lbHtml.includes('免费 · 免费积分'), '不得再重复出现「免费 · 免费积分」');
+  assert.match(lbHtml, /class="seg"/, 'LobsterAI 分段进度条应有有效段');
+  assert.match(lbHtml, /class="seg used"/, 'LobsterAI 已耗部分应渲染灰尾段');
+  // 办公小浣熊：满额 (used===0, parts:[]) / 部分已用 / 已耗尽
+  ctx.state.quotas.xhxFull = { total: 13300, used: 0, remaining: 13300, parts: [] };
+  const xhxFull = vm.runInContext('creditHtml({ id: "xhxFull", product: "xiaohuanxiong" })', ctx);
+  assert.match(xhxFull, /class="seg" style="flex:1\.0000 1 0"/, '小浣熊满额时必须显示 100% 可见绿条');
+  assert.ok(!xhxFull.includes('seg used'), '小浣熊满额时不应出现灰尾段');
+  ctx.state.quotas.xhxPart = { total: 13300, used: 3300, remaining: 10000, parts: [] };
+  const xhxPart = vm.runInContext('creditHtml({ id: "xhxPart", product: "xiaohuanxiong" })', ctx);
+  assert.match(xhxPart, /class="seg" style="flex:0\.7519 1 0"/, '小浣熊部分已用时必须渲染剩余绿段');
+  assert.match(xhxPart, /class="seg used" style="flex:0\.2481 1 0"/, '小浣熊部分已用时必须渲染已用灰段');
+  ctx.state.quotas.xhxZero = { total: 13300, used: 13300, remaining: 0, parts: [] };
+  const xhxZero = vm.runInContext('creditHtml({ id: "xhxZero", product: "xiaohuanxiong" })', ctx);
+  assert.ok(!xhxZero.includes('class="seg"'), '小浣熊已耗尽时不应有绿段');
+  assert.match(xhxZero, /class="seg used" style="flex:1\.0000 1 0"/, '小浣熊已耗尽时必须显示 100% 灰条');
+  // ZCode 多槽位 Token：大数压缩为 M/K，满额不重复 /tot，完整精确值保留在 title
+  ctx.state.quotas.zc1 = {
+    unit: 'Token', plan: 'ZCode Start Plan', total: 8000000, used: 39559, remaining: 7960441, exceeded: false, empty: false,
+    parts: [
+      { name: 'GLM-5.4', total: 3000000, used: 39559, remaining: 2960441, expiresAt: '2027-01-01T15:59:59.000Z', recurring: false, unit: 'Token' },
+      { name: 'GLM-5.3-Flash', total: 5000000, used: 0, remaining: 5000000, expiresAt: '2027-01-01T15:59:59.000Z', recurring: false, unit: 'Token' },
+    ],
+  };
+  const zcHtml = vm.runInContext('creditHtml({ id: "zc1", product: "zcode" })', ctx);
+  assert.match(zcHtml, />GLM-5\.4<[\s\S]*?>2\.96M<\/b><i>\/3M<\/i>/, 'ZCode 消耗槽应精简为 2.96M/3M');
+  assert.match(zcHtml, />GLM-5\.3-Flash<[\s\S]*?>5M<\/b>/, 'ZCode 满额槽应精简为 5M');
+  assert.ok(!zcHtml.includes('5M</b><i>/5M'), 'ZCode 满额槽不应冗余重复 /5M');
+  assert.ok(zcHtml.includes('2,960,441/3,000,000 Token'), 'ZCode 悬停 title 应保留精确数值');
+});

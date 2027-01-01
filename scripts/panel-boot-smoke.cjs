@@ -20,6 +20,24 @@ const html = fs.readFileSync(path.join(root, 'src', 'panel.html'), 'utf8');
 
 // ── 1. 收集 HTML 里的真实 id ──
 const ids = new Set([...html.matchAll(/id="([^"]+)"/g)].map((m) => m[1]));
+// 面板设置弹窗已保留右上角 ✕，底部不得再留多余的「关闭」按钮行
+const mSettingsStart = html.indexOf('<div class="setpop" id="m-settings">');
+if (mSettingsStart !== -1) {
+  let depth = 0, mSettingsEnd = -1;
+  const tagRe = /<\/?div\b[^>]*>/g;
+  tagRe.lastIndex = mSettingsStart;
+  let tm;
+  while ((tm = tagRe.exec(html))) {
+    if (tm[0].startsWith('</')) depth--;
+    else depth++;
+    if (depth === 0) { mSettingsEnd = tm.index + tm[0].length; break; }
+  }
+  const mSettingsHtml = mSettingsEnd > mSettingsStart ? html.slice(mSettingsStart, mSettingsEnd) : '';
+  if (!mSettingsHtml || /<div class="modal-actions">\s*<button[^>]*data-close[^>]*>关闭<\/button>\s*<\/div>/.test(mSettingsHtml)) {
+    console.error('PANEL BOOT FAIL: m-settings still has redundant bottom close button or parse failed');
+    process.exit(1);
+  }
+}
 
 // ── 2. 提取内联脚本 ──
 const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
@@ -349,6 +367,43 @@ const flush = () => new Promise((r) => setImmediate(() => setImmediate(() => set
     vm.runInContext('fillTrayRecycle()', ctx);
     check(field.hidden === true, '非桌面壳（NAS/浏览器）仍显示轻量化开关');
   } catch (e) { asserts.push('常驻轻量化开关断言: ' + e.message); }
+  finally { sandbox.fetch = fetchMock; }
+  // ── 签到结果 toast / 状态映射回归断言：不得漏出英文原始状态枚举（如 already） ──
+  try {
+    const mapped = vm.runInContext(`({
+      already: checkinStatusText('already'),
+      checkedIn: checkinStatusText('checked-in'),
+      partial: checkinStatusText('partial'),
+      limited: checkinStatusText('limited'),
+      noActivity: checkinStatusText('no-activity'),
+      skipped: checkinStatusText('skipped'),
+      failed: checkinStatusText('failed'),
+      expired: checkinStatusText('expired'),
+      ok: checkinStatusText('ok'),
+    })`, ctx);
+    for (const [k, v] of Object.entries(mapped)) {
+      check(Boolean(v) && !['already', 'checked-in', 'partial', 'limited', 'no-activity', 'skipped', 'failed', 'expired', 'ok'].includes(v),
+        'checkinStatusText 漏出英文原始枚举 ' + k + ' -> ' + v);
+    }
+    sandbox.fetch = async (url) => {
+      if (String(url).includes('/checkin')) {
+        return {
+          ok: true, status: 200, headers: new Map(),
+          json: async () => ({ results: [{ accountId: 't1', account: '[Trae 国内版] 余师洋', status: 'already', memoized: true }], summary: '' }),
+          text: async () => '{}',
+        };
+      }
+      return { ok: true, status: 200, headers: new Map(), json: async () => jsonFor(url), text: async () => '{}' };
+    };
+    await vm.runInContext(`checkinOne('t1')`, ctx);
+    const tMsg1 = String((elements.get('toast') || {}).textContent || '');
+    check(tMsg1.includes('余师洋') && tMsg1.includes('已领过') && !/\balready\b/i.test(tMsg1),
+      'checkinOne 仍漏出英文 already：' + tMsg1);
+    await vm.runInContext(`checkinFreeAccount('doubao', 't1')`, ctx);
+    const tMsg2 = String((elements.get('toast') || {}).textContent || '');
+    check(tMsg2.includes('余师洋') && tMsg2.includes('已领过') && !/\balready\b/i.test(tMsg2),
+      'checkinFreeAccount 仍漏出英文 already：' + tMsg2);
+  } catch (e) { asserts.push('签到状态文案映射断言: ' + e.message); }
   finally { sandbox.fetch = fetchMock; }
   // ── 第二轮：模拟 daemon fail-closed（未设面板访问密码时的非本机来源一律 403）──
   // 「读不到」必须明确说出来，且**不得**再渲染成「接入 10Router」引导页/空态（用户投诉的根因）。
