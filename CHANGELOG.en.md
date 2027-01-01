@@ -13,6 +13,80 @@ Format convention (from v1.9.0):
 
 ## [Unreleased]
 
+## [1.9.1] (2027-01-01)
+
+<!-- release-summary:start -->
+> CreditDaddy v1.9.1 brings three headline updates — multi-channel notifications, a modernized desktop shell and in-app announcement documents — plus targeted channel fixes: Feishu / DingTalk / WeCom / ntfy / generic webhook delivery with a daily check-in report and anomaly-flip alerts; a hidden native title bar with a themed overlay, a transparent single-card update window and its white-frame fix; announcements linking to documents rendered safely inside the dialog. It also adds per-product auto check-in scope and announcement pin ordering, fixes Antigravity Trial quota inflation, the Loomy verification state and ZCode empty-shell accounts, and renames mirasim to Mira.
+
+### Notifications & Daily Report
+- **Multi-channel webhook notifications**: Feishu / DingTalk / WeCom / ntfy / generic JSON can run concurrently; one failing channel does not affect the others. HTTPS only, loopback and credential-embedding addresses rejected, redirects blocked, URLs and secrets always masked.
+- **Daily check-in report and anomaly-flip alerts**: a scheduled daily summary (cross-day buckets, per-unit totals, hidden products filtered); an account flipping to needs-verification / risk-control / auth-failed alerts once, stays quiet while unchanged, and resets on recovery.
+
+### Desktop Shell
+- **Modern main-window title bar**: the native title bar is hidden behind a themed overlay; all 8 themes + follow-system are mapped with adequate light/dark contrast. Browser mode is unaffected.
+- **Transparent single-card update window and white-frame fix (T-620)**: the standalone update window becomes a frameless transparent card linked with the main-window mask; the early global GPU disable is removed, fixing the white frame under Windows software rasterization.
+
+### Announcements & Document Reading
+- **Announcement-linked documents with in-app reader**: an announcement may carry a `doc` field served via `GET /api/announce-doc` (whitelist + path-traversal guard) and rendered safely inside the dialog — escaped first, http/https links only.
+- **Announcement pin ordering**: a new `pinOrder` weight; the bundled order is kept when the online feed omits it.
+
+### Auto Check-in & Channel Fixes
+- **Per-product auto check-in scope**: exclude product lines from the global auto check-in round; manual claiming is unaffected and the setting travels with WebDAV backups.
+- **Antigravity / Loomy / ZCode fixes**: inflated Claude/GPT buckets on Antigravity Trial accounts are filtered and missing buckets hidden; Loomy stops retrying once manual verification is required and clears itself after an upstream claim; ZCode no longer treats leftover empty-shell credentials as logged in.
+- **mirasim renamed to Mira**: display name unified to Mira, both `Mira.exe` and the legacy name detected, and Anthropic official models on Mira own-account direct connections forwarded to 10Router.
+<!-- release-summary:end -->
+
+---
+
+**Full changelog**
+
+### Added
+
+#### UI & Dialogs
+- **Multi-channel webhook notifications (`src/notify.js`)**: new notification module supporting Feishu (official signing) / DingTalk / WeCom / ntfy / generic JSON webhooks; `PUT /api/notify` saves config, `POST /api/notify/test` tests one channel, `GET /api/notify` returns a masked view only. Validation rejects non-HTTPS, unofficial domains, embedded credentials and SSRF targets; delivery blocks 3xx redirects, treats non-zero business codes as failure, retries 5xx once and is rate-limited; ntfy non-ASCII titles are RFC 2047 UTF-8 Base64 encoded.
+- **Daily check-in report and anomaly-flip alerts (`src/notifyReport.js`)**: `runDailyNotifyNow` pushes the report at `dailyTime` (waits before the slot, catches up once after it, never repeats within a day); `handleAnomalyFlips` distinguishes verify / risk / auth flips — alerts once on first flip, stays quiet while unchanged, resets on recovery; `POST /api/notify/send-daily` triggers manually. Report payloads carry no sensitive data and account names are masked by default.
+- **Announcement document endpoint and bundled staging**: `announcements.json` gains an optional `doc` field; `GET /api/announce-doc?name=docs/xxx.md` is whitelisted to `^docs/[a-z0-9._-]+\.md$` and resolved inside the app-root `docs/`; 10-minute in-memory cache, `check=1` fetches online first; `stage-bundle` stages `docs/anti-resale-notice.md` and the gate verifies the bundled document.
+- **In-app markdown reader**: announcement cards with a `doc` show "View details" and switch the dialog body to a reader view; block-level (headings / lists / quotes / code blocks / rules) and inline (bold / inline code / links) tokens are split first and `esc()`-escaped second, unclosed markers never swallow text; load failures show an in-dialog message with retry.
+- **Per-product auto check-in scope (`autoCheckinExcludedProducts`)**: `GET/PUT /api/settings` accept the field (non-array → 400; valid arrays are filtered, deduplicated and persisted); the global round skips excluded products and reports `skipped`, while manual single / claim-all are unaffected; WebDAV backup / restore preserve and sanitize it.
+- **Announcement pin ordering (`pinOrder`)**: finite numbers only; online overrides, bundled is kept, schema validated.
+- **Desktop main-window title bar overlay**: `applyMainTitleBarOverlay` covers 8 named themes + auto with ≥ 7:1 light/dark contrast; guards for non-win32/linux, missing/destroyed windows and missing methods; preload exposes `titleBarMode`.
+- **Transparent single-card update window with theme sync**: `update-window.html` is rewritten as a frameless transparent single card covering 8 explicit themes plus follow-system; new `update:win-theme` / `update:win-open` channels and the `update-window-open` IPC.
+
+#### Channels
+- **ZCode auto-claim result notification (`dailyClaimPlan.notify`)**: off by default, independent toggle that does not override the schedule or weekly plan; results are masked, deduplicated by a per-day fingerprint, and silent when everything is already claimed.
+
+### Improved
+
+#### UI & Dialogs
+- **Notification / check-in settings panel and multi-channel cards**: refined multi-channel cards and the notification / check-in settings panel, with capsule tokens (three corner radii and floating shadows) adjusted to match; dictionaries synced in four languages.
+- **Product-tab context menu with undo hint**: product tabs gain a right-click menu and hiding shows an undo hint.
+- **Antigravity quota card: hidden missing buckets and plan badge (T-619)**: the plan badge uses the `planLabel` / `isTrial` dual data path (quota query first, account fields as fallback), Trial gets a dashed outline; buckets the upstream did not report are hidden as whole cells while a real 0% is still shown.
+- **Localized status text in logs**: `statusLogText` maps English status enums to readable phrases so logs no longer show "claim failed: failed".
+
+#### Accounts & Visibility
+- **mirasim renamed to Mira**: `PRODUCTS` / `COMPONENTS` / `PROD_META` / `CLIENT_LABEL` / `PROVIDER_LABEL` / `SOURCE_LABEL` / dictionaries / README / CLI help all use Mira; client detection, running probes, termination and open all accept `Mira.exe` (preferred) and the legacy `Mirasim.exe`.
+
+### Fixed
+
+#### Channels
+- **Antigravity Trial quota inflation**: when the summary claims Claude/GPT 100% but `fetchAvailableModels` reports them all disabled, only Gemini is kept; full Pro/Ultra keep everything, and a transient models failure with a clear Trial tier is still filtered.
+- **Loomy manual-verification loop**: upstream error codes and messages are matched to detect "manual verification required" without false positives on ordinary errors; the auto round stops retrying and clears itself after an upstream `claimed`; `publicAccount` passes through `loomyClaim`.
+- **River short-lived JWT false expiry**: `hasRefreshToken=true` when a WorkOS refresh chain or session cookie is present.
+- **ZCode empty-shell accounts**: `isLoggedIn` requires a non-empty OAuth token or `zcodejwttoken` and no longer treats leftover identity / linked_bigmodel / project-key-location keys as logged in; existing empty-shell accounts raise an error on quota queries instead of reporting no plan.
+- **ZCode Start Plan balance parsing**: when `balances` carry `expires_at` but no `period`, daily is inherited via `entitlement_id`.
+
+#### Sync, Backup & Announcements
+- **Mira own-account direct usage forwarded to 10Router**: `collectMirasim` classifies direct rows by upstream — viaRelay transit rows, antigravity direct-to-Google, and provider=anthropic with Anthropic official models are sent; other direct rows (10R's glm-* / hy4-* / group/auto-* etc.) are skipped to avoid double counting.
+
+#### Desktop, fnOS & Packaging
+- **Transparent update window white frame (T-620)**: the early `app.disableHardwareAcceleration` call is removed (audio/video service merging kept) so GPU composition makes rounded corners and shadows truly transparent; two test files add reverse assertions that disabling GPU causes the white frame.
+
+### Release Pipeline, Dictionaries & Docs
+- **Automated release-note extraction**: new `scripts/extract-release-notes.js`; `build-desktop-win.yml` now generates the clustered GitHub Release Note from the CHANGELOG `release-summary` markers, falling back to the full section for older versions; the desktop and panel changelog parsers adapt to the layered layout.
+- **README refresh**: new redacted 1.9.x screenshots and architecture diagram, the community group becomes a Feishu badge, and a coffee-donation roster section is added.
+- **New anti-resale document**: `docs/anti-resale-notice.md`, linked from the pinned announcement.
+
+
 ## [1.9.0] (2026-12-31)
 
 <!-- release-summary:start -->

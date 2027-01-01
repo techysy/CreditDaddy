@@ -18,6 +18,82 @@
 
 ## [Unreleased]
 
+## [1.9.1] (2027-01-01)
+
+<!-- release-summary:start -->
+> CreditDaddy v1.9.1 带来多通道消息通知、桌面窗口现代化与公告文档阅读三项主要更新：新增飞书 / 钉钉 / 企业微信 / ntfy / 通用 Webhook 推送、每日签到日报与异常翻转提醒；主窗口隐藏原生标题栏并按主题透明叠加，独立更新窗改为透明单层卡片并修复白框；公告可关联独立文档并在弹窗内安全阅读。同时新增全局自动签到范围与公告置顶排序，修复 Antigravity 试用额度虚报、Loomy 待验证状态与 ZCode 空壳账号误判，并将 mirasim 更名为 Mira。
+>
+> *English TL;DR: v1.9.1 adds multi-channel webhook notifications (Feishu / DingTalk / WeCom / ntfy / generic) with a daily check-in report and anomaly-flip alerts, modernizes the desktop shell (hidden native title bar, transparent single-card update window, white-frame fix), lets announcements open linked documents in a safe in-app reader, adds per-product auto check-in scope and announcement pin ordering, and fixes Antigravity Trial quota, Loomy verification state, ZCode empty-shell accounts and the mirasim → Mira rename.*
+
+### 通知与日报
+- **多通道 Webhook 通知**：飞书 / 钉钉 / 企业微信 / ntfy / 通用 JSON 可同时开启、并发推送，单通道失败不影响其余；强制 https、拒绝回环与内嵌口令地址、拦截重定向，地址与密钥一律脱敏回显。
+- **每日签到日报与异常翻转提醒**：每日定点推送签到汇总（跨日界、分单位、隐藏产品线过滤）；账号翻转为需验证 / 风控 / 登录失效时即时提醒一次，同态不轰炸，恢复后重置。
+
+### 桌面端窗口
+- **主窗口标题栏现代化**：隐藏原生标题栏并按主题叠加控制区，8 套主题 + 跟随系统完整映射且亮暗对比度达标；浏览器模式不受影响。
+- **透明单卡更新窗与白框修复（T-620）**：独立更新窗改为透明无外框单层卡片，与主窗遮罩联动防卡死；移除启动早期的全局禁 GPU，修复 Windows 软件光栅化导致的白框。
+
+### 公告与文档阅读
+- **公告关联独立文档 + 弹窗内阅读器**：公告可带 `doc` 字段，经 `GET /api/announce-doc`（白名单 + 防路径穿越）取回并在弹窗内安全渲染，先转义再拼装、仅放行 http/https 链接。
+- **公告置顶排序**：新增 `pinOrder` 权重，在线源未下发时保留随包顺序。
+
+### 自动签到与渠道修复
+- **全局自动签到范围**：可按产品线排除全局自动签到轮，手动领取不受影响，设置随 WebDAV 备份迁移。
+- **Antigravity / Loomy / ZCode 渠道修复**：Antigravity Trial 号虚报的 Claude/GPT 额度被过滤且缺桶整格隐藏；Loomy 待人工验证后停止重复重试并在上游已领后自动清除；ZCode 不再把注销残留的空壳凭据判为已登录。
+- **mirasim 更名为 Mira**：显示名统一为 Mira，客户端 `Mira.exe` 与旧名均识别，自有账号直连的 Anthropic 官方模型补发 10Router。
+<!-- release-summary:end -->
+
+---
+
+**完整变更明细**
+
+### 新增
+
+#### 界面与弹窗
+- **多通道 Webhook 通知（`src/notify.js`）**：新增通知模块，支持飞书（官方加签）/ 钉钉 / 企业微信 / ntfy / 通用 JSON Webhook；`PUT /api/notify` 保存配置，`POST /api/notify/test` 单通道测试，`GET /api/notify` 仅回脱敏视图。校验严格拦截非 https、非官方域名、内嵌口令与 SSRF 地址；发送行为拦截 3xx 重定向、业务码非 0 判失败、5xx 重试 1 次并带限流保护；ntfy 中文标题走 RFC 2047 UTF-8 Base64 编码。
+- **每日签到日报与异常翻转提醒（`src/notifyReport.js`）**：`runDailyNotifyNow` 按 `dailyTime` 定点推送日报（未到点等待、过点补发一次、同日不重发）；`handleAnomalyFlips` 精准区分 verify / risk / auth 翻转事件，首次发 1 次、同态不轰炸、恢复重置；`POST /api/notify/send-daily` 手动触发。日报载荷零敏感泄露，账号名默认掩码。
+- **公告关联文档接口与随包暂存**：`announcements.json` 新增可选 `doc` 字段，`GET /api/announce-doc?name=docs/xxx.md` 白名单 `^docs/[a-z0-9._-]+\.md$` 并解析后落应用根 `docs/` 内；10 分钟内存缓存，`check=1` 阻塞拉在线最新；`stage-bundle` 暂存清单加 `docs/anti-resale-notice.md`，gate 核对产物随包文档。
+- **弹窗内 md 阅读器**：带 `doc` 的公告卡片显示「查看详情」，弹窗 body 切换为阅读视图；块级（标题 / 列表 / 引用 / 代码块 / 分割线）与行内（粗体 / 行内代码 / 链接）先拆 token 再 `esc()`，未闭合标记不吞字；加载失败窗内提示 + 重试。
+- **全局自动签到范围（`autoCheckinExcludedProducts`）**：`GET/PUT /api/settings` 新增该字段（非数组报 400，合法数组过滤去重落盘）；全局自动轮跳过被排除产品线并返回 `skipped`，手动单领 / 领取全部不受影响；WebDAV 备份 / 恢复保留并清洗该字段。
+- **公告置顶排序（`pinOrder`）**：仅接受有限数值，在线源覆盖、随包保留并校验 schema。
+- **桌面主窗口标题栏叠加**：`applyMainTitleBarOverlay` 覆盖 8 套具名主题 + auto，亮暗对比度 ≥ 7:1；非 win32/linux、空窗、已销毁、缺方法均有兜底；preload 透出 `titleBarMode`。
+- **独立更新窗透明单卡与主题联动**：`update-window.html` 重写为透明无外框单层卡片，覆盖 8 套显式主题并跟随系统深浅；新增 `update:win-theme` / `update:win-open` 通道与 `update-window-open` IPC。
+
+#### 渠道适配
+- **ZCode 自动领取结果通知（`dailyClaimPlan.notify`）**：默认关闭、独立开关，不覆盖定时与周计划；结果脱敏、同日指纹去重、全已领静默。
+
+### 优化
+
+#### 界面与弹窗
+- **通知 / 签到设置面板与多通道卡片**：优化多通道卡片与通知、签到设置面板，胶囊 tokens 三档圆角与浮起投影同步调整；四语词条同步。
+- **产品线标签右键菜单与撤销提示**：产品线标签支持右键菜单，隐藏操作带撤销提示。
+- **反重力额度卡缺桶隐藏与套餐徽标（T-619）**：套餐徽章改走 `planLabel` / `isTrial` 双数据路径（额度查询优先、账号字段回补），Trial 试用态虚线描边；上游未下发的桶整格隐藏，真耗尽仍显示 0%。
+- **日志状态文案本地化**：`statusLogText` 将英文状态枚举映射为可读词条，避免日志出现「领取失败:failed」。
+
+#### 账号与显示管理
+- **mirasim 更名为 Mira**：`PRODUCTS` / `COMPONENTS` / `PROD_META` / `CLIENT_LABEL` / `PROVIDER_LABEL` / `SOURCE_LABEL` / 四语词典 / README / CLI 帮助统一为 Mira；客户端探测、运行探测、终止与打开均认 `Mira.exe`（新名优先）与旧名 `Mirasim.exe`。
+
+### 修复
+
+#### 渠道适配
+- **Antigravity Trial 额度虚报**：summary 虚报 Claude/GPT 100% 但 `fetchAvailableModels` 全禁用时仅保留 Gemini；完整付费 Pro/Ultra 保留全部，models 临时失败但 tier 明确 Trial 仍过滤。
+- **Loomy 待人工验证闭环**：匹配上游错误码与文案识别「需人工验证」，不误伤普通错误；自动轮停止重复重试，上游 `claimed` 后自动清除；`publicAccount` 透传 `loomyClaim`。
+- **River 短期 JWT 误报过期**：持有 WorkOS 续期链或会话 cookie 时 `hasRefreshToken=true`。
+- **ZCode 空壳账号误判**：`isLoggedIn` 要求持有非空 OAuth token 或 `zcodejwttoken`，不再凭残留的 identity / linked_bigmodel / project-key-location 判为已登录；存量空壳账号查额度时报错而非误报无套餐。
+- **ZCode Start Plan 余额解析**：`balances` 用 `expires_at` 且缺 `period` 时按 `entitlement_id` 继承 daily。
+
+#### 同步、备份与公告
+- **Mira 自有账号直连补发 10Router**：`collectMirasim` 直连行按上游分类——viaRelay 中继行、antigravity 直连 Google 官方、provider=anthropic 的 Anthropic 官方型号照发；其余直连（10R 的 glm-* / hy4-* / group/auto-* 等）跳过不双记。
+
+#### 桌面端、fnOS 与打包
+- **透明更新窗白框（T-620）**：移除启动早期 `app.disableHardwareAcceleration`（保留音视频服务合并），开启 GPU 合成后圆角与阴影真正透明；两个测试文件加「禁 GPU 必致白框」反向断言。
+
+### 发布链路、词典与文档
+- **Release Note 自动提取**：新增 `scripts/extract-release-notes.js`，`build-desktop-win.yml` 改由它从 CHANGELOG 的 `release-summary` 标记生成聚类精简版 Release Note，老版本自动回退完整段落；desktop 与面板的更新日志解析器适配分层结构。
+- **README 刷新**：替换脱敏 1.9.x 截图与新版架构图，交流群改为飞书群链接徽章，新增咖啡捐赠名单区块。
+- **新增反倒卖独立文档**：`docs/anti-resale-notice.md` 并关联置顶公告。
+
+
 ## [1.9.0] (2026-12-31)
 
 <!-- release-summary:start -->

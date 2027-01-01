@@ -13,6 +13,80 @@
 
 ## [Unreleased]
 
+## [1.9.1] (2027-01-01)
+
+<!-- release-summary:start -->
+> CreditDaddy v1.9.1은 멀티채널 알림, 데스크톱 창 현대화, 공지 문서 열람이라는 세 가지 주요 업데이트와 채널별 수정 사항을 제공합니다. Feishu / DingTalk / WeCom / ntfy / 범용 Webhook 전송에 일일 체크인 리포트와 이상 상태 반전 알림을 추가했고, 네이티브 제목 표시줄을 테마별 오버레이로 숨기며 독립 업데이트 창을 투명한 단일 카드로 바꾸어(흰 테두리 수정) 했으며, 공지에 문서를 연결해 대화상자 안에서 안전하게 렌더링할 수 있게 했습니다. 또한 제품별 자동 체크인 범위와 공지 고정 순서를 추가하고, Antigravity Trial 할당량 허위 보고, Loomy 검증 상태, ZCode 무효 계정 오판을 수정했으며 mirasim을 Mira로 개명했습니다.
+
+### 알림 · 일일 리포트
+- **멀티채널 Webhook 알림**: Feishu / DingTalk / WeCom / ntfy / 범용 JSON을 동시에 켜고 병렬로 전송할 수 있으며, 한 채널의 실패는 다른 채널에 영향을 주지 않습니다. HTTPS 강제, 루프백 · 인증정보 내장 주소 거부, 리디렉션 차단, URL과 시크릿은 항상 마스킹해 표시합니다.
+- **일일 체크인 리포트와 이상 상태 반전 알림**: 매일 정해진 시간에 체크인 요약을 전송(날짜 경계 · 단위별 집계 · 숨긴 제품 제외). 계정이 검증 필요 / 리스크 제어 / 인증 실패로 반전되면 한 번만 알리고, 상태가 같으면 반복하지 않으며, 복구되면 리셋합니다.
+
+### 데스크톱 셸
+- **메인 창 제목 표시줄 현대화**: 네이티브 제목 표시줄을 숨기고 테마별 오버레이를 겹칩니다. 8가지 테마 + 시스템 따르기를 모두 명암 대비를 확보해 매핑했으며 브라우저 모드에는 영향이 없습니다.
+- **투명 단일 카드 업데이트 창과 흰 테두리 수정 (T-620)**: 독립 업데이트 창을 테두리 없는 투명 단일 카드로 바꾸어 메인 창 마스크와 연동하고, 시작 초기의 전역 GPU 비활성화를 제거해 Windows 소프트웨어 래스터화로 생기던 흰 테두리를 수정했습니다.
+
+### 공지 · 문서 열람
+- **공지 연결 문서와 앱 내 리더**: 공지에 `doc` 필드를 둘 수 있고, `GET /api/announce-doc`(화이트리스트 + 경로 탐색 방지)으로 가져와 대화상자 안에서 안전하게 렌더링합니다. 먼저 이스케이프한 뒤 조립하며 http/https 링크만 허용합니다.
+- **공지 고정 순서**: 새로운 `pinOrder` 가중치. 온라인 피드가 생략하면 번들 순서를 유지합니다.
+
+### 자동 체크인 · 채널 수정
+- **제품별 자동 체크인 범위**: 전역 자동 체크인 라운드에서 제품을 제외할 수 있고 수동 수령에는 영향이 없으며, 설정은 WebDAV 백업과 함께 이동합니다.
+- **Antigravity / Loomy / ZCode 수정**: Antigravity Trial 계정에서 허위 보고되는 Claude/GPT 할당량을 걸러내고 누락된 버킷은 숨깁니다. Loomy는 수동 검증이 필요해지면 재시도를 멈추고 업스트림에서 수령되면 자동 해제됩니다. ZCode는 로그아웃 잔여 무효 자격증명을 로그인 상태로 판단하지 않습니다.
+- **mirasim을 Mira로 개명**: 표시 이름을 Mira로 통일하고 `Mira.exe`와 이전 이름을 모두 인식하며, Mira 자체 계정 직접 연결의 Anthropic 공식 모델을 10Router로 전달합니다.
+<!-- release-summary:end -->
+
+---
+
+**전체 변경 내역**
+
+### 추가
+
+#### UI · 대화상자
+- **멀티채널 Webhook 알림 (`src/notify.js`)**: 새 알림 모듈. Feishu(공식 서명) / DingTalk / WeCom / ntfy / 범용 JSON Webhook 지원. `PUT /api/notify`로 설정 저장, `POST /api/notify/test`로 단일 채널 테스트, `GET /api/notify`는 마스킹된 뷰만 반환합니다. 검증은 비HTTPS · 비공식 도메인 · 인증정보 내장 · SSRF 주소를 엄격히 거부하고, 전송은 3xx 리디렉션 차단, 비즈니스 코드 0이 아닌 값은 실패 판정, 5xx는 1회 재시도, 레이트 제한을 적용합니다. ntfy의 비ASCII 제목은 RFC 2047 UTF-8 Base64로 인코딩합니다.
+- **일일 체크인 리포트와 이상 상태 반전 알림 (`src/notifyReport.js`)**: `runDailyNotifyNow`는 `dailyTime`에 일일 리포트를 전송(시간 전 대기, 지나면 1회 추가 전송, 같은 날 재전송 없음). `handleAnomalyFlips`는 verify / risk / auth 반전을 구분해 첫 반전 시 1회 알리고, 같은 상태에서는 반복하지 않으며, 복구 시 리셋합니다. `POST /api/notify/send-daily`로 수동 전송. 리포트 페이로드에는 민감 정보가 없고 계정 이름은 기본 마스킹입니다.
+- **공지 문서 엔드포인트와 번들 스테이징**: `announcements.json`에 선택적 `doc` 필드 추가. `GET /api/announce-doc?name=docs/xxx.md`는 `^docs/[a-z0-9._-]+\.md$` 화이트리스트로 앱 루트 `docs/` 안에서 해석됩니다. 10분 메모리 캐시, `check=1`이면 온라인 우선. `stage-bundle` 스테이징 목록에 `docs/anti-resale-notice.md`를 추가하고 게이트에서 번들 문서를 확인합니다.
+- **앱 내 마크다운 리더**: `doc`가 있는 공지 카드에 "자세히 보기"를 표시하고 대화상자 본문을 리더 뷰로 전환합니다. 블록 수준(제목 / 목록 / 인용 / 코드 블록 / 구분선)과 인라인(굵게 · 인라인 코드 · 링크)을 먼저 토큰으로 분리한 뒤 `esc()`로 이스케이프하며, 닫히지 않은 마커도 글자를 삼키지 않습니다. 로드 실패 시 대화상자 안에 안내와 재시도를 표시합니다.
+- **제품별 자동 체크인 범위 (`autoCheckinExcludedProducts`)**: `GET/PUT /api/settings`에 추가(배열이 아니면 400, 유효한 배열은 필터 · 중복 제거 후 저장). 전역 자동 라운드는 제외된 제품을 건너뛰고 `skipped`를 반환하며 수동 단일 / 전체 수령에는 영향이 없습니다. WebDAV 백업 / 복원에서도 보존하고 정제합니다.
+- **공지 고정 순서 (`pinOrder`)**: 유한한 숫자만 허용. 온라인을 우선하고 번들을 보존하며 스키마를 검증합니다.
+- **데스크톱 메인 창 제목 표시줄 오버레이**: `applyMainTitleBarOverlay`는 8가지 명명된 테마 + auto를 커버하고 명암 대비 ≥ 7:1. win32/linux 외 · 창 없음 · 파괴된 창 · 메서드 없음에 대한 폴백을 두고 preload는 `titleBarMode`를 노출합니다.
+- **투명 단일 카드 업데이트 창과 테마 연동**: `update-window.html`을 테두리 없는 투명 단일 카드로 다시 쓰고 8가지 명시 테마와 시스템 따르기를 커버합니다. `update:win-theme` / `update:win-open` 채널과 `update-window-open` IPC를 추가했습니다.
+
+#### 채널
+- **ZCode 자동 수령 결과 알림 (`dailyClaimPlan.notify`)**: 기본 꺼짐인 독립 토글로 일정과 주간 플랜을 덮어쓰지 않습니다. 결과는 마스킹되고 날짜별 핑거프린트로 중복 제거되며, 모두 수령된 상태면 조용히 유지합니다.
+
+### 개선
+
+#### UI · 대화상자
+- **알림 / 체크인 설정 패널과 멀티채널 카드**: 멀티채널 카드와 알림 · 체크인 설정 패널을 개선하고 캡슐 토큰(3단계 모서리 반경과 떠 있는 그림자)을 맞춰 조정했습니다. 4개 언어 사전을 동기화했습니다.
+- **제품 탭 우클릭 메뉴와 실행 취소 안내**: 제품 탭에 우클릭 메뉴를 추가하고 숨김 작업에 실행 취소 안내를 표시합니다.
+- **Antigravity 할당량 카드 누락 버킷 숨김과 플랜 배지 (T-619)**: 플랜 배지는 `planLabel` / `isTrial` 이중 데이터 경로(할당량 조회 우선, 계정 필드로 보완)를 사용하고 Trial은 점선 테두리를 둡니다. 업스트림이 내려보내지 않은 버킷은 셀 단위로 숨기고 실제 0%는 그대로 표시합니다.
+- **로그 상태 문구 현지화**: `statusLogText`가 영어 상태 열거형을 읽기 쉬운 문구로 매핑해 로그에 "수령 실패:failed"가 나오지 않도록 합니다.
+
+#### 계정 · 표시 관리
+- **mirasim을 Mira로 개명**: `PRODUCTS` / `COMPONENTS` / `PROD_META` / `CLIENT_LABEL` / `PROVIDER_LABEL` / `SOURCE_LABEL` / 4개 언어 사전 / README / CLI 도움말을 모두 Mira로 통일했습니다. 클라이언트 감지 · 실행 프로브 · 종료 · 열기가 `Mira.exe`(우선)와 이전 이름 `Mirasim.exe`를 모두 받아들입니다.
+
+### 수정
+
+#### 채널
+- **Antigravity Trial 할당량 허위 보고**: summary가 Claude/GPT 100%를 주장해도 `fetchAvailableModels`가 모두 disabled로 보고하면 Gemini만 유지합니다. 완전 유료 Pro/Ultra는 모두 유지하고, models가 일시 실패해도 Trial 등급이 명확하면 여전히 걸러냅니다.
+- **Loomy 수동 검증 루프**: 업스트림 오류 코드와 문구를 대조해 "수동 검증 필요"를 판별하되 일반 오류를 오판하지 않습니다. 자동 라운드는 재시도를 멈추고 업스트림에서 `claimed`된 뒤 자동 해제됩니다. `publicAccount`는 `loomyClaim`을 전달합니다.
+- **River 단기 JWT 잘못된 만료**: WorkOS 갱신 체인 또는 세션 쿠키가 있으면 `hasRefreshToken=true`로 둡니다.
+- **ZCode 무효 계정 오판**: `isLoggedIn`은 비어 있지 않은 OAuth token 또는 `zcodejwttoken`을 요구하고, 잔여 identity / linked_bigmodel / project-key-location 키를 로그인 상태로 판단하지 않습니다. 기존 무효 계정은 할당량 조회 시 오류를 반환해 플랜 없음으로 오탐하지 않습니다.
+- **ZCode Start Plan 잔액 파싱**: `balances`에 `expires_at`이 있고 `period`가 없으면 `entitlement_id`로 daily를 상속합니다.
+
+#### 동기화 · 백업 · 공지
+- **Mira 자체 계정 직접 연결 사용량의 10Router 전달**: `collectMirasim`의 직접 연결 행을 업스트림 기준으로 분류합니다. viaRelay 중계 행, antigravity의 Google 직접 연결, provider=anthropic의 Anthropic 공식 모델은 전송하고, 그 외 직접 연결(10R의 glm-* / hy4-* / group/auto-* 등)은 이중 계상을 피하려고 건너뜁니다.
+
+#### 데스크톱 · fnOS · 패키징
+- **투명 업데이트 창 흰 테두리 (T-620)**: 시작 초기의 `app.disableHardwareAcceleration` 호출을 제거하고(오디오 · 비디오 서비스 병합은 유지) GPU 합성으로 모서리와 그림자가 실제로 투명해지도록 했습니다. 두 테스트 파일에 "GPU 비활성화는 흰 테두리를 유발한다"는 역방향 단언을 추가했습니다.
+
+### 릴리스 파이프라인 · 사전 · 문서
+- **Release Note 자동 추출**: `scripts/extract-release-notes.js`를 추가하고, `build-desktop-win.yml`가 CHANGELOG의 `release-summary` 마커에서 클러스터형 간결 Release Note를 생성하도록 변경했습니다. 이전 버전은 전체 섹션으로 폴백합니다. 데스크톱과 패널의 업데이트 로그 파서가 계층 구조에 맞춰졌습니다.
+- **README 새로 고침**: 비식별화된 1.9.x 스크린샷과 새 아키텍처 다이어그램으로 교체하고 커뮤니티 그룹을 Feishu 배지로 바꾸었으며 커피 기부자 명단 섹션을 추가했습니다.
+- **재판매 방지 문서 신설**: `docs/anti-resale-notice.md`를 만들고 고정 공지에 연결했습니다.
+
+
 ## [1.9.0] (2026-12-31)
 
 <!-- release-summary:start -->
