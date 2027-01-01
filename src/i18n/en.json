@@ -3597,5 +3597,11 @@
   "隐藏「{name}」": "Hide \"{name}\"",
   "管理产品线与顺序…": "Manage lines & order…",
   "已隐藏「{name}」": "Hidden \"{name}\"",
-  "撤销": "Undo"
+  "撤销": "Undo",
+  "查看详情": "View details",
+  "返回公告列表": "Back to announcements",
+  "在浏览器打开": "Open in browser",
+  "文档加载失败": "Failed to load document",
+  "无效的文档路径": "Invalid document path",
+  "文档不存在": "Document not found"
 }

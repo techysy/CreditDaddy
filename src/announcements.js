@@ -12,6 +12,8 @@
  */
 
 import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 export const ANNOUNCEMENTS_CACHE_TTL_MS = 10 * 60 * 1000;
 export const ANNOUNCEMENTS_FETCH_TIMEOUT_MS = 6000;
@@ -189,4 +191,139 @@ export function getAnnouncements(opts) {
 
 export function getBundledAnnouncements() {
   return BUNDLED_ANNOUNCEMENTS;
+}
+
+// ── 公告关联的独立 md 文档（弹窗内阅读）：GET /api/announce-doc?name=docs/xxx.md ──
+// 白名单只放行 docs/ 下的单层 .md 文件；解析后必须落在应用根 docs/ 内（防路径穿越）。
+// 随包兜底读随包文件（与 announcements.json 同级：dev = <repo>/docs/，打包后 = resources/creditdaddy/docs/）；
+// ?check=1 走与公告同款的在线镜像链（把 announcements.json 换成对应 md 路径），10 分钟内存缓存，失败回退随包内容。
+export const ANNOUNCE_DOC_NAME_RE = /^docs\/[a-z0-9._-]+\.md$/;
+export const ANNOUNCE_DOC_CACHE_TTL_MS = 10 * 60 * 1000;
+const APP_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+/** 归一化文档名：接受 docs/xxx.md、xxx.md、xxx（自动补 docs/ 与 .md）；非法一律 null */
+export function normalizeAnnounceDocName(raw) {
+  if (typeof raw !== 'string') return null;
+  let name = raw.trim();
+  if (!name) return null;
+  if (!name.startsWith('docs/')) {
+    if (/^[a-z0-9_-]+$/.test(name)) name = 'docs/' + name + '.md';        // 裸文件名（无点、无扩展名）→ 补 docs/ 与 .md
+    else if (/^[a-z0-9._-]+\.md$/.test(name)) name = 'docs/' + name;     // 裸 .md 文件名 → 补 docs/
+  }
+  if (!ANNOUNCE_DOC_NAME_RE.test(name)) return null;
+  const base = name.slice('docs/'.length);
+  if (!base || base.startsWith('..') || base === '.md') return null;
+  return name;
+}
+
+/** 解析文档绝对路径：解析结果必须落在应用根 docs/ 内且是直接子文件，否则 null（路径穿越拒绝） */
+export function resolveAnnounceDocPath(name, appRoot = APP_ROOT) {
+  const norm = normalizeAnnounceDocName(name);
+  if (!norm) return null;
+  const docsRoot = path.resolve(appRoot, 'docs');
+  const abs = path.resolve(appRoot, norm);
+  const rel = path.relative(docsRoot, abs);
+  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return null;
+  if (rel.includes(path.sep) || rel.includes('/') || rel.includes('\\')) return null;
+  return { name: norm, abs };
+}
+
+/** 在线镜像地址：与公告候选源同链，把末尾 announcements.json 换成对应 md 相对路径 */
+export function announceDocCandidateUrls(name, candidateUrls = ANNOUNCEMENTS_CANDIDATE_URLS) {
+  return (Array.isArray(candidateUrls) ? candidateUrls : [])
+    .filter(Boolean)
+    .map((u) => String(u).replace(/announcements\.json$/, name));
+}
+
+export function createAnnounceDocService({
+  appRoot = APP_ROOT,
+  candidateUrls = ANNOUNCEMENTS_CANDIDATE_URLS,
+  ttlMs = ANNOUNCE_DOC_CACHE_TTL_MS,
+  timeoutMs = ANNOUNCEMENTS_FETCH_TIMEOUT_MS,
+  fetchImpl = (...args) => globalThis.fetch(...args),
+  nowFn = () => Date.now(),
+  readBundledDoc = (resolved) => readFileSync(resolved.abs, 'utf8'),
+} = {}) {
+  const cache = new Map();       // name → { markdown, source, fetchedAt }
+  const inFlight = new Map();    // name → Promise<string|null>
+
+  function readBundled(resolved) {
+    try {
+      const text = readBundledDoc(resolved);
+      return typeof text === 'string' && text.trim() ? text : null;
+    } catch {
+      return null;
+    }
+  }
+
+  async function fetchRemoteDoc(name) {
+    if (inFlight.has(name)) return inFlight.get(name);
+    const p = (async () => {
+      for (const url of announceDocCandidateUrls(name, candidateUrls)) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), timeoutMs);
+        try {
+          const res = await fetchImpl(url, { cache: 'no-store', signal: controller.signal });
+          if (!res || !res.ok) continue;
+          const text = await res.text();
+          if (typeof text === 'string' && text.trim()) return text;
+        } catch {
+          // 单个镜像超时 / 网络错误 → 顺延下一个
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+      return null;
+    })().finally(() => {
+      inFlight.delete(name);
+    });
+    inFlight.set(name, p);
+    return p;
+  }
+
+  /**
+   * 取公告文档：
+   *   check=true  → 阻塞拉在线最新（成功写缓存并回 source:'online'），全挂回退随包文件（source:'bundled'）
+   *   check=false → 缓存新鲜直接回；否则回随包文件（非阻塞后台刷新，对齐公告 Feed 行为）
+   * 返回 { ok:true, name, markdown, source:'online'|'bundled' } 或 { ok:false, status:400|404, error }
+   */
+  async function getDoc({ name, check = false } = {}) {
+    const resolved = resolveAnnounceDocPath(name, appRoot);
+    if (!resolved) return { ok: false, status: 400, error: '无效的文档路径' };
+    const key = resolved.name;
+    const hit = cache.get(key);
+    const fresh = hit && (nowFn() - hit.fetchedAt <= ttlMs);
+    const done = (markdown, source) => ({ ok: true, name: key, markdown, source });
+
+    if (check) {
+      const online = await fetchRemoteDoc(key);
+      if (online !== null) {
+        cache.set(key, { markdown: online, source: 'online', fetchedAt: nowFn() });
+        return done(online, 'online');
+      }
+      const bundled = readBundled(resolved);
+      if (bundled !== null) return done(bundled, 'bundled');
+      if (hit) return done(hit.markdown, hit.source);
+      return { ok: false, status: 404, error: '文档不存在' };
+    }
+
+    if (fresh) return done(hit.markdown, hit.source);
+    const bundled = readBundled(resolved);
+    if (!inFlight.has(key)) {
+      fetchRemoteDoc(key).then((online) => {
+        if (online !== null) cache.set(key, { markdown: online, source: 'online', fetchedAt: nowFn() });
+      }).catch(() => {});
+    }
+    if (bundled !== null) return done(bundled, 'bundled');
+    if (hit) return done(hit.markdown, hit.source);
+    return { ok: false, status: 404, error: '文档不存在' };
+  }
+
+  return { getDoc, fetchRemoteDoc };
+}
+
+const defaultDocService = createAnnounceDocService();
+
+export function getAnnounceDoc(opts) {
+  return defaultDocService.getDoc(opts);
 }

@@ -30,13 +30,14 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const TARGETS = {
   desktop: {
     dest: path.join(ROOT, 'desktop', 'server'),
-    entries: ['bin', 'src', 'package.json', 'announcements.json', 'README.md', 'CHANGELOG.md'],
+    // docs/anti-resale-notice.md：公告卡片「查看详情」弹窗内阅读的随包兜底文档（/api/announce-doc）
+    entries: ['bin', 'src', 'package.json', 'announcements.json', 'README.md', 'CHANGELOG.md', 'docs/anti-resale-notice.md'],
     optional: ['CHANGELOG.en.md', 'CHANGELOG.ja.md', 'CHANGELOG.ko.md'],
   },
   fnos: {
     dest: path.join(ROOT, 'fnos-packaging', 'app', 'server'),
     // LICENSE：AGPL-3.0 要求分发时附协议全文，fpk 里此前漏带
-    entries: ['bin', 'src', 'package.json', 'announcements.json', 'README.md', 'LICENSE'],
+    entries: ['bin', 'src', 'package.json', 'announcements.json', 'README.md', 'LICENSE', 'docs/anti-resale-notice.md'],
     optional: [],
   },
 };
@@ -81,6 +82,10 @@ export function inspectAnnouncements(file) {
   if (parsed.items.length === 0) return { ok: false, reason: 'items 为空（随包兜底等于没有）' };
   if (!parsed.items.every((it) => it && typeof it.id === 'string' && it.id && typeof it.title === 'string' && it.title)) {
     return { ok: false, reason: '存在缺 id/title 的公告条目' };
+  }
+  // doc 字段（可选）：必须指向 docs/ 下的单层 .md，非法路径不许随包
+  if (parsed.items.some((it) => it.doc !== undefined && (typeof it.doc !== 'string' || !/^docs\/[a-z0-9._-]+\.md$/.test(it.doc)))) {
+    return { ok: false, reason: '存在非法 doc 字段的公告条目（须为 docs/xxx.md）' };
   }
   return { ok: true, count: parsed.items.length };
 }
@@ -190,6 +195,9 @@ export function gate({ dests = {}, srcRoot = ROOT } = {}) {
     const a = inspectAnnouncements(unpacked);
     if (!a.ok) fail(`打包产物 announcements.json 不可用：${a.reason}`);
     else lines.push(`✓ 打包产物 resources/creditdaddy/announcements.json：${a.count} 条`);
+    const unpackedDoc = path.join(unpackedDir, 'docs', 'anti-resale-notice.md');
+    if (!fs.existsSync(unpackedDoc)) fail('desktop/dist/win-unpacked/resources/creditdaddy/ 里没有 docs/anti-resale-notice.md（公告文档随包兜底丢失）');
+    else lines.push('✓ 打包产物 resources/creditdaddy/docs/anti-resale-notice.md 随包在场');
   } else if (fs.existsSync(unpackedDir)) {
     fail('desktop/dist/win-unpacked/resources/creditdaddy/ 里没有 announcements.json（随包兜底丢失）');
   } else {

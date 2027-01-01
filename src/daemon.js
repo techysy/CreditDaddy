@@ -35,6 +35,7 @@
  *   GET    /api/logs                   最近日志
  *   GET    /api/status                 守护进程状态
  *   GET    /api/announcements          在线公告（?check=1 强制刷新；10 分钟 TTL；失败兜底随包 announcements.json）
+ *   GET    /api/announce-doc           公告关联独立 md 文档（?name=docs/xxx.md 白名单+落 docs/ 内；?check=1 在线刷新，失败回退随包）
  *   GET    /api/settings               面板设置（访问密码开关状态，不回显密码）
  *   PUT    /api/settings               设置/修改/关闭面板访问密码 {panelKey? | disable?}
  *   POST   /api/export                 导出账号 {password, provider?}（口令必填，10router 兼容加密文件）
@@ -110,7 +111,7 @@ import { detectInstalls, scanLocalTokens, putCandidate, peekCandidate } from './
 import { PROVIDER_LABEL, APP_VERSION, PROVIDERS, PROJECT_URL } from './constants.js';
 import { getLocale, setLocale, normalizeLocale, loadDict, t as tr } from './i18n.js';
 import { renderAuthCallbackPage } from './authCallbackPage.js';
-import { getAnnouncements } from './announcements.js';
+import { getAnnouncements, getAnnounceDoc } from './announcements.js';
 
 const PRODUCT_IDS = ['qoder', 'qwenwork', 'workbuddy', 'zcode', 'mirasim', 'catpaw', 'trae', 'minimax', 'loomy', 'dumate', 'quwork', 'autoclaw', 'lobsterai'];
 
@@ -3334,6 +3335,20 @@ async function handleApi(req, res, url) {
       'Cache-Control': 'public, max-age=60',
     });
     return res.end(body);
+  }
+
+  // 公告关联独立文档（弹窗内阅读）：name 白名单 docs/ 下的 .md 且解析后必须落在应用根 docs/ 内
+  if (p === '/api/announce-doc' && method === 'GET') {
+    const name = url.searchParams.get('name') || '';
+    const check = url.searchParams.get('check') === '1';
+    const doc = await getAnnounceDoc({ name, check });
+    if (!doc.ok) return json(res, doc.status || 404, { error: doc.error || '文档不存在' });
+    res.writeHead(200, {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-cache',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    return res.end(JSON.stringify({ name: doc.name, markdown: doc.markdown, source: doc.source }));
   }
 
   // Panel 设置：GET 读取（只回状态不回显密码），PUT 设置 / 修改 / 关闭访问密码

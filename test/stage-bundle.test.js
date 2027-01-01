@@ -42,6 +42,7 @@ test('CI 暂存一律走 scripts/stage-bundle.js，拷贝清单只在脚本里�
 
   // 事故主角与 AGPL 要求的 LICENSE 必须在清单里
   for (const t of Object.keys(TARGETS)) assert.ok(TARGETS[t].entries.includes('announcements.json'), `${t} 清单缺 announcements.json`);
+  for (const t of Object.keys(TARGETS)) assert.ok(TARGETS[t].entries.includes('docs/anti-resale-notice.md'), `${t} 清单缺公告文档 docs/anti-resale-notice.md（弹窗内阅读随包兜底）`);
   assert.ok(TARGETS.fnos.entries.includes('LICENSE'), 'fpk 清单缺 LICENSE（AGPL-3.0：分发即须附协议全文）');
 });
 
@@ -84,6 +85,12 @@ test('stageBundle → checkStaged：产物合法；漏拷 announcements.json 必
     const staged = JSON.parse(fs.readFileSync(path.join(dest, 'announcements.json'), 'utf8'));
     assert.equal(staged.items.length, r.announcements);
     assert.ok(fs.existsSync(path.join(dest, 'build.json')), '暂存应生成构建身份 build.json');
+    assert.ok(fs.existsSync(path.join(dest, 'docs', 'anti-resale-notice.md')), '暂存目录必须带公告文档 docs/anti-resale-notice.md');
+    assert.deepEqual(
+      fs.readFileSync(path.join(dest, 'docs', 'anti-resale-notice.md')),
+      fs.readFileSync(path.join(ROOT, 'docs', 'anti-resale-notice.md')),
+      '暂存公告文档应与源树逐字节一致',
+    );
     assert.equal(checkStaged('desktop', { dest }).ok, true, checkStaged('desktop', { dest }).problems.join(' | '));
     // 测试文件不随包分发（loomyWechat.test.js 曾躺在 src/ 里，被打进 npm 包 / fpk / 桌面包）
     assert.deepEqual(fs.readdirSync(path.join(dest, 'src')).filter((f) => f.endsWith('.test.js')), [], 'src/ 里不该有 *.test.js（应放 test/）');

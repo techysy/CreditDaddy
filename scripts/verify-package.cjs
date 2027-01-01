@@ -55,7 +55,8 @@ const sha = (p) => crypto.createHash('sha256').update(fs.readFileSync(p)).digest
     ['src/zcodeClient.js'], ['src/autoclawClient.js'], ['src/autoclawLocal.js'],
     ['src/doubaoClient.js'], ['src/doubaoLocal.js'], ['src/usageSync.js'], ['src/tenrouter.js'],
     ['src/tenrouterAccounts.js'], ['src/panel.html'], ['src/daemon.js'], ['src/constants.js'],
-    ['announcements.json'], ['src/i18n/en.json'], ['src/i18n/ja.json'], ['src/i18n/ko.json'], ['src/i18n/zh-TW.json'],
+    ['announcements.json'], ['docs/anti-resale-notice.md'],
+    ['src/i18n/en.json'], ['src/i18n/ja.json'], ['src/i18n/ko.json'], ['src/i18n/zh-TW.json'],
   ];
   const diff = cmp.filter(([f]) => sha(path.join(TREE, f)) !== sha(path.join(INSIDE, f)));
   diff.length ? bad('包内与树不一致（stage 没重跑？）: ' + diff.map((d) => d[0]).join(', ')) : ok(cmp.length + ' 个关键文件与已验树逐字节一致');
@@ -258,6 +259,14 @@ const sha = (p) => crypto.createHash('sha256').update(fs.readFileSync(p)).digest
     !/'croli'/.test((ck.match(/CHECKIN_PRODUCTS\s*=\s*\[[^\]]*\]/) || [])[0] || '') ? ok('签到轮清单已无 croli') : bad('签到轮仍含 croli');
     const ann = await (await fetch(base + '/api/announcements')).json();
     info('/api/announcements 返回 ' + ((ann.items || []).length) + ' 条（在线源优先属正常，兜底以 [G] 的文件层为准）');
+    // 公告关联独立文档（弹窗内阅读）：随包文档 200 + 路径穿越 400
+    const docRes = await fetch(base + '/api/announce-doc?name=' + encodeURIComponent('docs/anti-resale-notice.md'));
+    const docJ = await docRes.json().catch(() => ({}));
+    docRes.status === 200 && typeof docJ.markdown === 'string' && /CreditDaddy 永久免费开源/.test(docJ.markdown)
+      ? ok('/api/announce-doc 返回 200（source=' + docJ.source + '，' + docJ.markdown.length + ' 字）')
+      : bad('/api/announce-doc 异常: ' + docRes.status + ' ' + JSON.stringify(docJ).slice(0, 120));
+    const travRes = await fetch(base + '/api/announce-doc?name=' + encodeURIComponent('../package.json'));
+    travRes.status === 400 ? ok('/api/announce-doc 拒绝路径穿越（400）') : bad('路径穿越未拒绝: ' + travRes.status);
   } finally {
     await new Promise((r) => server.close(r));
     const logger = await imp(path.join(INSIDE, 'src', 'logger.js'));
@@ -274,6 +283,13 @@ const sha = (p) => crypto.createHash('sha256').update(fs.readFileSync(p)).digest
   if (Object.keys(bs).length === 3) {
     const ns = Object.keys(bs);
     ns.slice(1).every((n) => Buffer.compare(bs[ns[0]], bs[n]) === 0) ? ok('三层公告逐字节一致（stage 重跑到位）') : bad('三层公告不一致');
+    // 公告文档（docs/anti-resale-notice.md）同样三层一致
+    const docLayers = { '源树': path.join(TREE, 'docs', 'anti-resale-notice.md'), '暂存': path.join(TREE, 'desktop', 'server', 'docs', 'anti-resale-notice.md'), '包内': path.join(INSIDE, 'docs', 'anti-resale-notice.md') };
+    const dbs = {};
+    for (const [n, p] of Object.entries(docLayers)) { if (fs.existsSync(p)) dbs[n] = fs.readFileSync(p); }
+    Object.keys(dbs).length === 3
+      ? (Object.values(dbs).slice(1).every((b) => Buffer.compare(dbs['源树'], b) === 0) ? ok('三层公告文档 docs/anti-resale-notice.md 逐字节一致') : bad('三层公告文档不一致'))
+      : bad('公告文档缺层（源/暂存/包内应各有一份）: ' + Object.keys(docLayers).filter((n) => !dbs[n]).join(','));
     const items = JSON.parse(bs[ns[0]].toString('utf8')).items;
     info('公告 ' + items.length + ' 条（条数与口径随版本核对）');
     const all = items.map((x) => x.title + x.body).join('\n');
@@ -285,7 +301,8 @@ const sha = (p) => crypto.createHash('sha256').update(fs.readFileSync(p)).digest
   console.log('[H] 四语词典在场');
   const KEYS = ['豆包官方对这个账号做了临时风控（code 710010702）：不是 CreditDaddy 出错，也不是账号失效',
     '今日被风控', '打开活动页', 'ZCode 体验包接口已下架', '体验包接口已下架',
-    '用我的 AutoClaw 邀请码 {code} 注册，一起领积分：{link}'];
+    '用我的 AutoClaw 邀请码 {code} 注册，一起领积分：{link}',
+    '查看详情', '返回公告列表', '在浏览器打开', '文档加载失败'];
   for (const l of ['en', 'ja', 'ko', 'zh-TW']) {
     const j = JSON.parse(fs.readFileSync(path.join(INSIDE, 'src', 'i18n', l + '.json'), 'utf8'));
     const miss = KEYS.filter((k) => !(k in j));
