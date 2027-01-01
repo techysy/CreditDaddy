@@ -102,6 +102,10 @@ test('announcements.json：数据结构与首期公告字段完备', async () =>
   assert.equal(raw.items[0].date, '2027-01-01');
   assert.match(raw.items[0].title, /新年快乐/);
   assert.match(raw.items[0].titleEn, /Happy New Year 2027/i);
+  // 反倒卖永久声明带 doc 字段（弹窗内直接阅读 md 正文），原 link 保留作「在浏览器打开」入口
+  const freeNotice = raw.items.find((x) => x.id === '2026-11-25-free-opensource-official');
+  assert.equal(freeNotice.doc, 'docs/anti-resale-notice.md', '反倒卖公告应带 doc 字段');
+  assert.match(freeNotice.link, /anti-resale-notice\.md$/, '原 link 保留');
   // Croli 2026-11-28 再次下架——公告文案本轮不动线上（挂「已下架」条由用户另行拍板），
   // 这里不再反向钉「不得出现下架」。
 });
@@ -593,4 +597,105 @@ test('pinOrder：mergeFeeds 在线源覆盖、随包保留与 schema 说明完�
   const raw = JSON.parse(await fs.readFile(path.join(ROOT, 'announcements.json'), 'utf8'));
   assert.match(String(raw._format.pinOrder || ''), /pinOrder|权重/, '_format 应说明 pinOrder 字段');
   assert.equal(raw.items.some((x) => x.pinOrder !== undefined), false, '未拍板具体顺序前不擅自给现有条目写 pinOrder');
+});
+
+test('panel.html：带 doc 的公告卡片显示「查看详情」，弹窗内安全渲染 md（转义/链接白名单/未闭合不吞字）', async () => {
+  const html = await fs.readFile(path.join(ROOT, 'src/panel.html'), 'utf8');
+  const today = new Date().toISOString().slice(0, 10);
+  const items = [
+    { id: 'doc-1', date: today, level: 'critical', title: '反倒卖声明', titleEn: 'Anti-resale', body: '正文', link: 'https://github.com/techysy/CreditDaddy/blob/main/docs/anti-resale-notice.md', doc: 'docs/anti-resale-notice.md' },
+    { id: 'link-1', date: today, level: 'info', title: '普通链接', body: '正文', link: 'https://example.com' },
+    { id: 'doc-bad', date: today, level: 'info', title: '非法 doc', body: '正文', doc: '../secret.md' },
+  ];
+  const MD = [
+    '# 一级标题',
+    '',
+    '> 引用 **加粗** 与 `行内码`',
+    '',
+    '- 列表一 [官网](https://example.com/a)',
+    '- 列表二 <https://example.com/b>',
+    '',
+    '1. 有序一',
+    '2. 有序二',
+    '',
+    '```',
+    'const x = 1;',
+    '```',
+    '',
+    '---',
+    '',
+    '<script>alert(1)</script>',
+    '[x](javascript:alert(1))',
+    '[d](data:text/html,<script>alert(2)</script>)',
+    '**未闭合粗体',
+  ].join('\n');
+  const { ctx, doc: panelDoc } = await loadPanelAnnCtx(html, async (url) => {
+    if (String(url).includes('/api/announce-doc')) {
+      return { ok: true, status: 200, headers: new Map(), json: async () => ({ name: 'docs/anti-resale-notice.md', markdown: MD, source: 'bundled' }), text: async () => '{}' };
+    }
+    return { ok: true, status: 200, headers: new Map(), json: async () => ({ items }), text: async () => JSON.stringify({ items }) };
+  });
+
+  // 1. 归一化：只认 docs/xxx.md 白名单，非法 doc 丢弃
+  const normalized = ctx.normalizeAnnouncementsFeed({ items });
+  assert.equal(normalized.find((x) => x.id === 'doc-1').doc, 'docs/anti-resale-notice.md');
+  assert.equal(normalized.find((x) => x.id === 'link-1').doc, '');
+  assert.equal(normalized.find((x) => x.id === 'doc-bad').doc, '', '非法 doc 字段应被丢弃');
+
+  // 2. 卡片按钮：「查看详情」只在带 doc 的条目出现；普通 link 条目仍「了解更多」
+  ctx.renderAnnouncementsBody(normalized);
+  const listHtml = panelDoc.getElementById('announcements-body').innerHTML;
+  assert.ok(listHtml.includes('data-ann-doc="docs/anti-resale-notice.md"'), '带 doc 条目应渲染查看详情按钮');
+  assert.ok(listHtml.includes('查看详情'));
+  assert.equal((listHtml.match(/ann-doc-open/g) || []).length, 1, '仅 doc 条目出查看详情按钮');
+  assert.ok(listHtml.includes('href="https://example.com"'), '普通 link 条目仍保留了解更多链接');
+  assert.ok(listHtml.includes('了解更多'));
+
+  // 3. md 渲染安全：script 转义、javascript:/data: 链接拦截为纯文本、http 链接放行、未闭合不吞字
+  const mdHtml = ctx.annRenderMarkdown(MD);
+  assert.ok(mdHtml.includes('<h1>一级标题</h1>'));
+  assert.ok(mdHtml.includes('<blockquote>'));
+  assert.ok(mdHtml.includes('<strong>加粗</strong>'));
+  assert.ok(mdHtml.includes('<code class="cl-code">行内码</code>'));
+  assert.ok(mdHtml.includes('<ul><li>列表一 <a class="cl-link" href="https://example.com/a"'));
+  assert.ok(mdHtml.includes('href="https://example.com/b"'), '自动链接 <https://…> 应渲染为链接');
+  assert.ok(mdHtml.includes('<ol><li>有序一</li><li>有序二</li></ol>'));
+  assert.ok(mdHtml.includes('<pre><code>const x = 1;</code></pre>'));
+  assert.ok(mdHtml.includes('<hr>'));
+  assert.ok(!/<script/i.test(mdHtml), 'script 标签必须被转义，绝不能原样输出');
+  assert.ok(mdHtml.includes('&lt;script&gt;alert(1)&lt;/script&gt;'), 'script 内容应以转义文本展示');
+  assert.ok(!/href="javascript:/i.test(mdHtml), 'javascript: 链接必须拦截');
+  assert.ok(!/href="data:/i.test(mdHtml), 'data: 链接必须拦截');
+  assert.ok(mdHtml.includes('javascript:alert(1)'), '被拦截的链接按纯文本展示（不吞字）');
+  assert.ok(mdHtml.includes('**未闭合粗体'), '未闭合粗体标记原样转义不吞字');
+  assert.ok(!mdHtml.includes('<strong>未闭合'), '未闭合标记不得吞掉后续内容');
+  // 未闭合代码围栏：余下内容整段按代码展示（不吞字、不丢内容）
+  const unclosed = ctx.annRenderMarkdown('```\nline1\nline2');
+  assert.ok(unclosed.includes('<pre><code>line1\nline2</code></pre>'));
+
+  // 4. 弹窗内阅读视图：打开 → 标题 + 渲染正文 + 在浏览器打开 + 返回公告列表；返回回列表
+  await ctx.openAnnDocView('docs/anti-resale-notice.md', 'doc-1');
+  const docHtml = panelDoc.getElementById('announcements-body').innerHTML;
+  assert.ok(docHtml.includes('反倒卖声明'), '阅读视图应显示公告标题');
+  assert.ok(docHtml.includes('<h1>一级标题</h1>'), '阅读视图应渲染 md 正文');
+  assert.ok(docHtml.includes('返回公告列表'));
+  assert.ok(docHtml.includes('在浏览器打开'));
+  assert.ok(docHtml.includes('href="https://github.com/techysy/CreditDaddy/blob/main/docs/anti-resale-notice.md"'), '在浏览器打开指向原 link');
+  ctx.closeAnnDocView();
+  const backHtml = panelDoc.getElementById('announcements-body').innerHTML;
+  assert.ok(backHtml.includes('查看详情'), '返回后应回到公告列表');
+
+  // 5. 加载失败：窗内错误提示 + 重试，不弹浏览器
+  const { ctx: failCtx, doc: failDoc } = await loadPanelAnnCtx(html, async (url) => {
+    if (String(url).includes('/api/announce-doc')) throw new Error('offline');
+    return { ok: true, status: 200, headers: new Map(), json: async () => ({ items }), text: async () => JSON.stringify({ items }) };
+  });
+  const failNorm = failCtx.normalizeAnnouncementsFeed({ items });
+  failCtx.renderAnnouncementsBody(failNorm);
+  await failCtx.openAnnDocView('docs/anti-resale-notice.md', 'doc-1');
+  const errHtml = failDoc.getElementById('announcements-body').innerHTML;
+  assert.ok(errHtml.includes('文档加载失败'), '加载失败应在窗内提示');
+  assert.ok(errHtml.includes('offline'), '应带错误原因');
+  assert.ok(errHtml.includes('ann-doc-retry-btn'), '应提供重试按钮');
+  assert.ok(errHtml.includes('返回公告列表'), '失败态也能返回列表');
 });

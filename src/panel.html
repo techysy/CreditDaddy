@@ -1579,6 +1579,26 @@
   .ann-head-refresh { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; padding: 5px 10px; }
   .ann-head-refresh svg { width: 13px; height: 13px; }
   .ann-head-refresh.is-loading svg { animation: spin .8s linear infinite; }
+  /* 公告关联独立文档阅读视图（弹窗内嵌 md）：块级排版（渲染全部先 token 再 esc） */
+  .ann-doc-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+  .ann-doc-back { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: var(--text); background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 4px 10px; cursor: pointer; }
+  .ann-doc-back:hover { border-color: var(--border-strong); }
+  .ann-doc-title { font-size: 15px; font-weight: 700; margin: 2px 0 8px; line-height: 1.45; }
+  .ann-doc-md { font-size: 13px; line-height: 1.7; color: var(--text); overflow-wrap: anywhere; }
+  .ann-doc-md h1, .ann-doc-md h2, .ann-doc-md h3, .ann-doc-md h4 { margin: 12px 0 6px; line-height: 1.4; }
+  .ann-doc-md h1 { font-size: 16px; }
+  .ann-doc-md h2 { font-size: 14.5px; }
+  .ann-doc-md h3, .ann-doc-md h4 { font-size: 13.5px; }
+  .ann-doc-md p { margin: 6px 0; }
+  .ann-doc-md ul, .ann-doc-md ol { margin: 6px 0; padding-left: 20px; }
+  .ann-doc-md li { margin: 3px 0; }
+  .ann-doc-md blockquote { margin: 8px 0; padding: 6px 10px; border-left: 3px solid var(--border); background: var(--surface-2); border-radius: 6px; }
+  .ann-doc-md blockquote p { margin: 4px 0; }
+  .ann-doc-md pre { margin: 8px 0; padding: 8px 10px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; overflow-x: auto; font-size: 12px; line-height: 1.55; }
+  .ann-doc-md pre code { white-space: pre; }
+  .ann-doc-md hr { border: none; border-top: 1px solid var(--border); margin: 12px 0; }
+  button.ann-doc-open { border: none; background: none; padding: 0; cursor: pointer; font-family: inherit; }
+  button.ann-doc-open svg { width: 12px; height: 12px; flex-shrink: 0; }
   .donate-anti-resale { margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: var(--warn-soft); border: 1px solid rgba(245, 158, 11, .35); font-size: 11px; line-height: 1.55; color: var(--text); }
   html[data-theme="brutal"] .donate-anti-resale { background: #fff0d1; border: 1.5px solid #14131a; box-shadow: 2px 2px 0 0 #14131a; }
   /* 公告弹窗随内容自适应高度、封顶视口可用高度：默认只显示装得下的条目，底部「更多」展开；
@@ -13580,6 +13600,8 @@ const ANN_SYNC_TTL_MS = 5 * 60 * 1000;
 const ANN_MAX_AGE_MS = 90 * 24 * 60 * 60 * 1000;
 const ANN_MAX_DISPLAY = 10;
 const ANN_LEVELS = new Set(['feature', 'promo', 'info', 'warning', 'critical']);
+// 公告关联独立文档（docs/xxx.md）：与 /api/announce-doc 白名单同款，非法值一律当没有 doc
+const ANN_DOC_NAME_RE = /^docs\/[a-z0-9._-]+\.md$/;
 const ANN_LEVEL_RANK = { critical: 0, warning: 1, promo: 2, feature: 3, info: 4 };
 const ANN_LEVEL_LABEL = { critical: '紧急', warning: '提醒', promo: '活动', feature: '新功能', info: '通知' };
 // 永久生效声明：不受 90 天自动隐藏限制（即使在线源未带 pinned: true 也不会自动消失）
@@ -13599,6 +13621,155 @@ function annRenderBody(raw) {
     if (tag) return tag;
     return txt.replace(/\b(?:GET|POST|PUT|DELETE)\s+\/[A-Za-z0-9_/<>.-]+|\/gateway\/[A-Za-z0-9_/-]+|\b710010702\b/g, (m) => '<code class="cl-code">' + m + '</code>');
   });
+}
+
+// ── 公告关联独立文档（弹窗内阅读）：块级（标题/列表/引用/代码块/分割线）+ 行内（粗体/行内代码/链接） ──
+// 纪律同 clRenderInline（T-582）：先按 token 拆分再逐段 esc()，绝不拼裸 HTML；链接仅放行 http/https
+// （javascript:/data: 落回纯文本转义），未闭合标记原样转义不吞字（围栏代码块未闭合时余下内容整段按代码展示）。
+function annMdInline(raw) {
+  const s = String(raw === null || raw === undefined ? '' : raw);
+  const re = /(`[^`\n]+`)|(\[[^\]\n]+\]\((https?:\/\/[^\s)]+)\))|(<(https?:\/\/[^\s<>]+)>)|(\*\*(?:(?!\*\*).)+\*\*)/g;
+  let out = '';
+  let last = 0;
+  let m;
+  while ((m = re.exec(s)) !== null) {
+    if (m.index > last) out += esc(s.slice(last, m.index));
+    if (m[1]) {
+      out += '<code class="cl-code">' + esc(m[1].slice(1, -1)) + '</code>';
+    } else if (m[2]) {
+      const linkM = /^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/.exec(m[2]);
+      if (linkM && /^https?:\/\//i.test(linkM[2])) {
+        out += '<a class="cl-link" href="' + esc(linkM[2]) + '" target="_blank" rel="noopener noreferrer">' + esc(linkM[1]) + '</a>';
+      } else {
+        out += esc(m[2]);
+      }
+    } else if (m[5]) {
+      out += '<a class="cl-link" href="' + esc(m[5]) + '" target="_blank" rel="noopener noreferrer">' + esc(m[5]) + '</a>';
+    } else if (m[6]) {
+      const inner = m[6].slice(2, -2);
+      const innerHtml = inner.split(/(`[^`\n]+`)/g).map((part) => (
+        part.length >= 2 && part[0] === '`' && part[part.length - 1] === '`'
+          ? '<code class="cl-code">' + esc(part.slice(1, -1)) + '</code>'
+          : esc(part)
+      )).join('');
+      out += '<strong>' + innerHtml + '</strong>';
+    }
+    last = re.lastIndex;
+  }
+  if (last < s.length) out += esc(s.slice(last));
+  return out;
+}
+function annRenderMarkdown(raw) {
+  const lines = String(raw === null || raw === undefined ? '' : raw).replace(/\r\n?/g, '\n').split('\n');
+  const out = [];
+  let i = 0;
+  let para = [];
+  const flushPara = () => {
+    if (para.length) { out.push('<p>' + para.map(annMdInline).join('<br>') + '</p>'); para = []; }
+  };
+  while (i < lines.length) {
+    const line = lines[i];
+    // 围栏代码块 ```：未闭合时把余下内容整段按代码展示（不吞字）
+    if (/^\s*```/.test(line)) {
+      flushPara();
+      const code = [];
+      i++;
+      while (i < lines.length && !/^\s*```\s*$/.test(lines[i])) { code.push(lines[i]); i++; }
+      if (i < lines.length) i++;
+      out.push('<pre><code>' + esc(code.join('\n')) + '</code></pre>');
+      continue;
+    }
+    if (/^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/.test(line)) { flushPara(); out.push('<hr>'); i++; continue; }
+    const hm = /^(#{1,6})\s+(.*)$/.exec(line);
+    if (hm) {
+      flushPara();
+      const lv = Math.min(4, hm[1].length);
+      out.push('<h' + lv + '>' + annMdInline(hm[2].replace(/\s+#+\s*$/, '')) + '</h' + lv + '>');
+      i++;
+      continue;
+    }
+    if (/^\s*>\s?/.test(line)) {
+      flushPara();
+      const q = [];
+      while (i < lines.length && /^\s*>\s?/.test(lines[i])) { q.push(lines[i].replace(/^\s*>\s?/, '')); i++; }
+      out.push('<blockquote>' + annRenderMarkdown(q.join('\n')) + '</blockquote>');
+      continue;
+    }
+    if (/^\s*[-*+]\s+/.test(line)) {
+      flushPara();
+      const items = [];
+      while (i < lines.length && /^\s*[-*+]\s+/.test(lines[i])) { items.push(lines[i].replace(/^\s*[-*+]\s+/, '')); i++; }
+      out.push('<ul>' + items.map((t) => '<li>' + annMdInline(t) + '</li>').join('') + '</ul>');
+      continue;
+    }
+    if (/^\s*\d+[.)]\s+/.test(line)) {
+      flushPara();
+      const items = [];
+      while (i < lines.length && /^\s*\d+[.)]\s+/.test(lines[i])) { items.push(lines[i].replace(/^\s*\d+[.)]\s+/, '')); i++; }
+      out.push('<ol>' + items.map((t) => '<li>' + annMdInline(t) + '</li>').join('') + '</ol>');
+      continue;
+    }
+    if (!line.trim()) { flushPara(); i++; continue; }
+    para.push(line);
+    i++;
+  }
+  flushPara();
+  return out.join('');
+}
+let annDocSeq = 0;
+let annDocView = null;   // 当前打开的文档视图 { name, itemId, title, link }
+function annItemTitle(it) {
+  const isEn = state.locale === 'en';
+  return (isEn && it.titleEn) ? it.titleEn : (it.title || '');
+}
+function findAnnouncementItem(itemId) {
+  const inLast = (annLastItems || []).find((x) => x.id === itemId);
+  if (inLast) return inLast;
+  return normalizeAnnouncementsFeed(annReadJson(ANN_CACHE_KEY, null)).find((x) => x.id === itemId) || null;
+}
+function renderAnnDocView({ title, link, loading, error, markdown }) {
+  const box = $('announcements-body');
+  if (!box) return;
+  let h = '<div class="ann-doc-head">'
+    + '<button class="ann-doc-back" id="ann-doc-back-btn" type="button">← ' + esc(T('返回公告列表')) + '</button>'
+    + (link ? '<a class="ann-card-link" href="' + esc(link) + '" target="_blank" rel="noopener">' + esc(T('在浏览器打开')) + I.extLink + '</a>' : '')
+    + '</div>';
+  h += '<div class="ann-doc-title">' + esc(title || '') + '</div>';
+  if (loading) {
+    h += '<div class="hint" style="padding:18px 0;text-align:center">' + esc(T('加载中…')) + '</div>';
+  } else if (error) {
+    h += '<div class="hint" style="padding:18px 0;text-align:center">' + esc(T('文档加载失败')) + '：' + esc(error) + '</div>';
+    h += '<div style="text-align:center;margin-top:8px"><button class="btn" id="ann-doc-retry-btn" type="button">' + esc(T('重试')) + '</button></div>';
+  } else {
+    h += '<div class="ann-doc-md">' + annRenderMarkdown(markdown || '') + '</div>';
+  }
+  box.innerHTML = h;
+  const back = $('ann-doc-back-btn');
+  if (back) back.addEventListener('click', closeAnnDocView);
+  const retry = $('ann-doc-retry-btn');
+  if (retry) retry.addEventListener('click', () => { if (annDocView) openAnnDocView(annDocView.name, annDocView.itemId, true); });
+}
+function closeAnnDocView() {
+  annDocSeq++;
+  annDocView = null;
+  renderAnnouncementsBody(annLastItems, { stale: annStale });
+}
+async function openAnnDocView(docName, itemId, forceCheck = false) {
+  if (!ANN_DOC_NAME_RE.test(String(docName || ''))) return;
+  const item = findAnnouncementItem(itemId) || { title: '', link: '' };
+  const title = annItemTitle(item);
+  const link = typeof item.link === 'string' ? item.link : '';
+  const seq = ++annDocSeq;
+  annDocView = { name: docName, itemId, title, link };
+  renderAnnDocView({ title, link, loading: true });
+  try {
+    const data = await api('/api/announce-doc?name=' + encodeURIComponent(docName) + (forceCheck ? '&check=1' : ''));
+    if (seq !== annDocSeq) return;
+    renderAnnDocView({ title, link, markdown: (data && typeof data.markdown === 'string') ? data.markdown : '' });
+  } catch (err) {
+    if (seq !== annDocSeq) return;
+    renderAnnDocView({ title, link, error: (err && err.message) || 'Failed' });
+  }
 }
 
 function annReadJson(key, fallback) {
@@ -13645,6 +13816,7 @@ function normalizeAnnouncementsFeed(raw) {
         date: typeof it.date === 'string' ? it.date : '',
         level: ANN_LEVELS.has(it.level) ? it.level : 'info',
         link: typeof it.link === 'string' && /^https?:\/\//.test(it.link) ? it.link : '',
+        doc: typeof it.doc === 'string' && ANN_DOC_NAME_RE.test(it.doc) ? it.doc : '',
         pinned,
         pinOrder: pinned ? parseAnnPinOrder(it.pinOrder) : null,
       };
@@ -13751,7 +13923,11 @@ function renderAnnouncementsBody(items, { loading = false, stale = false, error 
       + (it.date ? '<time class="ann-card-date">' + esc(it.date) + '</time>' : '')
       + '</div></div>';
     if (body) h += '<p class="ann-card-body">' + annRenderBody(body) + '</p>';
-    if (it.link) {
+    if (it.doc) {
+      // 带 doc 的条目：弹窗内直接阅读 md 正文（不跳浏览器）；link 作为阅读页的「在浏览器打开」入口
+      h += '<button class="ann-card-link ann-doc-open" type="button" data-ann-doc="' + esc(it.doc) + '" data-ann-id="' + esc(it.id) + '">'
+        + esc(T('查看详情')) + I.book + '</button>';
+    } else if (it.link) {
       h += '<a class="ann-card-link" href="' + esc(it.link) + '" target="_blank" rel="noopener">'
         + esc(T('了解更多')) + I.extLink + '</a>';
     }
@@ -13808,6 +13984,13 @@ function renderAnnouncementsBody(items, { loading = false, stale = false, error 
     parts.push('<button class="ann-more" id="ann-more-btn" type="button">' + esc(T('收起')) + '</button>');
   }
   box.innerHTML = parts.join('');
+  if (typeof box.querySelectorAll === 'function') {
+    box.querySelectorAll('.ann-doc-open').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        openAnnDocView(btn.getAttribute('data-ann-doc'), btn.getAttribute('data-ann-id'));
+      });
+    });
+  }
   const moreBtn = $('ann-more-btn');
   if (moreBtn) {
     moreBtn.addEventListener('click', () => {
@@ -13823,6 +14006,8 @@ async function openAnnouncementsModal(forceCheck = false) {
   annCurrentIds = cached.slice(0, ANN_MAX_DISPLAY).map((it) => it.id);
   const headIco = $('ann-head-ico');
   if (headIco && !headIco.innerHTML) headIco.innerHTML = I.megaphone;
+  annDocSeq++;
+  annDocView = null;
   annExpanded = false;
   openModal('m-announcements');
   renderAnnouncementsBody(cached, { loading: cached.length === 0 });
@@ -13839,12 +14024,14 @@ async function openAnnouncementsModal(forceCheck = false) {
     const items = persistAnnouncementsFeed(normalizeAnnouncementsFeed(data));
     const degraded = data && Array.isArray(data.items) && data.items.length === 0 && items.length > 0;
     annCurrentIds = items.slice(0, ANN_MAX_DISPLAY).map((it) => it.id);
+    if (annDocView) { annLastItems = items; annStale = degraded; return; }
     renderAnnouncementsBody(items, { stale: degraded });
     // 只将当前首屏真实露出的条目标为已读；折叠在「更多」里的待用户展开或点「全部标为已读」再清
     if (annVisibleIds.length) markAnnouncementsSeen(annVisibleIds);
     else renderAnnouncementsBadge();
   } catch (err) {
     if (seq !== annLoadSeq) return;
+    if (annDocView) return;
     if (cached.length > 0) {
       renderAnnouncementsBody(cached, { stale: true });
       if (annVisibleIds.length) markAnnouncementsSeen(annVisibleIds);
