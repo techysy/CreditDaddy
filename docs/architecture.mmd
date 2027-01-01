@@ -1,51 +1,43 @@
 flowchart TB
-    subgraph Cloud["各平台远程服务端"]
-        QP["Qoder 签到与资产接口"]
-        WP["WorkBuddy 积分与活跃流式"]
-        ZP["ZCode 活动领取接口"]
-        MP["MiniMax / Trae / 妙手接口"]
-        CS["网页会话站点 API<br/>Token Harbor · 小米 MiMo · River AI<br/>ModelScope 魔搭 · LongCat"]
-    end
-
-    subgraph TR["10Router 智能路由网关"]
-        QUOTA["额度总览接口<br/>GET /api/usage/quotas"]
-        HEALTH["服务健康检查<br/>GET /api/health"]
-        IMPORT["用量入库接口<br/>POST /api/…/import-usage"]
-        OAUTH["OAuth 凭据迁移信封<br/>10router-oauth-secure-v1"]
-        EXT["外部配额卡接收面<br/>储值 / 逐包明细 / 状态卡"]
-    end
-
-    subgraph CD["CreditDaddy 本地管理服务 (127.0.0.1:47860)"]
-        DETECT["本机凭据安全探测<br/>safeStorage 解密 · JWT 域名识别"]
-        SCHED["每日智能签到调度<br/>智能避峰 · 失败重试 · 状态记忆"]
-        SWITCH["客户端一键换号<br/>热更新 · 独立设备指纹"]
-        STORE["安全存储 store.js<br/>0600权限 · 原子写入 · AES-GCM"]
-        SYNC["额度与同步模块<br/>tenrouter.js · externalQuota.js<br/>quotaRefresh.js · usageSync.js"]
-        GW["本地 Anthropic 兼容网关<br/>ZCode · MiniMax · Trae"]
-        WEB["Electron 桌面托盘 / WebUI<br/>无痕网页登录 · 免费额度页 · 状态仪表盘"]
-    end
-
     subgraph Clients["本机客户端生态"]
-        Q["Qoder / Qoder CN"]
-        W["WorkBuddy / CodeBuddy"]
-        Z["ZCode · mirasim · 妙手 · Trae · MiniMax"]
-        BR["浏览器网页会话<br/>登录窗捕获 · 就地重探"]
+        IDE["Qoder · WorkBuddy / CodeBuddy<br/>QwenWork · Trae · ZCode"]
+        AGENT["mirasim · 妙手 · MiniMax<br/>QuWork · AutoClaw · DuMate · Loomy"]
+        WEBWIN["隔离隐私登录窗 / 浏览器<br/>OAuth · 扫码 · 网页会话捕获"]
     end
 
-    Clients --> DETECT
+    subgraph CD["CreditDaddy 本地守护进程 (127.0.0.1:47860)"]
+        UI["Electron 桌面壳 / Web 面板<br/>悬浮胶囊 · 9 套主题 · 统一弹窗 · 五语界面"]
+        DETECT["本机探测与安全解密<br/>DPAPI / Keychain / libsecret · AES-GCM"]
+        STORE["安全存储 (~/.creditdaddy)<br/>0600 权限 · 原子写 · 桌面版静态加密"]
+        SCHED["签到与活动调度<br/>全局范围选择 · 独立定时计划 · 后台探活"]
+        NOTIFY["通知与备份<br/>Webhook 日报 · 异常翻转 · WebDAV 自动备份"]
+        SYNC["10Router 同步模块<br/>账号 · 用量 · 外部额度卡 · 签名回调"]
+        GW["本地 Anthropic 兼容网关<br/>MiniMax · Trae (ZCode 接口已下架)"]
+    end
+
+    subgraph Cloud["各平台官方服务端"]
+        APIS["签到 / 活动 / 额度 / 续期 API<br/>(20 条产品线 · 国内外双线)"]
+        SITES["网页会话额度站点<br/>Token Harbor · 小米 MiMo · DeepSeek<br/>River AI · ModelScope · LongCat · CrowLLM"]
+    end
+
+    subgraph Targets["外部协同（用户自配）"]
+        TR["10Router 智能路由网关<br/>账号连接 · 用量入库 · 外部配额卡"]
+        HOOKS["消息通知通道<br/>飞书 / 钉钉 / 企业微信 / ntfy / Webhook"]
+        DAV["WebDAV 云备份<br/>坚果云 / InfiniCloud / 群晖"]
+    end
+
+    IDE --> DETECT
+    AGENT --> DETECT
     DETECT --> STORE
+    WEBWIN --> STORE
+    UI <--> STORE
     STORE --> SCHED
-    SCHED --> QP
-    SCHED --> WP
-    SCHED --> ZP
-    SCHED --> MP
-    GW --> MP
-    SWITCH --> Clients
-    SYNC -->|"读取各渠道额度卡片 (Bearer sk-)"| QUOTA
-    SYNC -->|"检测 10Router 运行健康度"| HEALTH
-    SYNC -->|"定时回传本地多模型用量"| IMPORT
-    SYNC -->|"外部配额卡推送（只带余额数字）"| EXT
-    STORE --> OAUTH
-    WEB --> STORE
-    BR -->|"cookie 捕获 / 粘贴捕获"| CS
-    CS -->|"会话验证 · 余额只读"| SYNC
+    SCHED --> APIS
+    SCHED --> SITES
+    GW --> APIS
+    SCHED --> NOTIFY
+    NOTIFY --> HOOKS
+    STORE --> NOTIFY
+    NOTIFY --> DAV
+    STORE --> SYNC
+    SYNC <--> TR
