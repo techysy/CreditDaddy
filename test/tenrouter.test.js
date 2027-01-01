@@ -73,7 +73,7 @@ test('用量转换：与 10router-sync 插件同一口径', () => {
   const cm = us.collectMirasim([file], 'http://192.168.31.101:20127');
   assert.equal(cm.entries.length, 1);   // 只剩官方中继行（r2 未定型不算）
   assert.equal(cm.entries[0].model, 'claude-opus-5-5');
-  assert.ok(cm.notes.some((n) => n.includes('直连上游')));
+  assert.ok(cm.notes.some((n) => n.includes('直连 10Router')));
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
@@ -123,8 +123,41 @@ test('mirasim 直连：antigravity 例外放行，其余直连行仍按 10R 已�
   assert.deepEqual(cm.entries.map((e) => e.meta.mirasimCallId), ['ag1'], '只有 antigravity 直连行发出');
   assert.deepEqual(cm.entries[0].tokens, { prompt_tokens: 365337, completion_tokens: 3548, cache_read_input_tokens: 356406, reasoning_tokens: 2745 });
   assert.equal(cm.entries[0].provider, 'mirasim-antigravity');
-  assert.ok(cm.notes.some((n) => n.includes('直连上游')), '其余直连行仍计入跳过说明');
+  assert.ok(cm.notes.some((n) => n.includes('直连 10Router')), '其余直连行仍计入跳过说明');
   assert.ok(cm.notes.some((n) => n.includes('经 10Router 中转')), '打到 10R 的 antigravity 行走本机过滤');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('mirasim 直连：自有账号的 Anthropic 官方模型（claude-haiku-5-5 等）补发，10R 组合/别名直连仍跳过', () => {
+  // 2027-01-01 实锤：Mira 的 Claude 智能体选「自有账号」的官方模型直连 Anthropic 官方，
+  // 10R 用量表零行（claude-haiku-5-5 全天没有一条）→ 之前被「直连=10R 已记账」一刀切漏掉。
+  // 同时经 10R 的直连行（模型是 10R 的 glm-* / group/auto-* 等）不能跟着发，否则双记。
+  assert.equal(us.isMirasimOwnAccountDirect({ provider: 'anthropic', model: 'claude-haiku-5-5' }), true);
+  assert.equal(us.isMirasimOwnAccountDirect({ provider: 'anthropic', model: 'claude-opus-4-6-thinking' }), true);
+  assert.equal(us.isMirasimOwnAccountDirect({ provider: 'anthropic', model: 'claude-sonnet-4-5-20250929' }), true);
+  assert.equal(us.isMirasimOwnAccountDirect({ provider: 'antigravity', model: 'gemini-helium' }), true);
+  assert.equal(us.isMirasimOwnAccountDirect({ provider: 'anthropic', model: 'glm-5.3-flash' }), false);
+  assert.equal(us.isMirasimOwnAccountDirect({ provider: 'anthropic', model: 'group/auto-claude-opus-5-5' }), false, '10R 组合别名不是官方型号');
+  assert.equal(us.isMirasimOwnAccountDirect({ provider: 'anthropic', model: 'claude-haiku-5.5' }), false, '10R 点号别名不命中');
+  assert.equal(us.isMirasimOwnAccountDirect({ provider: 'anthropic', model: 'anthropic/claude-haiku-5.5' }), false, '10R 带前缀别名不命中');
+  assert.equal(us.isMirasimOwnAccountDirect({ provider: 'anthropic', model: 'Claude-Opus-5.5' }), false);
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mir-own-'));
+  const file = path.join(dir, 'usage-2027-01.ndjson');
+  const direct = (o) => ({ viaRelay: false, upstreamHost: null, status: 200, ...o });
+  fs.writeFileSync(file, [
+    direct({ id: 'hk1', ts: '2026-12-31T10:00:00.000Z', provider: 'anthropic', model: 'claude-haiku-5-5', agent: 'claude', input: 2, cacheRead: 102602, cacheWrite: 729, output: 592 }),
+    direct({ id: 'hk2', ts: '2026-12-31T10:01:00.000Z', provider: 'anthropic', model: 'claude-haiku-5-5', agent: 'claude', input: 2, cacheWrite: 310964, output: 1556 }),
+    direct({ id: 'glm', ts: '2026-12-31T10:02:00.000Z', provider: 'anthropic', model: 'glm-5.3-flash', agent: 'claude', input: 99, output: 2 }),
+    direct({ id: 'grp', ts: '2026-12-31T10:03:00.000Z', provider: 'anthropic', model: 'group/auto-claude-opus-5-5', agent: 'claude', input: 99, output: 2 }),
+    direct({ id: 'hk-new', ts: String(Date.now() - 30 * 1000), provider: 'anthropic', model: 'claude-haiku-5-5', agent: 'claude', input: 1, output: 1 }),
+  ].map((r) => JSON.stringify(r)).join('\n') + '\n');
+  const cm = us.collectMirasim([file], 'http://192.168.31.101:20127');
+  assert.deepEqual(cm.entries.map((e) => e.meta.mirasimCallId), ['hk1', 'hk2'], '只有自有账号直连的官方模型行发出（结算窗内的 hk-new 暂不发）');
+  assert.equal(cm.entries[0].provider, 'mirasim-anthropic');
+  assert.deepEqual(cm.entries[0].tokens, { prompt_tokens: 103333, completion_tokens: 592, cache_read_input_tokens: 102602, cache_creation_input_tokens: 729 });
+  assert.ok(cm.notes.some((n) => n.includes('跳过 2 行直连 10Router')), 'glm / 10R 组合别名仍跳过');
+  assert.ok(cm.notes.some((n) => n.includes('1 行 1 小时内的新调用')), '结算窗提示照旧');
   fs.rmSync(dir, { recursive: true, force: true });
 });
 

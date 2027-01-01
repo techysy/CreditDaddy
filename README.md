@@ -10,7 +10,7 @@
 
 **AI 编程工具多账号本地管理 · 每日积分自动领取 · 多通道日报与 10Router 协同助手**
 
-支持 Qoder · WorkBuddy / CodeBuddy · QwenWork 千问办公 · ZCode · mirasim · 妙手 · Trae · MiniMax · 讯飞 Loomy · DuMate 百度搭子 · QuWork · AutoClaw 智谱澳龙 · LobsterAI 有道龙虾 · Antigravity 反重力 · 办公小浣熊 · 豆包 · WPS 灵犀 · Meoo 秒悟，以及 Token Harbor / 小米 MiMo / DeepSeek / River AI / ModelScope / LongCat / CrowLLM 网页会话额度监控。
+支持 Qoder · WorkBuddy / CodeBuddy · QwenWork 千问办公 · ZCode · Mira · 妙手 · Trae · MiniMax · 讯飞 Loomy · DuMate 百度搭子 · QuWork · AutoClaw 智谱澳龙 · LobsterAI 有道龙虾 · Antigravity 反重力 · 办公小浣熊 · 豆包 · WPS 灵犀 · Meoo 秒悟，以及 Token Harbor / 小米 MiMo / DeepSeek / River AI / ModelScope / LongCat / CrowLLM 网页会话额度监控。
 
 [![Release](https://img.shields.io/github/v/release/techysy/CreditDaddy?label=%E7%89%88%E6%9C%AC&color=2563eb)](https://github.com/techysy/CreditDaddy/releases/latest)
 [![CI](https://img.shields.io/github/actions/workflow/status/techysy/CreditDaddy/ci.yml?branch=main&label=CI)](https://github.com/techysy/CreditDaddy/actions/workflows/ci.yml)
@@ -89,7 +89,7 @@
 | **WorkBuddy / CodeBuddy** | 国内 / 国际 | 本机导入、浏览器登录 | 国内与国际均支持每日签到 | 积分与资源包 / 热切号 | 支持 |
 | **QwenWork 千问办公** | 国内 / 国际 | 本机导入、设备码登录 | 无（纯额度线，后台探活） | 积分余额 / 切号 | 仅推 accessToken |
 | **ZCode** | BigModel / Z.ai | 本机导入（含 4.0）、浏览器登录 | 活动领取（独立定时 + 验证码调度） | 额度查询 / 切号 | **已下架**（仅保留用量同步） |
-| **mirasim** | 单线 | 本机导入 | 无（纯额度线，后台探活） | 套餐与平台窗口 / 切号 | 不推送 |
+| **Mira** | 单线 | 本机导入 | 无（纯额度线，后台探活） | 套餐与平台窗口 / 切号 | 不推送 |
 | **妙手（CatPaw）** | 仅 Windows | 本机导入 | 无（纯额度线，后台探活） | 套餐与 Credits / 切号 | 不推送 |
 | **Trae** | 国内 / 国际 | 本机导入、同机 OAuth 登录 | 国内每日签到；国际无签到 API | 国内额度 / 快照切号 | 支持（含本地网关） |
 | **MiniMax** | 国内 / 国际 | 本机导入、设备码登录 | 每日签到 | 免费与购买拆分 | 支持（含本地网关） |
@@ -127,7 +127,7 @@
 
 - **供应商额度总览**：读取 10Router `GET /api/usage/quotas` 汇总其他渠道额度，不足 10% 自动标红提醒。
 - **账号一键推送**：配置 10Router 面板密码后走 **OAuth 通道**（按身份去重原位更新），仅配虚拟 Key 时走 **apikey 通道**。为避免一次性轮换 refreshToken 互杀，千问办公与 AutoClaw 独占小号仅推 accessToken。
-- **本机 / 云端用量同步**：支持一键或每小时增量同步 **ZCode、OpenCode、mirasim、小米 MiMo、千问办公（逐次调用）、AutoClaw 2、LobsterAI（只读快照）、妙手（云端按天差量）及本机 10R/9R** 用量至 10Router（SQLite 来源依赖 Node.js ≥ 22.5 内置 `node:sqlite`，1 小时结算窗防重复计账）。
+- **本机 / 云端用量同步**：支持一键或每小时增量同步 **ZCode、OpenCode、Mira、小米 MiMo、千问办公（逐次调用）、AutoClaw 2、LobsterAI（只读快照）、妙手（云端按天差量）及本机 10R/9R** 用量至 10Router（SQLite 来源依赖 Node.js ≥ 22.5 内置 `node:sqlite`，1 小时结算窗防重复计账）。
 - **外部配额卡推送**：只发送**标量数字与状态说明，凭据永不出载荷**，卡面带 HMAC 签名回调 `refreshUrl` 支持在 10Router 侧就地重推。
 
 ---

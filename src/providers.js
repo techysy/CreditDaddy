@@ -199,7 +199,7 @@ const PRODUCTS = {
     },
   },
   mirasim: {
-    label: 'mirasim',
+    label: 'Mira',
     // 无 checkin：mirasim 现行额度是「个人额度按笔有效期 + 空间额度按成员分配」，无每日签到动作。
     // token 约 1 小时过期：quota 内部 401 时自动用 refreshToken 续期，
     // ctx.onRefresh（refreshContext）回写账号库后，这里再把新凭据同步回 setting.json（若该账号是客户端当前登录）。
@@ -211,8 +211,8 @@ const PRODUCTS = {
           await ctx.onRefresh?.(creds);
           try {
             const synced = await mirasimLocal.writeMirasimAuth({ uid: account.uid, token: creds.token, refreshToken: creds.refreshToken, expiresAt: creds.expiresAt });
-            if (synced) ctx.log?.('已同步新 token 到 mirasim 客户端');
-          } catch (e) { ctx.log?.('同步到 mirasim 客户端失败：' + e.message); }
+            if (synced) ctx.log?.('已同步新 token 到 Mira 客户端');
+          } catch (e) { ctx.log?.('同步到 Mira 客户端失败：' + e.message); }
         },
       };
       return fetchMirasimQuota(account, wrapped);

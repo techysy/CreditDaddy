@@ -20,7 +20,7 @@ const args = process.argv.slice(2);
 const cmd = args[0] || 'daemon';
 const DEFAULT_BG_PORT = 47860;   // 与 src/daemon.js 的 DEFAULT_PORT 一致
 
-const HELP = `CreditDaddy — Qoder / WorkBuddy / ZCode / mirasim / 妙手 / Trae 多账号管理 + 每日积分自动领取
+const HELP = `CreditDaddy — Qoder / WorkBuddy / ZCode / Mira / 妙手 / Trae 多账号管理 + 每日积分自动领取
 
 用法:
   creditdaddy daemon [--port 47860] [--host 127.0.0.1]   启动守护进程 + Web 面板
@@ -32,7 +32,7 @@ const HELP = `CreditDaddy — Qoder / WorkBuddy / ZCode / mirasim / 妙手 / Tra
   creditdaddy export [file.json] --password 口令 [--cn|--intl]
                                                         导出账号（口令必填，至少 8 位；与 10router 迁移文件互通）
   creditdaddy import <file.json> [--password 口令]        导入 CreditDaddy / 10router 导出文件
-  creditdaddy scan                                       导入本机 Qoder / WorkBuddy / ZCode / mirasim / 妙手 / Trae 客户端已登录的账号
+  creditdaddy scan                                       导入本机 Qoder / WorkBuddy / ZCode / Mira / 妙手 / Trae 客户端已登录的账号
   creditdaddy umid [install|remove]                      Qoder 设备身份组件（Linux / fnOS 国际版领取用）
   creditdaddy start [--port 47860] [--host 127.0.0.1]    后台启动（关掉终端也继续跑）
   creditdaddy stop                                       停止后台实例
@@ -392,12 +392,12 @@ async function main() {
           label: source, rec: { ...rec, source: current ? 'workbuddy-current' : 'workbuddy-history' },
         })),
         ...(zAccount ? [{ label: 'ZCode 当前登录', rec: zAccount }] : []),
-        ...(miraAccount ? [{ label: 'mirasim 当前登录', rec: miraAccount }] : []),
+        ...(miraAccount ? [{ label: 'Mira 当前登录', rec: miraAccount }] : []),
         ...(cpAccount ? [{ label: '妙手当前登录', rec: cpAccount }] : []),
         ...(traeAccount ? [{ label: 'Trae 当前登录', rec: traeAccount }] : []),
       ];
       for (const e of [...qa.errors, ...wb.errors, ...skipped]) console.log('⚠', e.file, e.error);
-      if (!records.length) { console.log('（本机 Qoder / WorkBuddy / ZCode / mirasim / 妙手 / Trae 客户端未登录或未安装）'); break; }
+      if (!records.length) { console.log('（本机 Qoder / WorkBuddy / ZCode / Mira / 妙手 / Trae 客户端未登录或未安装）'); break; }
       for (const { label, rec } of records) {
         const r = await addAccount(rec, { trusted: true });
         console.log(r.duplicate ? (r.updated ? '↻ 已更新' : '· 已存在') : '✓ 已导入', r.account.name || r.account.id, `（${label}）`);

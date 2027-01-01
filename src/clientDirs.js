@@ -27,7 +27,7 @@ const PRODUCT_EXES = {
   qoder: { win: ['Qoder.exe', 'Qoder CN.exe'], mac: ['Qoder.app', 'Qoder CN.app'], resources: true },
   qwenwork: { win: ['QwenWork.exe', 'QwenWorkCN.exe'], mac: ['QwenWork.app', 'QwenWorkCN.app'], resources: true },
   workbuddy: { win: ['WorkBuddy.exe', 'WorkBuddyAI.exe', 'CodeBuddy CN.exe', 'CodeBuddy.exe'], mac: ['WorkBuddy.app', 'WorkBuddyAI.app', 'CodeBuddy CN.app', 'CodeBuddy.app'] },
-  mirasim: { win: ['Mirasim.exe'], mac: ['Mirasim.app'] },
+  mirasim: { win: ['Mira.exe', 'Mirasim.exe'], mac: ['Mira.app', 'Mirasim.app'] },
   catpaw: { win: ['妙手.exe'], mac: ['妙手.app'] },
   trae: { win: ['Trae CN.exe', 'Trae.exe', 'TRAE SOLO CN.exe', 'TRAE SOLO.exe'], mac: ['Trae CN.app', 'Trae.app', 'TRAE SOLO CN.app', 'TRAE SOLO.app'] },
   minimax: { win: ['MiniMax Code.exe'], mac: ['MiniMax Code.app'] },

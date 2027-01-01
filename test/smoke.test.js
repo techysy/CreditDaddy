@@ -357,7 +357,7 @@ test('mirasim：正确注册到产品线与适配器', async () => {
   assert.ok(PROVIDERS.includes('mirasim'));
   assert.equal(productOf('mirasim'), 'mirasim');
   const impl = productImpl('mirasim');
-  assert.equal(impl.label, 'mirasim');
+  assert.equal(impl.label, 'Mira');
   assert.equal(typeof impl.quota, 'function');
   assert.equal(typeof impl.verify, 'function');
 

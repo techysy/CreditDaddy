@@ -70,7 +70,7 @@ export const PROVIDER_LABEL = {
   workbuddy: 'WorkBuddy 国内版',
   'workbuddy-intl': 'WorkBuddy 国际版',
   zcode: 'ZCode',
-  mirasim: 'mirasim',
+  mirasim: 'Mira',
   catpaw: '妙手',
   trae: 'Trae 国内版',
   'trae-intl': 'Trae 国际版',

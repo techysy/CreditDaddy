@@ -2301,14 +2301,16 @@ ipcMain.handle('open-auth-window', async (_e, url, opts) => {
     try {
       const os = require('node:os');
       const fs = require('node:fs');
-      const cand = path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'Programs', '@mirasimdesktop', 'Mirasim.exe');
-      for (const c of [...await customClientCands('mirasim'), cand]) {
+      // 客户端 2026-12 末改名 Mira：新装是 Mira.exe，旧装仍是 Mirasim.exe（安装目录 @mirasimdesktop 未变）
+      const miraDir = path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'Programs', '@mirasimdesktop');
+      const cands = ['Mira.exe', 'Mirasim.exe'].map((n) => path.join(miraDir, n));
+      for (const c of [...await customClientCands('mirasim'), ...cands]) {
         if (process.platform === 'win32' && fs.existsSync(c)) {
           const err = await shell.openPath(c);
           if (!err) return { ok: true };
         }
       }
-      return { ok: false, error: Tt('未找到 Mirasim 客户端可执行文件') };
+      return { ok: false, error: Tt('未找到 Mira 客户端可执行文件') };
     } catch (err) { return { ok: false, error: String((err && err.message) || err) }; }
   });
   // 妙手页「打开客户端」（本机安装于 %LOCALAPPDATA%\妙手\妙手.exe）

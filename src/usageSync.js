@@ -35,7 +35,7 @@ import { loadAccounts } from './store.js';
 import { fetchCatpawTokenDaily } from './catpawClient.js';
 
 export const SOURCES = ['zcode', 'opencode', 'mirasim', 'mimo', 'catpaw', '10r', 'qwenwork', 'autoclaw', 'lobsterai'];
-export const SOURCE_LABEL = { zcode: 'ZCode', opencode: 'OpenCode', mirasim: 'mirasim', mimo: '小米 MiMo', catpaw: '妙手', '10r': '10Router 本机', qwenwork: '千问办公', autoclaw: 'AutoClaw 2', lobsterai: 'LobsterAI' };
+export const SOURCE_LABEL = { zcode: 'ZCode', opencode: 'OpenCode', mirasim: 'Mira', mimo: '小米 MiMo', catpaw: '妙手', '10r': '10Router 本机', qwenwork: '千问办公', autoclaw: 'AutoClaw 2', lobsterai: 'LobsterAI' };
 const OVERLAP_MS = 2 * 86400e3;
 /** 结算窗：时间戳在此窗口内的行可能还在被来源更新（token 累计、时间字段回填），暂不发送 */
 const SETTLE_MS = 60 * 60 * 1000;
@@ -829,6 +829,32 @@ export function collectLobsterai(files, now = Date.now()) {
   };
 }
 
+/**
+ * Anthropic 官方模型型号（Mira 里「自有账号」的 Claude 模型走的就是这些）：
+ * claude-haiku-5-5 / claude-opus-4-6-thinking / claude-sonnet-5-6 / claude-fable-5-1 /
+ * claude-sonnet-4-5-20250929 / claude-3-5-sonnet 等。
+ * 不命中 10R 的模型/组合名：glm-* / hy4-* / group/auto-* / 带前缀（anthropic/…、cbai/…）
+ * 或带点号（claude-haiku-5.5）的别名。
+ */
+const ANTHROPIC_OFFICIAL_MODEL_RE = /^claude-(?:[a-z]+-)?\d+(?:-\d+)*(?:-[a-z]+)*$/;
+
+/**
+ * 直连行（viaRelay=false）的上游判定：直连 ≠ 10R 已记账，按「上游是谁」分两类。
+ * 实测对账（2027-01-01）：Mira 的 Claude 智能体选「自有账号」的官方模型（claude-haiku-5-5 等）
+ * 直连 Anthropic 官方（或第三方 Anthropic 兼容源），不经 Mira 中继也不经 10R，10R 用量表里
+ * 一行都没有——和 antigravity 一样是盲区，必须补发；而挂 10R 组合/模型跑的直连行（模型是
+ * 10R 的 glm-* / hy4-* / group/auto-* 等）10R 已原生记账，再导就双记。
+ * 两类在账本里都是 viaRelay=false + provider='anthropic'，账本不记直连上游主机，
+ * 只能按「模型是不是 Anthropic 官方型号」区分。
+ */
+export function isMirasimOwnAccountDirect(e) {
+  if (!e) return false;
+  // antigravity：Mira 内置 agent，直连 Google 官方（cloudcode-pa / generativelanguage.googleapis.com）
+  if (e.provider === 'antigravity') return true;
+  // Claude 自有账号直连 Anthropic 官方：provider 是 anthropic 线协议，模型是官方 claude-* 型号
+  return e.provider === 'anthropic' && ANTHROPIC_OFFICIAL_MODEL_RE.test(String(e.model || ''));
+}
+
 /** mirasim 一行的 token 总量（0-token 就是「占位行」的判据） */
 function mirasimTokenTotal(e) {
   return (e.input || 0) + (e.output || 0) + (e.cacheRead || 0) + (e.cacheWrite || 0);
@@ -851,8 +877,7 @@ export function collectMirasim(files, endpoint, now = Date.now()) {
   // 11-18 之后 mirasim 来源一行都发不出去（实测 usage-2026-11.ndjson：relay 181 行、可发 0 行）。
   // 改为「同一 id 先合并成一行、再走过滤」：取 token 总量最大的一行（并列取先到的一行），
   // 于是代表行就是定型行，时间戳与 10R 行签名都以它为准。
-  // 「只同步 viaRelay 行」的口径不变（2026-10-21 用户拍板）：直连行的上游就是本机 10R，
-  // 10R 已原生记账，导过来会双记。
+  // 合并后再走下面的上游过滤：中继行全发，直连行只发「自有账号直连厂商官方」的（见 isMirasimOwnAccountDirect）。
   const best = new Map();   // id → rows 中代表行（定型行）的下标
   for (let i = 0; i < rows.length; i++) {
     const id = rows[i].id;
@@ -866,27 +891,25 @@ export function collectMirasim(files, endpoint, now = Date.now()) {
     const e = rows[i];
     if (e.id && best.get(e.id) !== i) continue;   // 同 id 只处理代表行，其余（占位行）丢弃
     if (isSelfHostedUpstream(e.upstreamHost, endpoint)) { selfHosted++; continue; }
-    // 只同步走 mirasim 官方中继（relay.mirasim.ai）的调用（2026-10-21 用户拍板）：
-    // mirasim IDE 里直连上游的调用，上游就是本机 10Router——10R 已原生记账（落在
-    // codebuddy-cn 等连接名下），CD 再导一遍就是同一批调用记两笔（10R 用量表里
-    // glm-5.3-flashx 出现 codebuddy-cn 3,800 + mirasim-anthropic 2,917 两行重复）。
-    // viaRelay=true 的行走 mirasim 官方云中继，10R 没见过，才是 CD 该补的账。
-    // direct 行 upstreamHost 全为 null 无从判上游，viaRelay 就是现成的分界（实测
-    // relay 行全部是 claude/kimi 家族、direct 行全部是 glm/deepseek/gemini，零交叉）。
-    // antigravity 例外（2026-11-25 用户拍板纳入）：它是 mirasim 内置 agent，直连打的是
-    // Google 官方（agy.exe 内 cloudcode-pa / generativelanguage.googleapis.com），既不走
-    // mirasim 云中继也不走 10R（NAS 与本机实例都没有 gemini 通道），两侧零留痕——
-    // 「直连=10R 已记账」的前提对它不成立，不发就是永久漏账（实测 64 行 / 2.4 亿 token）。
-    // 将来若 10R 上了 gemini 通道，那条调用会带上 10R 的 upstreamHost，被上面的
+    // 同步口径（2026-10-21 定，2027-01-01 细化为按上游分类）：
+    //   - viaRelay=true：走 Mira 官方云中继（relay.mirasim.ai），10R 没见过 → 发
+    //   - 直连行（viaRelay=false）只有 isMirasimOwnAccountDirect 判为「自有账号直连厂商官方」的才发：
+    //       · antigravity（2026-11-25 用户拍板纳入）：直连 Google 官方，两侧零留痕
+    //       · provider='anthropic' 且模型是 Anthropic 官方型号（claude-haiku-5-5 等，2027-01-01 纳入）：
+    //         自有账号直连 Anthropic 官方，10R 没记过账（实测 10R 今日零行 claude-haiku-5-5）
+    //   - 其余直连行：Mira 的智能体挂的是本机/局域网 10Router（模型是 10R 的 glm-* / hy4-* 等），
+    //     10R 已原生记账（落在 codebuddy-cn 等连接名下），CD 再导一遍就是同一批调用记两笔
+    //     （10R 用量表里 glm-5.3-flashx 出现 codebuddy-cn 3,800 + mirasim-anthropic 2,917 两行重复）。
+    // 将来若 10R 上了 gemini / anthropic 官方通道，那条调用会带上 10R 的 upstreamHost，被上面的
     // isSelfHostedUpstream 先拦下，不会双记。
-    if (!e.viaRelay && e.provider !== 'antigravity') { relayed++; continue; }
+    if (!e.viaRelay && !isMirasimOwnAccountDirect(e)) { relayed++; continue; }
     if (!mirasimTokenTotal(e)) continue;   // 只有占位行（无定型行）的调用：没有可记的量，不发
     // 刚发生的调用可能还在补字段（durationMs / token 等），定型前先不发
     const tsMs = Date.parse(e.ts);
     if (!Number.isFinite(tsMs) || now - tsMs < SETTLE_MS) { unsettled++; continue; }
     out.push(convertMirasimRow(e));
   }
-  return { entries: out, notes: (selfHosted ? [`跳过 ${selfHosted} 行经 10Router 中转的调用（已在 10Router 记账）`] : []).concat(relayed ? [`跳过 ${relayed} 行直连上游的调用（上游为本机 10Router，已在 10Router 记账）`] : []).concat(unsettled ? [`暂不同步 ${unsettled} 行 1 小时内的新调用（等记录定型）`] : []) };
+  return { entries: out, notes: (selfHosted ? [`跳过 ${selfHosted} 行经 10Router 中转的调用（已在 10Router 记账）`] : []).concat(relayed ? [`跳过 ${relayed} 行直连 10Router 的调用（10Router 已原生记账）`] : []).concat(unsettled ? [`暂不同步 ${unsettled} 行 1 小时内的新调用（等记录定型）`] : []) };
 }
 
 /** 读取某来源的全部行：{ entries, notes, files, sentTotals? }；来源不存在返回 entries=[] */

@@ -46,8 +46,8 @@ export async function fetchMirasimProfile(token) {
     timeoutMs: FETCH_TIMEOUT_MS,
   });
   if (!res.ok) {
-    if (res.status === 401) { const e = new Error('mirasim 登录凭据已过期'); e.auth = true; throw e; }
-    throw new Error(`获取 mirasim 用户信息失败: HTTP ${res.status}`);
+    if (res.status === 401) { const e = new Error('Mira 登录凭据已过期'); e.auth = true; throw e; }
+    throw new Error(`获取 Mira 用户信息失败: HTTP ${res.status}`);
   }
   return res.json();
 }
@@ -57,7 +57,7 @@ export async function fetchMirasimProfile(token) {
  * 返回 { token, refreshToken, expiresAt }；没有 refreshToken 或刷新失败抛错。
  */
 export async function refreshMirasimToken(account) {
-  if (!account.refreshToken) throw new Error('没有 refreshToken，无法刷新，请在 mirasim 客户端重新登录后重新导入');
+  if (!account.refreshToken) throw new Error('没有 refreshToken，无法刷新，请在 Mira 客户端重新登录后重新导入');
   const res = await fetchJsonRace(AUTH_REFRESH_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
@@ -66,15 +66,15 @@ export async function refreshMirasimToken(account) {
   });
   if (!res.ok) {
     if (res.status === 401 || res.status === 403) {
-      const e = new Error('refreshToken 已失效，请在 mirasim 客户端重新登录后到「添加账号 → 本机导入」同步');
+      const e = new Error('refreshToken 已失效，请在 Mira 客户端重新登录后到「添加账号 → 本机导入」同步');
       e.authInvalid = true;
       throw e;
     }
-    throw new Error(`mirasim 凭据刷新失败: HTTP ${res.status}`);
+    throw new Error(`Mira 凭据刷新失败: HTTP ${res.status}`);
   }
   const d = await res.json();
   const token = d.access_token || d.accessToken;
-  if (!token) throw new Error('mirasim 刷新响应缺少 access_token（上游结构可能变化）');
+  if (!token) throw new Error('Mira 刷新响应缺少 access_token（上游结构可能变化）');
   let expiresAt = null;
   try {
     const p = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8'));
@@ -93,8 +93,8 @@ async function withToken(account, fn, ctx) {
   const doRefresh = async () => {
     // 并发互斥 + 失效链熔断：与 minimax / workbuddy 共用 refreshGuard
     const creds = await withRefreshDedupe(account, refreshMirasimToken, {
-      deadMessage: 'mirasim 凭据链已被服务端作废，等待重新登录',
-      deadNotice: 'mirasim 凭据链已失效，将不再自动重试（重新登录或重新导入该账号后自动恢复）',
+      deadMessage: 'Mira 凭据链已被服务端作废，等待重新登录',
+      deadNotice: 'Mira 凭据链已失效，将不再自动重试（重新登录或重新导入该账号后自动恢复）',
     });
     account.token = creds.token;
     account.refreshToken = creds.refreshToken;
@@ -284,7 +284,7 @@ export async function fetchMirasimQuota(account, ctx = {}) {
 
   if (!res && !activity) throw new Error('查询额度失败');
   if (res && !res.ok && !activity) {
-    if (res.status === 401) { const e = new Error('mirasim 登录凭据已过期，请在 mirasim 客户端重新登录后重新导入'); e.auth = true; throw e; }
+    if (res.status === 401) { const e = new Error('Mira 登录凭据已过期，请在 Mira 客户端重新登录后重新导入'); e.auth = true; throw e; }
     if (res.status === 429) {
       // 区域受限时返回 profile 里的基础套餐信息，不完全阻断
       return {

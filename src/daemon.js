@@ -1614,7 +1614,7 @@ async function handleApi(req, res, url) {
       try {
         const live = await mirasimLiveAccount();
         if (live && live.uid !== target.uid) {
-          await addAccount(live, { trusted: true }).catch((e) => logger.warn('DAEMON', '同步 mirasim 当前登录失败:{err}', { err: e.message }));
+          await addAccount(live, { trusted: true }).catch((e) => logger.warn('DAEMON', '同步 Mira 当前登录失败:{err}', { err: e.message }));
         }
       } catch (e) {}
       try {
@@ -1622,10 +1622,10 @@ async function handleApi(req, res, url) {
         if (body?.force === true) {
           const t = terminateMirasim();
           closedClient = t.closed === true;
-          if (closedClient) logger.info('DAEMON', '已关闭 Mirasim 客户端(强制切换)', {});
+          if (closedClient) logger.info('DAEMON', '已关闭 Mira 客户端(强制切换)', {});
         }
         const r = await mirasimSwitchTo(target, { force: body?.force === true });
-        logger.info('DAEMON', r.alreadyActive ? 'mirasim 当前已是 {name}' : 'mirasim 已切换到 {name}', { name: target.name || target.id });
+        logger.info('DAEMON', r.alreadyActive ? 'Mira 当前已是 {name}' : 'Mira 已切换到 {name}', { name: target.name || target.id });
         return json(res, 200, { ok: true, closedClient, ...r });
       } catch (e) {
         return json(res, e.mirasimRunning ? 409 : 400, { error: e.message, code: e.mirasimRunning ? 'MIRASIM_RUNNING' : undefined });
@@ -1792,7 +1792,7 @@ async function handleApi(req, res, url) {
     // MiniMax 不做切换：客户端凭据只有一条路径派生的活动记录，且 refreshToken 轮换式一次性，
     // CreditDaddy 与客户端共用必然互抢（invalid_grant），切号能力已按用户决定移除。
     // Loomy 的切换在上方 provider 链已处理；这里只剩 WorkBuddy 系
-    if (!target.provider.startsWith('workbuddy')) return json(res, 400, { error: '只有 WorkBuddy / ZCode / mirasim / 妙手 / Trae / Loomy 账号支持切换' });
+    if (!target.provider.startsWith('workbuddy')) return json(res, 400, { error: '只有 WorkBuddy / ZCode / Mira / 妙手 / Trae / Loomy 账号支持切换' });
 
     // ── CodeBuddy IDE 切换（显式指定 target = 'codebuddy-ide'，或账号本身带 codebuddyIdeFlavor）──
     const isExplicitIde = body?.targetClient === 'codebuddy-ide' || Boolean(body?.ideFlavor);
@@ -2879,7 +2879,7 @@ async function handleApi(req, res, url) {
     // 4) mirasim 客户端：解密 ~/.mirasim/setting.json 的当前登录
     try {
       const m = await mirasimLiveAccount();
-      if (m) await addRecord(m, { source: 'mirasim 当前登录', current: true });
+      if (m) await addRecord(m, { source: 'Mira 当前登录', current: true });
     } catch (e) {
       // MISSING_SECRET_KEY / DECRYPT_FAILED 的文案已在 mirasimLocal 里写清检查过的位置
       errors.push({ file: '~/.mirasim/setting.json', error: e.message });

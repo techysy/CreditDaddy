@@ -334,3 +334,34 @@ test('新版桌面端 secret-key.enc（safeStorage v10）：无 secret.key 也�
     fs.rmSync(home, { recursive: true, force: true });
   }
 });
+
+test('Mira 改名：进程/可执行文件认 Mira.exe（旧装 Mirasim.exe 仍认），显示名统一 Mira', async () => {
+  // 2026-12 末 Mira 客户端把可执行文件从 Mirasim.exe 换成 Mira.exe（安装目录 @mirasimdesktop、
+  // 数据目录 ~/.mirasim 不变）。CD 探测/进程/终止/打开客户端都要两个名字都认，新的优先。
+  assert.deepEqual(ml.MIRASIM_PROCESS_NAMES, ['Mira.exe', 'Mirasim.exe']);
+  const cd = await import('../src/clientDirs.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mira-exe-'));
+  try {
+    cd._setDirsCacheForTest({ mirasim: dir });
+    const cands = cd.customExeCandidates('mirasim');
+    const iMira = cands.indexOf(path.join(dir, 'Mira.exe'));
+    const iOld = cands.indexOf(path.join(dir, 'Mirasim.exe'));
+    assert.ok(iMira >= 0, '自定义目录候选必须含 Mira.exe');
+    assert.ok(iOld >= 0, '旧装 Mirasim.exe 仍要认');
+    assert.ok(iMira < iOld, 'Mira.exe 优先于旧名');
+  } finally {
+    cd._setDirsCacheForTest(null);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+
+  const { PROVIDER_LABEL } = await import('../src/constants.js');
+  const us = await import('../src/usageSync.js');
+  assert.equal(PROVIDER_LABEL.mirasim, 'Mira');
+  assert.equal(us.SOURCE_LABEL.mirasim, 'Mira');
+
+  const panel = fs.readFileSync(new URL('../src/panel.html', import.meta.url), 'utf8');
+  assert.equal((panel.match(/\{ id: 'mirasim', label: 'Mira' \}/g) || []).length, 2, 'PRODUCTS / COMPONENTS 标签都是 Mira');
+  assert.ok(panel.includes("mirasim: { prod: 'mirasim', prodLabel: 'Mira'"), 'PRODUCT_META prodLabel 是 Mira');
+  assert.ok(!panel.includes('title="mirasim"'), '导航按钮 title 不能再是旧名');
+  assert.ok(!/label: 'mirasim'/.test(panel), '面板不应再有旧显示名标签');
+});

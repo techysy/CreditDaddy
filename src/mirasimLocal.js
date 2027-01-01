@@ -18,7 +18,7 @@
  *   - mirasim 正在运行时可提示或强制退出
  *   - 切换前先把当前登录同步进 CreditDaddy 账号库（防丢号）
  *   - 将目标账号的 auth 替换写回 setting.json（保留其他所有配置，如 models、workspaces 等）
- *   - 桌面端切号成功后可一键拉起 Mirasim.exe
+ *   - 桌面端切号成功后可一键拉起 Mira.exe（旧装 Mirasim.exe）
  */
 
 import fs from 'node:fs';
@@ -26,10 +26,16 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFile, execFileSync, execSync } from 'node:child_process';
-import { procRunningCached } from './winProc.js';
+import { anyProcRunning, procRunningCached } from './winProc.js';
 import { customExeCandidates } from './clientDirs.js';
 
 const ENC_PREFIX = 'mrs1:';
+
+/** 客户端进程名：Mira 客户端 2026-12 末改名，可执行文件从 Mirasim.exe 换成 Mira.exe；
+ *  旧装仍是 Mirasim.exe，两个都认（新的优先）。数据目录 ~/.mirasim 与安装目录 @mirasimdesktop 未变。 */
+export const MIRASIM_PROCESS_NAMES = ['Mira.exe', 'Mirasim.exe'];
+/** macOS 应用束名（同上，新旧都认） */
+const MIRASIM_MAC_APPS = ['Mira.app', 'Mirasim.app'];
 
 export function mirasimHome() {
   return process.env.MIRASIM_HOME || path.join(os.homedir(), '.mirasim');
@@ -179,7 +185,7 @@ export function isEncrypted(v) {
 /** 解密 mrs1: 字符串 */
 export function decryptWithKey(value, key) {
   if (!isEncrypted(value)) return value;
-  if (!key) throw new Error('缺少 mirasim master key，无法解密');
+  if (!key) throw new Error('缺少 Mira master key，无法解密');
   const raw = Buffer.from(value.slice(ENC_PREFIX.length), 'base64');
   if (raw.length < 28) throw new Error('mrs1 格式长度不正确');
   const iv = raw.subarray(0, 12);
@@ -228,28 +234,30 @@ export function candidateClientPath() {
   const home = os.homedir();
   if (process.platform === 'win32') {
     const local = process.env.LOCALAPPDATA || path.join(home, 'AppData', 'Local');
-    const p1 = path.join(local, 'Programs', '@mirasimdesktop', 'Mirasim.exe');
-    if (fs.existsSync(p1)) return p1;
-    const p2 = path.join(process.env.ProgramFiles || 'C:\\Program Files', '@mirasimdesktop', 'Mirasim.exe');
-    if (fs.existsSync(p2)) return p2;
+    const dirs = [path.join(local, 'Programs', '@mirasimdesktop'), path.join(process.env.ProgramFiles || 'C:\\Program Files', '@mirasimdesktop')];
+    for (const dir of dirs) {
+      for (const name of MIRASIM_PROCESS_NAMES) {
+        const p = path.join(dir, name);
+        if (fs.existsSync(p)) return p;
+      }
+    }
   } else if (process.platform === 'darwin') {
-    const p = '/Applications/Mirasim.app/Contents/MacOS/Mirasim';
-    if (fs.existsSync(p)) return p;
+    for (const app of MIRASIM_MAC_APPS) {
+      const p = `/Applications/${app}/Contents/MacOS/${app.slice(0, -4)}`;
+      if (fs.existsSync(p)) return p;
+    }
   }
   return null;
 }
 
 export function mirasimRunning() {
   if (process.platform !== 'win32') return false;
-  try {
-    const out = execSync('tasklist /FI "IMAGENAME eq Mirasim.exe" /NH', { windowsHide: true, encoding: 'utf8' });
-    return /mirasim\.exe/i.test(out);
-  } catch { return false; }
+  return anyProcRunning(MIRASIM_PROCESS_NAMES);
 }
 
 /** 轮询口径（/api/status 用）：读 winProc 全量快照，不 spawn；switchTo/terminate 仍走 mirasimRunning()。 */
 export function mirasimRunningCached() {
-  return procRunningCached(['Mirasim.exe']);
+  return procRunningCached(MIRASIM_PROCESS_NAMES);
 }
 
 const nap = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
@@ -257,11 +265,15 @@ const nap = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0,
 export function terminateMirasim({ timeoutMs = 8000 } = {}) {
   if (process.platform !== 'win32') return { closed: false, supported: false };
   if (!mirasimRunning()) return { closed: false, running: false };
-  try { execSync('taskkill /IM Mirasim.exe /T', { windowsHide: true, stdio: 'ignore' }); } catch {}
+  for (const name of MIRASIM_PROCESS_NAMES) {
+    try { execSync(`taskkill /IM ${name} /T`, { windowsHide: true, stdio: 'ignore' }); } catch {}
+  }
   let deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline && mirasimRunning()) nap(250);
   if (mirasimRunning()) {
-    try { execSync('taskkill /IM Mirasim.exe /T /F', { windowsHide: true, stdio: 'ignore' }); } catch {}
+    for (const name of MIRASIM_PROCESS_NAMES) {
+      try { execSync(`taskkill /IM ${name} /T /F`, { windowsHide: true, stdio: 'ignore' }); } catch {}
+    }
     deadline = Date.now() + 3000;
     while (Date.now() < deadline && mirasimRunning()) nap(250);
   }
@@ -283,7 +295,7 @@ export async function liveToAccount() {
     if (!key) {
       // 明确区分「已登录但缺密钥」「解密失败」「未登录（返回 null）」
       const where = process.platform === 'win32' ? `${p.secretKey} / ${p.secretKeyEnc}` : p.secretKey;
-      const err = new Error(`已登录但读不到 mirasim 密钥（已检查 ${where} 与环境变量 MIRASIM_SECRET_KEY / MIRASIM_APP_SECRET_KEY）。请完全退出全部 Mirasim 进程后重启并登录，再重新扫描`);
+      const err = new Error(`已登录但读不到 Mira 密钥（已检查 ${where} 与环境变量 MIRASIM_SECRET_KEY / MIRASIM_APP_SECRET_KEY）。请完全退出全部 Mira 进程后重启并登录，再重新扫描`);
       err.code = 'MISSING_SECRET_KEY';
       throw err;
     }
@@ -346,7 +358,7 @@ export const MIRASIM_AGENT_LABELS = {
  * 各智能体单独设定的额度来源 —— mirasim 客户端「设置 › 额度」里那句「Antigravity、Claude Code
  * 等 5 个单独设了来源，不跟这里走」用的就是这份数据：宿主按人存在
  * ~/.mirasim/collab/person-agent-routes.json 的 routes[uid]，取值只有 'local'（用本机账号）
- * 与 'cloud'（用 Mirasim 额度），与宿主自己的校验口径一致。没有对外 HTTP 接口，只能读本机文件；
+ * 与 'cloud'（用 Mira 额度），与宿主自己的校验口径一致。没有对外 HTTP 接口，只能读本机文件；
  * 文件缺失 / 该 uid 没有条目时返回空数组（= 全部跟随全局默认）。
  */
 export function agentCreditSources(uid) {
@@ -383,7 +395,7 @@ export async function writeMirasimAuth(account) {
 }
 
 /**
- * 切换 mirasim 当前登录账号
+ * 切换 Mira 当前登录账号
  * @param {object} account 目标账号
  * @param {{ force?: boolean }} opts
  */
@@ -396,7 +408,7 @@ export async function switchTo(account, { force = false } = {}) {
   }
 
   if (!force && mirasimRunning()) {
-    const err = new Error('Mirasim 客户端正在运行，请先退出后再切换（或强制切换，切换后将自动重新拉起客户端）');
+    const err = new Error('Mira 客户端正在运行，请先退出后再切换（或强制切换，切换后将自动重新拉起客户端）');
     err.mirasimRunning = true;
     throw err;
   }
