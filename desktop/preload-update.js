@@ -14,4 +14,9 @@ contextBridge.exposeInMainWorld('updateApi', {
     ipcRenderer.on('update:win-state', l);
     return () => ipcRenderer.removeListener('update:win-state', l);
   },
+  onTheme: (cb) => {
+    const l = (_e, theme) => cb(theme);
+    ipcRenderer.on('update:win-theme', l);
+    return () => ipcRenderer.removeListener('update:win-theme', l);
+  },
 });

@@ -6,7 +6,7 @@
  *   - 开机自启以 --hidden 启动：只驻留托盘，不弹窗口
  *   - 打包后从 resources/creditdaddy 加载服务端；开发时（electron desktop/）直接用仓库源码
  */
-const { app, BrowserWindow, Tray, Menu, nativeImage, nativeTheme, shell, Notification, dialog, ipcMain, session, safeStorage, net } = require('electron');
+const { app, BrowserWindow, Tray, Menu, nativeImage, nativeTheme, shell, Notification, dialog, ipcMain, session, safeStorage, net, screen } = require('electron');
 
 // 常驻轻量化（issue #77）：GPU 合成进程与音/视频 utility 进程对托盘常驻和静态面板都不必要。
 // 必须在 app ready 之前调用，daemon/自动领取/网络服务均不受影响；网络服务刻意留在独立进程。
@@ -520,7 +520,44 @@ function trayUpdateLabel() {
 // 壳里的小窗（验证码窗等）拿不到：面板每次切主题 / 进面板时把「最终生效的 theme」推给壳，
 // 壳记在内存里，小窗开窗时按它渲染。拿不到时按系统深浅回退（light / dark）——绝不写死白底。
 const THEME_IDS = ['light', 'dark', 'brutal', 'gruvbox', 'nord', 'dracula', 'glass-light', 'glass-dark'];
+const TITLEBAR_HEIGHT = 32;
+// 主窗口隐藏系统标题栏后的原生按钮叠加配色（win32/linux）。
+// 经 Electron 37.10.3 实测支持全透明 '#00000000'：全部 8 套主题统一使用全透明叠加底色，
+// 既让渐变/毛玻璃主题顶部自然贯通，也让所有主题在打开 ap-mask / upd-backdrop 遮罩时
+// 右上角按钮区随遮罩同步变暗，消除纯色实底产生的直角缺口。
+const TITLEBAR_OVERLAY_MAP = {
+  light:         { color: '#00000000', symbolColor: '#1f1f1f', height: TITLEBAR_HEIGHT },
+  dark:          { color: '#00000000', symbolColor: '#e6e6e9', height: TITLEBAR_HEIGHT },
+  brutal:        { color: '#00000000', symbolColor: '#14131a', height: TITLEBAR_HEIGHT },
+  gruvbox:       { color: '#00000000', symbolColor: '#ebdbb2', height: TITLEBAR_HEIGHT },
+  nord:          { color: '#00000000', symbolColor: '#eceff4', height: TITLEBAR_HEIGHT },
+  dracula:       { color: '#00000000', symbolColor: '#f8f8f2', height: TITLEBAR_HEIGHT },
+  'glass-light': { color: '#00000000', symbolColor: '#1c1c1e', height: TITLEBAR_HEIGHT },
+  'glass-dark':  { color: '#00000000', symbolColor: '#f2f2f7', height: TITLEBAR_HEIGHT },
+};
 let lastTheme = '';   // 空 = 面板还没推过；渲染时按系统深浅回退，绝不写死白底
+let lastThemeFileLoaded = false;
+function uiThemeCachePath() {
+  try { return path.join(app.getPath('userData'), 'ui-theme.txt'); } catch { return ''; }
+}
+function loadCachedThemeOnce() {
+  if (lastThemeFileLoaded) return;
+  lastThemeFileLoaded = true;
+  if (lastTheme) return;
+  try {
+    const file = uiThemeCachePath();
+    if (!file || !fs.existsSync(file)) return;
+    const saved = normalizeTheme(fs.readFileSync(file, 'utf8').trim());
+    if (saved) lastTheme = saved;
+  } catch {}
+}
+function persistCachedTheme(theme) {
+  if (!theme || !THEME_IDS.includes(theme)) return;
+  try {
+    const file = uiThemeCachePath();
+    if (file) fs.writeFileSync(file, theme, 'utf8');
+  } catch {}
+}
 function normalizeTheme(v) {
   if (v === 'auto') return nativeTheme.shouldUseDarkColors ? 'dark' : 'light';
   return THEME_IDS.includes(v) ? v : '';
@@ -530,12 +567,42 @@ function themeBgOf(theme) {
   return ({ dark: '#0a0a0c', brutal: '#fff6e5', gruvbox: '#282828', nord: '#2e3440',
     dracula: '#282a36', 'glass-light': '#eef2f8', 'glass-dark': '#141822' })[t] || '#ece9e3';
 }
+function titleBarOverlayOf(theme) {
+  const norm = normalizeTheme(String(theme || ''));
+  const t = norm || (nativeTheme.shouldUseDarkColors ? 'dark' : 'light');
+  const cfg = TITLEBAR_OVERLAY_MAP[t] || TITLEBAR_OVERLAY_MAP.light;
+  return { color: cfg.color, symbolColor: cfg.symbolColor, height: cfg.height };
+}
+function applyMainTitleBarOverlay(theme) {
+  if (process.platform !== 'win32' && process.platform !== 'linux') return false;
+  if (!win || win.isDestroyed() || typeof win.setTitleBarOverlay !== 'function') return false;
+  try {
+    win.setTitleBarOverlay(titleBarOverlayOf(theme));
+    return true;
+  } catch {
+    return false;
+  }
+}
 function currentShellTheme() {
+  loadCachedThemeOnce();
   return lastTheme || (nativeTheme.shouldUseDarkColors ? 'dark' : 'light');
 }
 ipcMain.on('ui:theme', (e, theme) => {
   if (!win || win.isDestroyed() || e.sender !== win.webContents) return;   // 只认主窗口
-  lastTheme = normalizeTheme(String(theme || ''));
+  const next = normalizeTheme(String(theme || ''));
+  if (next !== lastTheme) {
+    lastTheme = next;
+    lastThemeFileLoaded = true;
+    persistCachedTheme(next);
+  }
+  const shellTheme = currentShellTheme();
+  applyMainTitleBarOverlay(shellTheme);
+  try {
+    if (updateWin && !updateWin.isDestroyed()) {
+      // 更新窗是 transparent: true 透明圆角单卡窗体，绝不要 setBackgroundColor 刷成不透明矩形底
+      updateWin.webContents.send('update:win-theme', shellTheme);
+    }
+  } catch {}
 });
 ipcMain.handle('ui:theme-get', () => currentShellTheme());
 
@@ -550,9 +617,32 @@ const UPDATE_PRELOAD = path.join(__dirname, 'preload-update.js');
 const CAPTCHA_HTML = path.join(__dirname, 'captcha-window.html');
 const CAPTCHA_PRELOAD = path.join(__dirname, 'preload-captcha.js');
 const CAPTCHA_WIDTH = 460;
+const UPDATE_WIN_WIDTH = 448;
 let updateWin = null;
 let updateDlCtrl = null;   // 下载中的 AbortController（关窗 → abort，不留半截文件）
 let updaterProgressHooked = false;   // download-progress 监听只挂一次（重复挂会叠加推送）
+
+function isUpdateWinVisible() {
+  return Boolean(updateWin && !updateWin.isDestroyed() && updateWin.isVisible());
+}
+function pushUpdateWinOpen(open) {
+  try {
+    if (win && !win.isDestroyed()) win.webContents.send('update:win-open', Boolean(open));
+  } catch {}
+}
+function positionUpdateWindowOverMain(target) {
+  if (!target || target.isDestroyed() || !win || win.isDestroyed() || !win.isVisible() || win.isMinimized()) return;
+  try {
+    const wb = win.getBounds();
+    const tb = target.getBounds();
+    const area = screen.getDisplayMatching(wb).workArea;
+    let x = Math.round(wb.x + (wb.width - tb.width) / 2);
+    let y = Math.round(wb.y + (wb.height - tb.height) / 2);
+    x = Math.max(area.x, Math.min(x, area.x + area.width - tb.width));
+    y = Math.max(area.y, Math.min(y, area.y + area.height - tb.height));
+    target.setPosition(x, y);
+  } catch {}
+}
 
 let updateUi = { phase: 'idle' };   // idle | checking | latest | available | downloading | downloaded | unsupported | error
 function updateUiSupported() {
@@ -735,21 +825,25 @@ function updateWindowStrings() {
 function openUpdateWindow() {
   if (updateWin && !updateWin.isDestroyed()) {
     try { updateWin.show(); updateWin.focus(); } catch {}
+    pushUpdateWinOpen(isUpdateWinVisible());
     return;
   }
+  const shellTheme = currentShellTheme();
   updateWin = new BrowserWindow({
-    width: 420,
-    height: 360,
+    width: UPDATE_WIN_WIDTH,
+    height: 290,
     useContentSize: true,
     resizable: false,
     minimizable: false,
     maximizable: false,
     fullscreenable: false,
-    frame: false,                      // 页面内自定义标题栏（拖拽区 + 关闭按钮）
+    frame: false,                      // 单层圆角卡片自绘标题栏（拖拽区 + 关闭按钮）
+    transparent: true,                 // 透明外边距容纳圆角与阴影，消除外层直角矩形框
+    hasShadow: false,                  // 投影完全由卡片 CSS box-shadow 绘制（兼容 brutal 硬投影）
     title: Tt('CreditDaddy 更新'),
     autoHideMenuBar: true,
     show: false,
-    backgroundColor: nativeTheme.shouldUseDarkColors ? '#0a0a0c' : '#f5f6f8',
+    backgroundColor: '#00000000',
     // 更新窗不设 parent：主窗卡死/最小化到托盘时它仍可独立显示并操作
     webPreferences: {
       preload: UPDATE_PRELOAD,
@@ -758,32 +852,47 @@ function openUpdateWindow() {
       sandbox: true,
     },
   });
-  updateWin.once('ready-to-show', () => { try { if (updateWin && !updateWin.isDestroyed()) updateWin.show(); } catch {} });
+  const uw = updateWin;
+  uw.once('ready-to-show', () => {
+    try {
+      if (uw && !uw.isDestroyed()) {
+        positionUpdateWindowOverMain(uw);
+        uw.show();
+      }
+    } catch {}
+  });
+  uw.on('show', () => pushUpdateWinOpen(true));
+  uw.on('hide', () => pushUpdateWinOpen(false));
   // 本地 file 页面：外链/导航一律拦死（「打开 Releases」走主进程 shell.openExternal）
-  updateWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  updateWin.webContents.on('will-navigate', (e, url) => {
+  uw.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  uw.webContents.on('will-navigate', (e, url) => {
     if (!String(url).startsWith('file://')) e.preventDefault();
   });
-  updateWin.on('closed', () => {
-    if (updateDlCtrl) { try { updateDlCtrl.abort(); } catch {} updateDlCtrl = null; }
-    updateWin = null;
+  uw.webContents.on('render-process-gone', () => {
+    if (updateWin === uw) pushUpdateWinOpen(false);
   });
-  updateWin.loadFile(UPDATE_HTML).catch((e) => {
+  uw.on('closed', () => {
+    if (updateDlCtrl) { try { updateDlCtrl.abort(); } catch {} updateDlCtrl = null; }
+    if (updateWin === uw) updateWin = null;
+    pushUpdateWinOpen(false);
+  });
+  uw.loadFile(UPDATE_HTML, { query: { theme: shellTheme } }).catch((e) => {
     console.error('update window load failed:', e && e.message);
-    try { updateWin && updateWin.close(); } catch {}
+    pushUpdateWinOpen(false);
+    try { uw && !uw.isDestroyed() && uw.close(); } catch {}
   });
 }
 
-// 更新窗页面 bootstrap：静态文案 + 当前状态（页面可能比状态推送晚加载完成）
+// 更新窗页面 bootstrap：静态文案 + 当前状态 + 当前主题（页面可能比状态推送晚加载完成）
 ipcMain.handle('update:win-bootstrap', (e) => {
   if (!updateWin || updateWin.isDestroyed() || e.sender !== updateWin.webContents) return null;
-  return { strings: updateWindowStrings(), view: updateUiState() };
+  return { strings: updateWindowStrings(), view: updateUiState(), theme: currentShellTheme() };
 });
-// 页面量好内容高度后回报，窗口按状态贴合（各态高度不同，宽度恒 420）
+// 页面量好内容高度后回报，窗口按状态贴合（各态高度不同，宽度恒 UPDATE_WIN_WIDTH）
 ipcMain.on('update:win-fit', (e, height) => {
   if (!updateWin || updateWin.isDestroyed() || e.sender !== updateWin.webContents) return;
-  const h = Math.max(220, Math.min(640, Math.ceil(Number(height) || 0)));
-  try { updateWin.setContentSize(420, h); } catch {}
+  const h = Math.max(180, Math.min(680, Math.ceil(Number(height) || 0)));
+  try { updateWin.setContentSize(UPDATE_WIN_WIDTH, h); } catch {}
 });
 ipcMain.on('update:win-action', (e, action) => {
   if (!updateWin || updateWin.isDestroyed() || e.sender !== updateWin.webContents) return;
@@ -2096,6 +2205,7 @@ function registerAuthWindowIpc() {
   ipcMain.handle('update-install', async () => { await updateUiPrimary(); return updateUiState(); });
   // 面板「检查更新」入口 → 打开独立更新窗（不再用面板内弹窗：主窗口卡死时面板根本不可见）
   ipcMain.handle('update-open-window', async () => { openUpdateUi(); await checkUpdateInteractiveUi(); return updateUiState(); });
+  ipcMain.handle('update-window-open', () => isUpdateWinVisible());
   ipcMain.handle('update-open-releases', () => { try { shell.openExternal((daemonInfo.homepage || DEFAULT_HOMEPAGE) + '/releases'); } catch {} });
   // 打开外部 URL（捐赠按钮用）
   ipcMain.handle('shell-open-external', (_, url) => {
@@ -2519,6 +2629,9 @@ function scheduleHideRecycle() {
 
 function createWindow() {
   cancelHideRecycle();   // 重建时旧计时器必须作废，避免刚开的面板被上一轮定时器误杀
+  const initialTheme = currentShellTheme();
+  const isMac = process.platform === 'darwin';
+  const supportsOverlay = process.platform === 'win32' || process.platform === 'linux';
   win = new BrowserWindow({
     width: 1180,
     height: 820,
@@ -2527,7 +2640,12 @@ function createWindow() {
     title: 'CreditDaddy',
     icon: iconPath(),
     autoHideMenuBar: true,
-    backgroundColor: nativeTheme.shouldUseDarkColors ? '#0a0a0c' : '#f5f6f8',
+    backgroundColor: themeBgOf(initialTheme),
+    ...(isMac ? { titleBarStyle: 'hiddenInset' } : {}),
+    ...(supportsOverlay ? {
+      titleBarStyle: 'hidden',
+      titleBarOverlay: titleBarOverlayOf(initialTheme),
+    } : {}),
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
@@ -2574,6 +2692,12 @@ function createWindow() {
       hideHintShown = true;
       notify(Tt('CreditDaddy 仍在后台运行'), Tt('已最小化到系统托盘，自动领取不会中断。单击托盘图标可重新打开面板。'));
     }
+  });
+  w.on('focus', () => {
+    if (win === w) pushUpdateWinOpen(isUpdateWinVisible());
+  });
+  w.webContents.on('did-finish-load', () => {
+    if (win === w) pushUpdateWinOpen(isUpdateWinVisible());
   });
   w.on('closed', () => {
     // 只有销毁的正是当前模块级窗口才置空；旧窗的 closed 晚到时不得清掉新窗引用

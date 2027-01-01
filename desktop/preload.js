@@ -64,8 +64,11 @@ contextBridge.exposeInMainWorld('creditdaddy', {
     install: () => ipcRenderer.invoke('update-install'),
     /** 打开独立更新窗（主窗口卡死时这条通道仍可用） */
     openWindow: () => ipcRenderer.invoke('update-open-window'),
+    /** 查询独立更新窗当前是否可见（主窗遮罩防卡死校对） */
+    isWindowOpen: () => ipcRenderer.invoke('update-window-open'),
     openReleases: () => ipcRenderer.invoke('update-open-releases'),
     onState: (cb) => { const l = (_e, s) => cb(s); ipcRenderer.on('update:state', l); return () => ipcRenderer.removeListener('update:state', l); },
+    onWindowOpen: (cb) => { const l = (_e, open) => cb(Boolean(open)); ipcRenderer.on('update:win-open', l); return () => ipcRenderer.removeListener('update:win-open', l); },
     onChangelogOpen: (cb) => { const l = () => cb(); ipcRenderer.on('changelog:open', l); return () => ipcRenderer.removeListener('changelog:open', l); },
   },
   /** 打开外部 URL（捐赠按钮） */
@@ -79,6 +82,8 @@ contextBridge.exposeInMainWorld('creditdaddy', {
   onCookieCaptured: (cb) => { const l = (_e, p) => cb(p); ipcRenderer.on('cookie-site:captured', l); return () => ipcRenderer.removeListener('cookie-site:captured', l); },
   /** Qoder 网页会话收割绑定完成（cb({bound})）：面板「缺网页会话」徽章即时消失 */
   onQoderWebSessionBound: (cb) => { const l = (_e, p) => cb(p); ipcRenderer.on('qoder-web-session:bound', l); return () => ipcRenderer.removeListener('qoder-web-session:bound', l); },
+  /** 桌面壳隐藏系统标题栏模式（win32/linux: 'overlay'，darwin: 'inset'）；浏览器模式无此字段 */
+  titleBarMode: process.platform === 'darwin' ? 'inset' : 'overlay',
   /** 把面板当前生效的主题推给桌面壳（验证码窗等壳内小窗按它渲染，和面板同一套视觉） */
   setUiTheme: (theme) => ipcRenderer.send('ui:theme', String(theme || '')),
   /** 打开本机数据目录（设置 → 备份与数据） */
