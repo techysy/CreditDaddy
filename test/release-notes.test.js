@@ -162,3 +162,16 @@ test('panel.html clRenderSections：正确渲染分层 v1.9.0、精简 Release N
   assert.ok(briefHtml.includes('class="cl-group-head">下架与发布调整<'));
   assert.equal(els.get('cl-src-badge').textContent, '在线最新');
 });
+
+test('panel.html 「GitHub 完整日志」指向 main 分支完整 CHANGELOG；「打开 Releases」保持下载语义', () => {
+  const panel = fs.readFileSync(path.join(ROOT, 'src', 'panel.html'), 'utf8');
+  // 2027-01-02 反馈：完整日志按钮此前在桌面壳里被接到 /releases（单一版本发布页），
+  // 用户预期是完整项目日志。两条语义必须分开：
+  assert.match(panel, /function openFullChangelog\(\) \{\s*\n\s*window\.open\('https:\/\/github\.com\/techysy\/CreditDaddy\/blob\/main\/CHANGELOG\.md'/,
+    'openFullChangelog 必须开 blob/main/CHANGELOG.md（完整日志）');
+  // 更新弹窗的「打开 Releases」（下载语义）不许复用完整日志函数兜底
+  assert.match(panel, /relBtn\.onclick = \(\) => \{ if \(updBridge\) updBridge\.openReleases\(\); else window\.open\('https:\/\/github\.com\/techysy\/CreditDaddy\/releases'/,
+    '「打开 Releases」必须始终指向 /releases（下载语义）');
+  // 更新日志弹窗的降级出口（无壳通道时开外部链接）走完整日志
+  assert.match(panel, /const openReleases = openFullChangelog;/, '弹窗降级出口保持走 openFullChangelog');
+});

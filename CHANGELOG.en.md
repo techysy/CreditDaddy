@@ -13,6 +13,37 @@ Format convention (from v1.9.0):
 
 ## [Unreleased]
 
+<!-- release-summary:start -->
+> CreditDaddy unreleased work brings two lifetime tweaks (issue #95, @Kallium-cn): a new "Recycle delay" picker (immediate / 3 / 5 / 10 minutes — default unchanged, applied hot) and a "Disable GPU hardware acceleration" toggle (saves memory while resident, ~90→21 MB on the GPU process; the update window auto-downgrades to opaque so the 1.9.1 white-frame fix holds; takes effect after restarting the desktop shell).
+>
+> *English TL;DR: unreleased work adds two lifetime tweaks from issue #95 — a tray-recycle delay picker (immediate / 3 / 5 / 10 minutes, default unchanged, hot-applied) and a GPU hardware-acceleration toggle (~69 MB saved; the update window auto-downgrades to opaque so the T-620 white-frame fix holds; restart required).*
+
+### Lifetime footprint
+- **Adjustable tray-recycle delay**: a new "Recycle delay" picker under Settings → General with four hot-applied options (immediate / 3 / 5 / 10 minutes); the "immediate" option keeps the login / QR child-window guard (a round is skipped while such a window is open).
+- **GPU hardware-acceleration toggle**: when enabled, the desktop shell disables acceleration at the earliest startup phase (default off = 1.9.1 behaviour unchanged); mutually exclusive with the transparent update window, which auto-downgrades to an opaque solid card (the T-620 white-frame fix holds); takes effect after restarting the desktop shell.
+<!-- release-summary:end -->
+
+---
+
+**Full changelog**
+
+### Added
+
+#### UI & Dialogs
+- **Recycle delay picker (issue #95)**: four options under Settings → General (immediate / 3 / 5 / 10 minutes, default 10 minutes = 1.9.1 behaviour), desktop-shell-only and following the lifetime toggle's visibility; saved on change, hot-applied through the `settings.json` watcher — if the panel is currently tucked into the tray the timer re-arms with the new delay; the "immediate" option keeps the `openLoginWindows > 0` guard (login / QR child windows keep the panel renderer alive, scan-handshake protection unchanged).
+- **GPU hardware-acceleration toggle (issue #95)**: with `settings.disableHardwareAcceleration === true` the desktop shell disables acceleration before app ready (settings.json read synchronously at the earliest startup phase; win32 + method-existence guards; any read failure falls back to "not disabled", so the default path matches 1.9.1 exactly); the panel toggle is desktop-shell-only and reminds that a shell restart is required.
+
+### Improved
+
+#### Desktop, fnOS & Packaging
+- **Solid fallback mode for the update window**: when GPU acceleration is disabled the update window automatically becomes an opaque solid card — `resolveGpuMode` binds "disabled" and "update window transparent" into one decision (the two can never drift apart), solid mode uses the system shadow and `html.solid` collapses the transparent margin and rounded corners, so the T-620 white-frame fix holds; measured on Electron 37.10.3, the GPU process still exists after disabling (switched to software rendering) with private memory 90→21 MB (~69 MB saved).
+
+### Security & Reliability
+
+#### Desktop, fnOS & Packaging
+- **Delay whitelist and no silent normalization**: a new `src/trayRecycle.js` pure module owns the delay whitelist (garbage values always fall back to the default, no crashes, no drift); the daemon GET returns the normalized tier and PUT rejects out-of-whitelist numbers with 400 (panel display and reality can never diverge); `null` clears back to the default.
+- **Regression tests**: new `test/tray-recycle.test.js` (whitelist pass-through / garbage → default / default unchanged / mutual-exclusion where `'true'` and `1` must not trigger); `desktop-tray-lightweight` P1 tightened from "never disable GPU" to "guarded call, not enabled by default + mutual-exclusion binding + solid pass-through", P2/P3/P4 extended for the new fields; `desktop-update-theme` and `loomyWechat` adapted; +11 entries in all four dictionaries.
+
 ## [1.9.1] (2027-01-01)
 
 <!-- release-summary:start -->

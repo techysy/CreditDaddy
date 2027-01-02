@@ -18,6 +18,37 @@
 
 ## [Unreleased]
 
+<!-- release-summary:start -->
+> CreditDaddy 未发布版带来常驻轻量化两项增强（issue #95，@Kallium-cn）：面板新增「回收延时」档位（立即 / 3 / 5 / 10 分钟，默认 10 分钟不变，热生效）与「禁用 GPU 硬件加速」开关（常驻更省内存，实测 GPU 进程 90→21MB；开启后更新窗自动降级为不透明实底卡，1.9.1 的白框防线不回退，重启桌面壳生效）。
+>
+> *English TL;DR: unreleased work adds two lifetime tweaks from issue #95 — a tray-recycle delay picker (immediate / 3 / 5 / 10 minutes, default unchanged, hot-applied) and a GPU hardware-acceleration toggle (~69 MB saved; the update window auto-downgrades to opaque so the T-620 white-frame fix holds; restart required).*
+
+### 常驻轻量化
+- **托盘回收延时可调**：新增「设置 → 通用 → 回收延时」，立即 / 3 / 5 / 10 分钟四档热生效；「立即」档保留登录/扫码子窗保护（有子窗开着该轮不回收）。
+- **GPU 硬件加速开关**：开启后桌面壳启动最早期禁用（默认关闭 = 1.9.1 行为不变）；与透明更新窗互斥，禁用时更新窗自动降级为不透明实底卡（T-620 白框防线不回退），重启桌面壳生效。
+<!-- release-summary:end -->
+
+---
+
+**完整变更明细**
+
+### 新增
+
+#### 界面与弹窗
+- **回收延时下拉（issue #95）**：「设置 → 通用」新增四档（立即 / 3 / 5 / 10 分钟，缺省 10 分钟 = 1.9.1 现状），仅桌面壳显示并跟随「常驻轻量化」开关显隐；change 即 PUT，`settings.json` watcher 热更新，面板正收在托盘时按新延时重新计时；「立即」档保留 `openLoginWindows > 0` 跳过逻辑（登录 / 扫码子窗开着不销毁面板进程，扫码握手保护不变）。
+- **GPU 硬件加速开关（issue #95）**：`settings.disableHardwareAcceleration === true` 时桌面壳在 app ready 前禁用硬件加速（启动最早期同步读 settings.json；win32 + 方法存在双守卫；读失败一律按不禁用，默认路径与 1.9.1 行为完全一致）；面板开关仅桌面壳显示，保存时提示「重启桌面壳后生效」。
+
+### 优化
+
+#### 桌面端、fnOS 与打包
+- **更新窗实底降级模式**：禁 GPU 时更新窗自动降级为不透明实底卡——`resolveGpuMode` 把「禁用」与「更新窗透明」绑定为同一次判定（互斥不会各改各的），实底模式走系统投影并经 `html.solid` 收掉透明外边距与圆角，T-620 白框防线不回退；实测（Electron 37.10.3）禁用后 GPU 进程仍在（改走软件渲染），私有内存 90→21MB，约省 69MB。
+
+### 安全与稳定性
+
+#### 桌面端、fnOS 与打包
+- **档位白名单与不静默归一**：新增 `src/trayRecycle.js` 纯模块承载档位白名单（烂值一律回默认，不崩不漂移）；daemon 端 GET 回归一化后的档位、PUT 白名单外数字直接 400（防止面板显示与实际不符）；`null` 显式清除回默认。
+- **回归测试**：新增 `test/tray-recycle.test.js`（白名单通过 / 烂值回默认 / 默认不变 / 互斥判定含 `'true'`、`1` 不触发）；`desktop-tray-lightweight` P1 从「禁止禁 GPU」收紧为「默认不禁用 + 守卫式调用 + 互斥绑定 + solid 传递」，P2/P3/P4 扩展新字段断言；`desktop-update-theme`、`loomyWechat` 同步适配；四语 +11 词条。
+
 ## [1.9.1] (2027-01-01)
 
 <!-- release-summary:start -->
