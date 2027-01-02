@@ -57,6 +57,7 @@ import { execFileSync, execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { logger, getLogs, readArchiveJsonl, cleanupArchiveNow } from './logger.js';
 import { normalizeAutoCheckinExcludedProducts } from './constants.js';
+import { normalizeTrayRecycleDelayMs } from './trayRecycle.js';
 import {
   loadAccounts,
   zcodeFlavor, zcodeV4, loadState, withAccounts, withState, publicAccount, dataDir, loadSettings, saveSettings, withSettings, normalizeAccountInput,
@@ -3362,6 +3363,10 @@ async function handleApi(req, res, url) {
       updateSilentDownload: settings.updateSilentDownload !== false,
       // 托盘轻量化：面板收进托盘 10 分钟后回收渲染进程（缺省 true；仅桌面壳有意义）
       trayRendererRecycle: settings.trayRendererRecycle !== false,
+      // 回收延时档位（issue #95：0/3/5/10 分钟，白名单外的值归一化回 10 分钟）
+      trayRendererRecycleDelayMs: normalizeTrayRecycleDelayMs(settings.trayRendererRecycleDelayMs),
+      // GPU 硬件加速开关（issue #95：缺省 false = 1.9.1 现状；开启后桌面壳下次启动生效）
+      disableHardwareAcceleration: settings.disableHardwareAcceleration === true,
       // 桌面系统通知开关（缺省 true；控制新版本、自动领取等桌面提醒）
       desktopNotify: settings.desktopNotify !== false,
       // 全局自动签到排除的产品线列表（默认 [] = 全部参与；仅影响全局定时轮，不影响手动签到）
@@ -3417,6 +3422,28 @@ async function handleApi(req, res, url) {
     // 关掉即撤销待回收计时器；缺省 true = 隐藏 10 分钟后回收面板渲染进程。
     if (typeof body?.trayRendererRecycle === 'boolean') {
       await saveSettings({ trayRendererRecycle: body.trayRendererRecycle });
+    }
+    // 回收延时档位（issue #95）：undefined=本次请求不带；null=显式清除回默认 10 分钟；
+    // 数字/数字字符串过 normalize 白名单校验，白名单外的值直接 400（不静默归一，避免面板
+    // 显示与实际不符）。
+    if (body?.trayRendererRecycleDelayMs !== undefined) {
+      if (body.trayRendererRecycleDelayMs === null) {
+        await saveSettings({ trayRendererRecycleDelayMs: null });
+      } else {
+        const ms = normalizeTrayRecycleDelayMs(body.trayRendererRecycleDelayMs);
+        if (typeof body.trayRendererRecycleDelayMs === 'number' && Number.isFinite(body.trayRendererRecycleDelayMs) && ms !== body.trayRendererRecycleDelayMs) {
+          return json(res, 400, { error: 'trayRendererRecycleDelayMs 只接受 0 / 180000 / 300000 / 600000' });
+        }
+        await saveSettings({ trayRendererRecycleDelayMs: ms });
+      }
+    }
+    // GPU 硬件加速开关（issue #95）：仅 boolean；改动需要重启桌面壳生效（disableHardware-
+    // Acceleration 只在 app ready 前可调），回包带 restartRequired 提示面板。
+    if (body?.disableHardwareAcceleration !== undefined) {
+      if (typeof body.disableHardwareAcceleration !== 'boolean') {
+        return json(res, 400, { error: 'disableHardwareAcceleration 必须是布尔值' });
+      }
+      await saveSettings({ disableHardwareAcceleration: body.disableHardwareAcceleration });
     }
     // 桌面系统通知开关（面板「设置 → 常规」）：桌面壳监听 settings.json 即时生效。
     if (typeof body?.desktopNotify === 'boolean') {

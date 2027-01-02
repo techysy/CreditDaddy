@@ -53,14 +53,17 @@ test('主进程与 preload 联通透明单卡更新窗主题 + 主窗体遮罩�
   assert.match(preloadUpd, /onTheme:\s*\(cb\)\s*=>[\s\S]*?'update:win-theme'/);
   assert.match(preload, /isWindowOpen:\s*\(\)\s*=>\s*ipcRenderer\.invoke\('update-window-open'\)/);
   assert.match(preload, /onWindowOpen:\s*\(cb\)\s*=>[\s\S]*?'update:win-open'/);
-  assert.match(main, /transparent:\s*true/);
-  assert.match(main, /hasShadow:\s*false/);
-  assert.match(main, /backgroundColor:\s*'#00000000'/);
+  // issue #95：透明性由 gpuMode 决定——默认透明（1.9.1 现状），禁 GPU 时降级为实底防白框
+  assert.match(main, /transparent: uwTransparent,/, '更新窗透明性必须引用 uwTransparent（gpuMode 派生）');
+  assert.match(main, /hasShadow: !uwTransparent,/, '实底模式走系统投影');
+  assert.match(main, /backgroundColor: uwTransparent \? '#00000000' : undefined,/, '透明窗才设全零背景色');
   const earlyStartup = main.slice(0, main.indexOf('app.whenReady().then(boot)'));
-  assert.doesNotMatch(earlyStartup, /app\.disableHardwareAcceleration\(\)/,
-    '禁止在启动早期调用 disableHardwareAcceleration，否则 Windows 透明更新窗会被 DWM 刷成白底外框');
+  // 默认路径（gpuMode 默认值）绝不能触达 disableHardwareAcceleration——调用必须被守卫包裹
+  assert.match(earlyStartup, /if \(gpuMode\.disabled && process\.platform === 'win32' && typeof app\.disableHardwareAcceleration === 'function'\) \{[\s\S]{0,200}?app\.disableHardwareAcceleration\(\);\s*\n\s*\}/,
+    '禁 GPU 只能由设置显式开启且带 win32 + 方法存在守卫（issue #95），默认路径保持 1.9.1 行为');
+  assert.doesNotMatch(earlyStartup, /^app\.disableHardwareAcceleration\(\)/m, '不得出现无守卫的顶层禁用调用');
   assert.doesNotMatch(main, /updateWin\.setBackgroundColor\(/, '绝不能对透明更新窗调用 setBackgroundColor，否则会刷回直角底色');
-  assert.match(main, /updateWin\.loadFile\(UPDATE_HTML,\s*\{\s*query:\s*\{\s*theme:\s*shellTheme\s*\}\s*\}\)|uw\.loadFile\(UPDATE_HTML,\s*\{\s*query:\s*\{\s*theme:\s*shellTheme\s*\}\s*\}\)/);
+  assert.match(main, /loadFile\(UPDATE_HTML,\s*\{\s*query:\s*\{\s*theme:\s*shellTheme,\s*solid:/, 'loadFile 必须带主题与 solid 参数（issue #95 实底模式）');
   assert.match(main, /ipcMain\.handle\('update:win-bootstrap'[\s\S]*?theme:\s*currentShellTheme\(\)/);
   assert.match(main, /ipcMain\.on\('ui:theme'[\s\S]*?updateWin\.webContents\.send\('update:win-theme',\s*shellTheme\)/);
   assert.match(main, /uw\.on\('show',\s*\(\)\s*=>\s*pushUpdateWinOpen\(true\)\)/);

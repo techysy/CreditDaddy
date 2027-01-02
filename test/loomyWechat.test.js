@@ -92,7 +92,7 @@ test('tray recycle is skipped while a login / QR child window is open', () => {
     let destroyed = false;
     const win = { isDestroyed: () => false, isVisible: () => false, destroy: () => { destroyed = true; } };
     const timer = {};
-    const src = `let hideRecycleTimer = null; let openLoginWindows = ${openLoginWindows}; let win = __win; let mainHiddenToTray = true; let trayRendererRecycle = true; let quitting = false;
+    const src = `let hideRecycleTimer = null; let openLoginWindows = ${openLoginWindows}; let win = __win; let mainHiddenToTray = true; let trayRendererRecycle = true; let trayRecycleDelayMs = 600000; let quitting = false;
 function cancelHideRecycle() { if (hideRecycleTimer) { clearTimeout(hideRecycleTimer); hideRecycleTimer = null; } }
 ${m[0]}
 scheduleHideRecycle();

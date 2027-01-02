@@ -18,6 +18,7 @@ if (typeof app.commandLine?.appendSwitch === 'function') {
 
 const path = require('node:path');
 const fs = require('node:fs');
+const os = require('node:os');
 const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
@@ -51,6 +52,7 @@ let pendingShow = false;        // boot 完成前收到的显示请求（second-
 let childClosingAt = 0;         // 最近一次登录子窗 close 的时间戳：主窗 close 落在其后 1.5s 内视为级联而非用户点 X
 let hideRecycleTimer = null;    // 托盘轻量化：面板隐藏后的渲染进程回收定时器（默认 10 分钟）
 let trayRendererRecycle = true; // 托盘时回收面板渲染进程（面板设置→常规，缺省开；只作用于桌面壳）
+let trayRecycleDelayMs = 10 * 60 * 1000; // 回收延时（issue #95：立即/3/5/10 分钟，缺省 10 分钟=1.9.1 现状）
 let desktopNotifyEnabled = true; // 桌面系统通知开关（面板设置→常规，缺省开；端口漂移等严重告警除外）
 let openLoginWindows = 0;       // 在途的登录 / 扫码子窗数：有子窗开着时不回收面板渲染进程（回收会把扫码握手打断）
 let lastSummary = '';
@@ -112,6 +114,24 @@ async function customClientCands(product, names) {
 
 // 开发模式使用独立的 userData，避免与已安装版本争抢单实例锁
 if (!app.isPackaged) app.setPath('userData', path.join(app.getPath('appData'), 'CreditDaddy-dev'));
+
+// ── GPU 硬件加速开关（issue #95 需求一）。disableHardwareAcceleration 必须在 app ready
+// 之前调用，而设置文件的常规读取链路（store.loadSettings）要 ready 后才有——这里在模块
+// 加载期同步读一次 settings.json。判定规则与 src/trayRecycle.js 的 resolveGpuMode 一致
+// （=== true 才禁用；坏 JSON / 读失败一律按不禁用，默认路径与 1.9.1 行为完全一致）。
+// ⚠️ 与透明更新窗互斥（T-620 白框教训）：禁用后更新窗降级为不透明实底卡（openUpdateWindow
+// 按 gpuMode.updateWindowTransparent 走）。platform 守卫与 1.9.0 前的旧实现一致（macOS 的
+// app.disableHardwareAcceleration 不可用，且 macOS 从未参与白框问题）。
+let gpuMode = { disabled: false, updateWindowTransparent: true };   // 默认 = 1.9.1 现状
+try {
+  const raw = fs.readFileSync(path.join(process.env.CREDITDADDY_HOME || path.join(os.homedir(), '.creditdaddy'), 'settings.json'), 'utf8');
+  const on = JSON.parse(raw).disableHardwareAcceleration === true;
+  gpuMode = { disabled: on, updateWindowTransparent: !on };
+} catch { /* 无 settings / 坏 JSON / 读失败：默认不禁用（现状，零回归面） */ }
+if (gpuMode.disabled && process.platform === 'win32' && typeof app.disableHardwareAcceleration === 'function') {
+  // issue #95 常驻轻量化：仅当用户在面板里显式开启「禁用 GPU 硬件加速」时才调用。
+  app.disableHardwareAcceleration();
+}
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -180,6 +200,11 @@ async function boot() {
     // 局域网网关：设置开启后绑定 0.0.0.0（面板访问密码开启时才建议，/gateway/* 数据面有自己的密钥）
     const bootSettings = await store.loadSettings();
     trayRendererRecycle = bootSettings.trayRendererRecycle !== false;  // 缺省开=隐藏 10 分钟后回收面板进程
+    // 回收延时（issue #95）：启动时读一次；此后 settings.json 变更由 watcher 热更新
+    try {
+      const tray = await loadServerModule('src/trayRecycle.js');
+      trayRecycleDelayMs = tray.normalizeTrayRecycleDelayMs(bootSettings.trayRendererRecycleDelayMs);
+    } catch { /* 模块加载失败保持默认 10 分钟 */ }
     desktopNotifyEnabled = bootSettings.desktopNotify !== false;       // 缺省开=允许桌面系统通知
     // ZCode 体验包接口（/gateway/zcode）已于 1.9.0-test.19 下架，不再参与局域网绑定判定
     const anyLan = bootSettings.minimaxGatewayLan === true
@@ -228,9 +253,11 @@ async function boot() {
         clearTimeout(localeDebounce);
         localeDebounce = setTimeout(async () => {
           refreshTrayMenu();
-          // 轻量化开关改动即时生效：关→撤销待回收计时器；开→若面板正收在托盘则重新计时
+          // 轻量化开关改动即时生效：关→撤销待回收计时器；开→若面板正收在托盘则重新计时。
+          // 延时档位（issue #95）同样热更新；已收进托盘且开关开着时按新延时重新计时。
           const s = await readTrayRecycleSetting();
           trayRendererRecycle = s;
+          trayRecycleDelayMs = await readTrayRecycleDelayMs();
           if (!s) cancelHideRecycle();
           else if (mainHiddenToTray && win && !win.isDestroyed() && !win.isVisible()) scheduleHideRecycle();
           try {
@@ -349,6 +376,18 @@ async function readTrayRecycleSetting() {
     const s = await store.loadSettings();
     return s.trayRendererRecycle !== false;
   } catch { return true; }
+}
+
+/** 读回收延时（issue #95）：只认 src/trayRecycle.js 白名单档位，其余一律回默认 10 分钟。 */
+async function readTrayRecycleDelayMs() {
+  try {
+    const [store, tray] = await Promise.all([
+      loadServerModule('src/store.js'),
+      loadServerModule('src/trayRecycle.js'),
+    ]);
+    const s = await store.loadSettings();
+    return tray.normalizeTrayRecycleDelayMs(s.trayRendererRecycleDelayMs);
+  } catch { return 10 * 60 * 1000; }
 }
 
 /** 版本号比较：semver 口径（预发布 < 正式版），实现在 src/buildInfo.js 可测——
@@ -827,6 +866,10 @@ function openUpdateWindow() {
     return;
   }
   const shellTheme = currentShellTheme();
+  // GPU 硬件加速被禁用时（issue #95）：软件光栅化下分层窗口不做 alpha 合成，透明边距会
+  // 退化为白框（T-620 实测）。降级为不透明实底窗：圆角交给系统外框（frame:false 仍自绘标题栏），
+  // hasShadow 恢复系统投影，body 的透明边距由 HTML query 参数收回（update-window.html 适配）。
+  const uwTransparent = gpuMode.updateWindowTransparent;
   updateWin = new BrowserWindow({
     width: UPDATE_WIN_WIDTH,
     height: 290,
@@ -836,12 +879,12 @@ function openUpdateWindow() {
     maximizable: false,
     fullscreenable: false,
     frame: false,                      // 单层圆角卡片自绘标题栏（拖拽区 + 关闭按钮）
-    transparent: true,                 // 透明外边距容纳圆角与阴影，消除外层直角矩形框
-    hasShadow: false,                  // 投影完全由卡片 CSS box-shadow 绘制（兼容 brutal 硬投影）
+    transparent: uwTransparent,        // 透明外边距容纳圆角与阴影（禁 GPU 时降级为实底，防白框）
+    hasShadow: !uwTransparent,         // 透明窗投影由卡片 CSS box-shadow 绘制；实底窗走系统投影
     title: Tt('CreditDaddy 更新'),
     autoHideMenuBar: true,
     show: false,
-    backgroundColor: '#00000000',
+    backgroundColor: uwTransparent ? '#00000000' : undefined,
     // 更新窗不设 parent：主窗卡死/最小化到托盘时它仍可独立显示并操作
     webPreferences: {
       preload: UPDATE_PRELOAD,
@@ -874,7 +917,7 @@ function openUpdateWindow() {
     if (updateWin === uw) updateWin = null;
     pushUpdateWinOpen(false);
   });
-  uw.loadFile(UPDATE_HTML, { query: { theme: shellTheme } }).catch((e) => {
+  uw.loadFile(UPDATE_HTML, { query: { theme: shellTheme, solid: uwTransparent ? '' : '1' } }).catch((e) => {
     console.error('update window load failed:', e && e.message);
     pushUpdateWinOpen(false);
     try { uw && !uw.isDestroyed() && uw.close(); } catch {}
@@ -2624,7 +2667,7 @@ function scheduleHideRecycle() {
       if (target && !target.isDestroyed() && !target.isVisible() && mainHiddenToTray) target.destroy();
       // destroy() 触发 closed → win=null；下次托盘/second-instance 点击经 showWin() 自动重建
     } catch { /* ignore */ }
-  }, 10 * 60 * 1000);
+  }, trayRecycleDelayMs);
 }
 
 function createWindow() {
