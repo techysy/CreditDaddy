@@ -3603,5 +3603,16 @@
   "在浏览器打开": "Open in browser",
   "文档加载失败": "Failed to load document",
   "无效的文档路径": "Invalid document path",
-  "文档不存在": "Document not found"
+  "文档不存在": "Document not found",
+  "回收延时": "Recycle delay",
+  "收进托盘多久后回收面板渲染进程": "How long after minimising to tray the panel renderer is recycled",
+  "禁用 GPU 硬件加速": "Disable GPU hardware acceleration",
+  "常驻时更省内存；更新窗改为不透明，重启桌面壳后生效": "Uses less memory while resident; the update window becomes opaque. Takes effect after restarting the desktop shell",
+  "立即": "Immediately",
+  "3 分钟": "3 minutes",
+  "5 分钟": "5 minutes",
+  "10 分钟": "10 minutes",
+  "已保存，重启桌面壳后生效": "Saved. Takes effect after restarting the desktop shell",
+  "trayRendererRecycleDelayMs 只接受 0 / 180000 / 300000 / 600000": "trayRendererRecycleDelayMs only accepts 0 / 180000 / 300000 / 600000",
+  "disableHardwareAcceleration 必须是布尔值": "disableHardwareAcceleration must be a boolean"
 }

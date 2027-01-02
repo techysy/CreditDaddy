@@ -2694,6 +2694,28 @@
                     <input type="checkbox" class="tz" id="cfg-tray-recycle">
                   </div>
                 </div>
+                <div class="set-row" id="cfg-tray-recycle-delay-field" hidden>
+                  <div class="set-row-main">
+                    <div class="set-row-head">
+                      <span class="set-row-lbl" data-i18n="回收延时">回收延时</span>
+                    </div>
+                    <div class="set-row-sub" data-i18n="收进托盘多久后回收面板渲染进程">收进托盘多久后回收面板渲染进程</div>
+                  </div>
+                  <div class="set-row-ctrl">
+                    <select class="input" id="cfg-tray-recycle-delay" aria-label="回收延时"></select>
+                  </div>
+                </div>
+                <div class="set-row" id="cfg-gpu-field" hidden>
+                  <div class="set-row-main">
+                    <div class="set-row-head">
+                      <span class="set-row-lbl" data-i18n="禁用 GPU 硬件加速">禁用 GPU 硬件加速</span>
+                    </div>
+                    <div class="set-row-sub" data-i18n="常驻时更省内存；更新窗改为不透明，重启桌面壳后生效">常驻时更省内存；更新窗改为不透明，重启桌面壳后生效</div>
+                  </div>
+                  <div class="set-row-ctrl">
+                    <input type="checkbox" class="tz" id="cfg-gpu-disable">
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -4584,6 +4606,10 @@ async function loadSettings() {
     state.updateSilentDownload = d.updateSilentDownload !== false;
     // 托盘轻量化：面板收进托盘后回收渲染进程（缺省 true=省内存）
     state.trayRendererRecycle = d.trayRendererRecycle !== false;
+    // 回收延时（issue #95：0/3/5/10 分钟档位；daemon 已归一化，非法值不会出现）
+    state.trayRendererRecycleDelayMs = Number.isFinite(Number(d.trayRendererRecycleDelayMs)) ? Number(d.trayRendererRecycleDelayMs) : 600000;
+    // GPU 硬件加速开关（缺省 false = 1.9.1 现状）
+    state.disableHardwareAcceleration = d.disableHardwareAcceleration === true;
     // 桌面系统通知开关（缺省 true）
     state.desktopNotify = d.desktopNotify !== false;
     // 全局自动签到排除列表（缺省 [] = 全部参与）
@@ -4926,15 +4952,60 @@ function fillTrayRecycle() {
   const desktopShell = Boolean(window.creditdaddy && window.creditdaddy.update);
   field.hidden = !desktopShell;
   if (desktopShell) el.checked = state.trayRendererRecycle !== false;
+  // 回收延时下拉 + GPU 开关（issue #95）：同样仅桌面壳显示
+  const delayField = document.getElementById('cfg-tray-recycle-delay-field');
+  const delaySel = document.getElementById('cfg-tray-recycle-delay');
+  if (delayField && delaySel) {
+    delayField.hidden = !desktopShell || state.trayRendererRecycle === false;
+    if (desktopShell) {
+      if (!delaySel.options.length) {
+        // 档位与 src/trayRecycle.js 的 TRAY_RECYCLE_DELAY_OPTIONS 同源（测试钉住一致性）
+        for (const [v, label] of [[0, T('立即')], [180000, T('3 分钟')], [300000, T('5 分钟')], [600000, T('10 分钟')]]) {
+          const o = document.createElement('option');
+          o.value = String(v); o.textContent = label;
+          delaySel.appendChild(o);
+        }
+      }
+      delaySel.value = String(state.trayRendererRecycleDelayMs);
+    }
+  }
+  const gpuField = document.getElementById('cfg-gpu-field');
+  const gpuEl = document.getElementById('cfg-gpu-disable');
+  if (gpuField && gpuEl) {
+    gpuField.hidden = !desktopShell;
+    if (desktopShell) gpuEl.checked = state.disableHardwareAcceleration === true;
+  }
 }
 document.getElementById('cfg-tray-recycle')?.addEventListener('change', async (e) => {
   try {
     const r = await api('/api/settings', { method: 'PUT', json: { trayRendererRecycle: e.target.checked } });
     state.trayRendererRecycle = Boolean(r.trayRendererRecycle);
     toast(T('已保存，立即生效'), true);
+    fillTrayRecycle();   // 关掉开关时把延时行一并藏起
   } catch (err) {
     toast(err.message, false);
     e.target.checked = state.trayRendererRecycle !== false;   // 存失败回滚到已存值
+  }
+});
+document.getElementById('cfg-tray-recycle-delay')?.addEventListener('change', async (e) => {
+  const ms = Number(e.target.value);
+  try {
+    const r = await api('/api/settings', { method: 'PUT', json: { trayRendererRecycleDelayMs: ms } });
+    state.trayRendererRecycleDelayMs = r.trayRendererRecycleDelayMs;
+    toast(T('已保存，立即生效'), true);
+  } catch (err) {
+    toast(err.message, false);
+    e.target.value = String(state.trayRendererRecycleDelayMs);   // 存失败回滚
+  }
+});
+document.getElementById('cfg-gpu-disable')?.addEventListener('change', async (e) => {
+  try {
+    const r = await api('/api/settings', { method: 'PUT', json: { disableHardwareAcceleration: e.target.checked } });
+    state.disableHardwareAcceleration = r.disableHardwareAcceleration === true;
+    toast(T('已保存，重启桌面壳后生效'), true);
+  } catch (err) {
+    toast(err.message, false);
+    e.target.checked = state.disableHardwareAcceleration === true;   // 存失败回滚
   }
 });
 
