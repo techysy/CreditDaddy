@@ -10742,7 +10742,9 @@ function renderUpdateModal(s) {
       break;
   }
   const relBtn = $('upd-rel');
-  if (relBtn) relBtn.onclick = () => { if (updBridge) updBridge.openReleases(); else openFullChangelog(); };
+  // 「打开 Releases」= 下载语义，永远指向 Releases 页（桌面壳走壳通道；纯浏览器直接开），
+  // 与「GitHub 完整日志」按钮（完整 CHANGELOG）分开——此前两者共用一个函数，语义被带偏。
+  if (relBtn) relBtn.onclick = () => { if (updBridge) updBridge.openReleases(); else window.open('https://github.com/techysy/CreditDaddy/releases', '_blank', 'noopener'); };
   const goBtn = $('upd-go');
   if (goBtn) { goBtn.disabled = true; goBtn.textContent = T('处理中…'); updBridge.install().then(renderUpdateModal).catch((e) => { goBtn.disabled = false; goBtn.textContent = T('重试'); }); }
   const retryBtn = $('upd-retry');
@@ -10805,10 +10807,11 @@ if (updBridge) {
   syncUpdBackdrop();
   // update:open 通道已删：更新 UI 移入独立小窗后主进程不再发这个事件（1.7.0 审计清理）
 }
-// 更新日志弹窗：桌面版读在线 Releases / 随包 CHANGELOG[.<lang>].md；网页面板直接开 GitHub Releases
+// 「GitHub 完整日志」：跳 main 分支的完整 CHANGELOG（全部版本从新到旧），不是单一版本的
+// 发布页。桌面壳也走这里——shell 侧的 openReleases(/releases) 留给更新弹窗的「打开 Releases」
+// （下载语义）；此前完整日志按钮在桌面壳里被接到 /releases，用户预期是完整日志（2027-01-02 反馈）。
 function openFullChangelog() {
-  if (updBridge && typeof updBridge.openReleases === 'function') updBridge.openReleases();
-  else window.open('https://github.com/techysy/CreditDaddy/releases', '_blank', 'noopener');
+  window.open('https://github.com/techysy/CreditDaddy/blob/main/CHANGELOG.md', '_blank', 'noopener');
 }
 // 安全轻量行内 Markdown 渲染：先按 token 拆分再逐段走 esc()，绝不拼裸 HTML；
 // 仅放行 https:// / http:// 链接，行内 code 内部不做二次格式化，防止未闭合符号破坏结构。

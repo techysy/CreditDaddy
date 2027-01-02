@@ -13,6 +13,37 @@
 
 ## [Unreleased]
 
+<!-- release-summary:start -->
+> CreditDaddy 미공개 버전은 상주 경량화 개선 두 가지를 추가했습니다(issue #95, @Kallium-cn): 패널에 "회수 지연" 선택기(즉시 / 3 / 5 / 10분 — 기본값 변경 없음, 핫 적용)와 "GPU 하드웨어 가속 비활성화" 토글(상주 시 메모리 절약, GPU 프로세스 90→21MB. 업데이트 창은 자동으로 불투명하게 전환되어 1.9.1의 흰 테두리 방지가 유지됩니다. 데스크톱 셸 재시작 후 적용)을 추가했습니다.
+>
+> *English TL;DR: unreleased work adds two lifetime tweaks from issue #95 — a tray-recycle delay picker (immediate / 3 / 5 / 10 minutes, default unchanged, hot-applied) and a GPU hardware-acceleration toggle (~69 MB saved; the update window auto-downgrades to opaque so the T-620 white-frame fix holds; restart required).*
+
+### 상주 경량화
+- **트레이 회수 지연 조정**: "설정 → 일반 → 회수 지연"에 4단계 추가(즉시 / 3 / 5 / 10분), 핫 적용. "즉시"는 로그인 / QR 하위 창 보호를 유지합니다(열려 있는 동안 해당 라운드는 건너뜀).
+- **GPU 하드웨어 가속 토글**: 활성화하면 데스크톱 셸이 시작의 가장 이른 단계에서 비활성화합니다(기본 꺼짐 = 1.9.1 동작 불변). 투명 업데이트 창과 상호 배타적이며, 비활성화 시 불투명 단일 카드로 자동 전환(T-620 흰 테두리 방지 유지), 데스크톱 셸 재시작 후 적용됩니다.
+<!-- release-summary:end -->
+
+---
+
+**전체 변경 내역**
+
+### 추가
+
+#### UI · 대화상자
+- **회수 지연 선택기 (issue #95)**: "설정 → 일반"에 4단계 추가(즉시 / 3 / 5 / 10분, 기본 10분 = 1.9.1 동작). 데스크톱 셸에서만 표시되며 "상주 경량화" 토글의 표시 여부를 따릅니다. 변경 시 즉시 PUT하고, `settings.json` 워처가 핫 적용하여 패널이 트레이에 들어가 있는 중이면 새 지연으로 타이머를 다시 설정합니다. "즉시"는 `openLoginWindows > 0` 가드를 유지합니다(로그인 / QR 하위 창이 열려 있는 동안 패널 렌더러를 파괴하지 않아 스캔 핸드셰이크 보호는 불변).
+- **GPU 하드웨어 가속 토글 (issue #95)**: `settings.disableHardwareAcceleration === true`이면 데스크톱 셸이 app ready 전에 가속을 비활성화합니다(가장 이른 시작 단계에서 settings.json을 동기적으로 읽음. win32 + 메서드 존재 이중 가드. 읽기 실패는一律 "비활성화 안 함"으로 처리하여 기본 경로는 1.9.1과 완전히 일치). 패널 토글은 데스크톱 셸에서만 표시되며 저장 시 "데스크톱 셸을 다시 시작하면 적용됩니다"라고 안내합니다.
+
+### 개선
+
+#### 데스크톱 · fnOS · 패키징
+- **업데이트 창 불투명 폴백**: GPU 비활성화 시 업데이트 창은 자동으로 불투명 단일 카드가 됩니다 — `resolveGpuMode`가 "비활성화"와 "업데이트 창 투명성"을 한 번의 판정으로 묶어(두 값이 어긋날 수 없음), 불투명 모드는 시스템 그림자를 사용하고 `html.solid`로 투명 여백과 모서리를 정리해 T-620 흰 테두리 방지가 유지됩니다. 실측(Electron 37.10.3): 비활성화 후에도 GPU 프로세스는 존재하며(소프트웨어 렌더링으로 전환) 프라이빗 메모리는 90→21MB(약 69MB 절감).
+
+### 보안 · 안정성
+
+#### 데스크톱 · fnOS · 패키징
+- **지연 화이트리스트와 비음묵 정규화**: 새 `src/trayRecycle.js` 순수 모듈이 지연 화이트리스트를 관리합니다(잘못된 값은一律 기본값으로. 크래시도 다른 단계로의 드리프트도 없음). daemon의 GET은 정규화된 단계를 반환하고 PUT은 화이트리스트 외 숫자를 400으로 거부(패널 표시와 실제의 불일치 방지). `null`은 기본값으로 명시 리셋합니다.
+- **회귀 테스트**: 새 `test/tray-recycle.test.js`(화이트리스트 통과 / 잘못된 값→기본값 / 기본값 불변 / `'true'`·`1`이 발화하지 않는 상호 배타 판정). `desktop-tray-lightweight`의 P1을 "GPU 금지"에서 "가드된 호출·기본 비활성·상호 배타 바인딩·solid 전파"로 조이고 P2/P3/P4는 새 필드 단언을 확장. `desktop-update-theme`과 `loomyWechat`도 동기 적응. 4개 언어 사전 +11.
+
 ## [1.9.1] (2027-01-01)
 
 <!-- release-summary:start -->
